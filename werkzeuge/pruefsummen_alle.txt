@@ -48,3 +48,10 @@ sha256:14646df326970ba21558c3c67e0a4ab9e9d92f7938ecb7b1a780c8cc536e16b0 | mobsf 
 ded7dfa973f7f724d3d96ba96c2107142f7d9f2006170b5e87a073b811e05c4a | regeln-mobsfscan | 2026-12-01 | alle | regeln | mobsfscan/rules/semgrep | Summe ueber den Inhalt (75 Dateien)
 7cf982f07d1b04f32951b532e296b705ba370a46 | regeln-njsscan | 2026-10-26 | alle | git | https://github.com/ajinabraham/njsscan | regeln/njsscan
 1a2817bc6dc17ed2e55903bba37f3e0b65e6262a1e710a2573e8fa2ee6a874e4 | regeln-njsscan | 2026-10-26 | alle | regeln | njsscan/rules/semantic_grep | Summe ueber den Inhalt (68 Dateien)
+# Festes Python 3.13 nur für die eigenen Werkzeug-Umgebungen (AP-SEC11b): wird nur geladen, wenn kein Python 3.10 bis 3.13 da ist
+# (zum Beispiel nur 3.14; GuardDog braucht pygit2 und yara-python, die es für 3.14 nicht als fertiges Paket gibt).
+# python-build-standalone (Astral, MIT; CPython selbst PSF-2.0), Release 20261110, Summen gleich SHA256SUMS des Release und GitHub-Digest.
+7a2384641584ab9984221fcb0fc9265df465922af71be71410529e2a9c3f0540 | python | 3.13.18+20261110 | darwin-arm64 | archiv | https://github.com/astral-sh/python-build-standalone/releases/download/20261110/cpython-3.13.18+20261110-aarch64-apple-darwin-install_only_stripped.tar.gz | python/bin/python3.13
+d27d59a722db9f69926eb6d9564071247221f45a04da920ea7f3001c97e32f9b | python | 3.13.18+20261110 | darwin-x86_64 | archiv | https://github.com/astral-sh/python-build-standalone/releases/download/20261110/cpython-3.13.18+20261110-x86_64-apple-darwin-install_only_stripped.tar.gz | python/bin/python3.13
+f2d2199eb25880e07863b391cf7124e7ffa1338b0d65600dfcec117c4223a7fb | python | 3.13.18+20261110 | linux-x86_64 | archiv | https://github.com/astral-sh/python-build-standalone/releases/download/20261110/cpython-3.13.18+20261110-x86_64-unknown-linux-gnu-install_only_stripped.tar.gz | python/bin/python3.13
+55c00325f7c1fddf325dfc621aabdfbbac4dc54adda224af88ec411dc12db239 | python | 3.13.18+20261110 | linux-arm64 | archiv | https://github.com/astral-sh/python-build-standalone/releases/download/20261110/cpython-3.13.18+20261110-aarch64-unknown-linux-gnu-install_only_stripped.tar.gz | python/bin/python3.13

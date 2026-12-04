@@ -12,7 +12,8 @@ Was passiert:
     festen Versionen aus werkzeuge/pruefsummen_alle.txt laden. Jede Datei wird gegen ihre Prüfsumme geprüft;
     bei Abweichung Abbruch, die Datei wird gelöscht und nicht benutzt.
  3. ASH und GuardDog in eigenen Python-Umgebungen einrichten (alle Abhängigkeiten mit Hash gesperrt,
-    nur fertige Pakete, keine Bau-Skripte fremder Pakete).
+    nur fertige Pakete, keine Bau-Skripte fremder Pakete). Ist nur Python 3.14 da, wird dafür ein festes
+    Python 3.13 von GitHub geladen (python-build-standalone, Prüfsumme), nur in den eigenen Benutzerordner.
  4. Alles liegt in einem eigenen Benutzerordner (Standard ~/.sicherheit-werkzeug, oder $SICHERHEIT_HOME).
     Kein sudo, nichts in Systemordnern, nichts an vorhandenen Programmen geändert.
  5. Ein zweiter Aufruf erkennt Vorhandenes und prüft nur die Prüfsummen (lädt nichts neu, wenn alles stimmt).
@@ -44,7 +45,11 @@ LISTE = HIER / "pruefsummen_alle.txt"
 ANFORDERUNGEN = HIER / "anforderungen"
 ERLAUBTE_QUELLE = "https://github.com/"
 PYTHON_MIN, PYTHON_MAX = (3, 10), (3, 14)
-PYTHON_REIHENFOLGE = ["3.13", "3.12", "3.14", "3.11", "3.10"]   # 3.13 ist getestet
+PYTHON_REIHENFOLGE = ["3.13", "3.12", "3.11", "3.10", "3.14"]   # 3.13 ist getestet; 3.14 zuletzt (AP-SEC11b)
+# Höchste Version, für die alle gesperrten Pakete der Werkzeug-Umgebungen fertig gibt (GuardDog: pygit2, yara-python).
+# Ist nur ein neueres Python da, lädt installieren ein festes Python 3.13 (Liste: Name python) nur für diese Umgebungen.
+WERKZEUG_PYTHON_MAX = (3, 13)
+PYTHON_ORDNER = "python-3.13"
 PLATZ_MIN = 3 * 1024 ** 3
 MARKE = "installiert.json"
 WERKZEUGE_BIN = ("betterleaks", "osv-scanner", "zizmor", "opengrep", "hadolint")   # hadolint: AP-SEC9h, GPL-3.0, nur als eigenes Programm
@@ -352,6 +357,62 @@ def venv_einrichten(ziel: Path, py: str, ordner: str, paket: str, version: str, 
     bericht[paket] = {"version": version, "neu": True}
 
 
+# ---------------------------------------------------------------- Python für die Werkzeug-Umgebungen (AP-SEC11b)
+
+def python_version(py: str) -> tuple:
+    r = subprocess.run([py, "-c", "import sys;print('%d.%d.%d'%sys.version_info[:3])"], capture_output=True, text=True)
+    if r.returncode != 0:
+        return ()
+    return tuple(int(x) for x in r.stdout.strip().split("."))
+
+
+def werkzeug_python(ziel: Path, liste: list, plat: str, py: str, bericht: dict) -> str:
+    """Python für venv-ash und venv-guarddog. Bis 3.13 das gefundene, sonst ein festes 3.13 aus der Liste (geprüft)."""
+    if python_version(py)[:2] <= WERKZEUG_PYTHON_MAX:
+        return py
+    e = finden(liste, "python", "archiv", plat)
+    ordner = ziel / PYTHON_ORDNER
+    exe = ordner / e["ziel"]
+    marke = ordner / "archiv.sha256"
+    erwartet_v = tuple(int(x) for x in e["version"].split("+")[0].split("."))
+    if marke.is_file() and marke.read_text().strip() == e["summe"] and exe.is_file() and python_version(str(exe)) == erwartet_v:
+        say(f"  Python {e['version']} für die Werkzeuge: vorhanden, Prüfsumme stimmt.")
+        bericht["python"] = {"version": e["version"], "sha256": e["summe"], "neu": False}
+        return str(exe)
+    v = ".".join(map(str, python_version(py)[:2]))
+    say(f"  Python {v} ist zu neu für GuardDog (es fehlen fertige Pakete). Ein festes Python {e['version'].split('+')[0]}")
+    say(f"  nur für die Werkzeuge wird geladen und geprüft (python-build-standalone, etwa 25 MB, nur in {ordner.name}/) …")
+    arbeit = ziel / ".laden"
+    tmp = arbeit / Path(e["quelle"]).name
+    laden(e["quelle"], tmp, e["summe"], arbeit)
+    roh = arbeit / "python-roh"
+    shutil.rmtree(roh, ignore_errors=True)
+    roh.mkdir(parents=True)
+    with tarfile.open(tmp) as t:
+        for m in t.getmembers():
+            ziel_link = (Path(m.name).parent / m.linkname) if m.issym() else Path(m.linkname or ".")
+            if (m.name.startswith("/") or ".." in Path(m.name).parts or not (m.name == "python" or m.name.startswith("python/"))
+                    or m.isdev() or ((m.issym() or m.islnk()) and (m.linkname.startswith("/")
+                                                                   or os.path.normpath(ziel_link).startswith("..")))):
+                shutil.rmtree(roh, ignore_errors=True)
+                raise Abbruch("Das Archiv von Python hat eine unerwartete Form. Nichts wurde benutzt.", 3)
+        if hasattr(tarfile, "data_filter"):
+            t.extractall(roh, filter="data")
+        else:   # altes Python ohne Filter: Namen und Verweise sind oben geprüft
+            t.extractall(roh)
+    tmp.unlink()
+    if python_version(str(roh / e["ziel"])) != erwartet_v:
+        shutil.rmtree(roh, ignore_errors=True)
+        raise Abbruch(f"Das geladene Python startet nicht oder hat nicht die Version {e['version']}. Nichts wurde benutzt.", 4)
+    shutil.rmtree(ordner, ignore_errors=True)
+    os.replace(roh, ordner)
+    marke.write_text(e["summe"] + "\n", encoding="utf-8")
+    for alt in ("venv-ash", "venv-guarddog"):   # Umgebungen eines anderen Python neu anlegen
+        shutil.rmtree(ziel / alt, ignore_errors=True)
+    bericht["python"] = {"version": e["version"], "sha256": e["summe"], "neu": True}
+    return str(exe)
+
+
 def browser_da() -> bool:
     if os.environ.get("SICHERHEIT_CHROME"):
         return True
@@ -435,6 +496,7 @@ def einrichten(ziel: Path, liste_pfad: Path) -> int:
     for n in regelsaetze.SAETZE:
         git_einrichten(ziel, liste, f"regeln-{n}", f"regeln/{n}", [], bericht, extra=lambda pfad, n=n: regel_inhalt_stimmt(pfad, liste, n))
     say("Python-Umgebungen:")
+    py = werkzeug_python(ziel, liste, plat, py, bericht)
     a = finden(liste, "ash", "git", "alle")
     venv_einrichten(ziel, py, "venv-ash", "automated-security-helper", a["version"], [
         ["--require-hashes", "--only-binary=:all:", "--no-deps", "-r", str(ANFORDERUNGEN / "ash.txt")],

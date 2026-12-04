@@ -6,7 +6,7 @@
   Riegel
 </h1>
 
-**Eine Sicherheitsprüfung für deine eigene App oder dein Repo, mit einem Befehl.** Gebaut für meine eigenen Apps und geteilt für alle, die mit KI-Programmierhelfern bauen. Nur für eigene Systeme verwenden. Version 0.1.1, siehe [CHANGELOG.md](CHANGELOG.md). English version: [README.md](README.md).
+**Eine Sicherheitsprüfung für deine eigene App oder dein Repo, mit einem Befehl.** Gebaut für meine eigenen Apps und geteilt für alle, die mit KI-Programmierhelfern bauen. Nur für eigene Systeme verwenden. Version 0.1.2, siehe [CHANGELOG.md](CHANGELOG.md). English version: [README.md](README.md).
 
 <a href="beispiel/bericht/Beispielbericht.pdf"><img src="beispiel/bericht/Beispielbericht_Seite1.png" width="760" alt="Erste Seite des Beispielberichts"></a>
 
@@ -97,6 +97,9 @@ gibt es eine freiwillige Plakette; was sie sagt und was nicht: [PLAKETTE.md](PLA
 ## Einrichten und starten
 
 Braucht Python 3.10 bis 3.14 (mit venv) und Git. macOS und Linux (arm64, x86_64); unter Windows über WSL2.
+Getestet mit Python 3.13 und 3.14. Ist nur Python 3.14 da, lädt der Installer ein festes Python 3.13
+(python-build-standalone, mit SHA-256 geprüft, etwa 25 MB Download) in seinen eigenen Ordner, nur für die Prüfprogramme,
+weil es GuardDog für 3.14 noch nicht als fertiges Paket gibt. Systemweit wird nichts installiert.
 
     git clone https://github.com/al62to/riegel
     cd riegel
@@ -120,8 +123,14 @@ Danach einfach in eigenen Worten fragen, zum Beispiel „Ist meine App sicher? B
 bevor er die Prüfprogramme installiert (etwa 850 MB, ohne sudo). Aus einem lokalen Klon den Marktplatz mit dem Ordnerpfad
 hinzufügen: `claude plugin marketplace add ~/code/riegel`.
 
+Gemini CLI, noch nicht getestet: die Erweiterung lässt sich so installieren
+
+    gemini extensions install https://github.com/al62to/riegel
+
+und Gemini zeigt den Skill an. Eine Prüfung über Gemini ging nicht: Google hat die Gemini CLI im Dezember 2026 mit einem
+privaten Google-Konto abgelehnt („no longer supported“).
+
 Getestet mit Claude Code an der Beispiel-App und an einem meiner eigenen Projekte (Dezember 2026). Getestet auf Deutsch; englische Antworten der KI wurden noch nicht beobachtet.
-Gemini-CLI-Erweiterung: gebaut und geprüft, noch nicht mit Gemini getestet.
 
 ## Lizenz
 

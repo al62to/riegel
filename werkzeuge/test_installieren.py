@@ -261,5 +261,81 @@ class StufenHinweis(unittest.TestCase):
             self.assertFalse([h for h in ins.zusatz_hinweise("linux-x86_64") if "Docker" in h])
 
 
+class WerkzeugPython(unittest.TestCase):
+    """AP-SEC11b: nur Python 3.14 da -> festes Python 3.13 nur für die Werkzeug-Umgebungen, geprüft."""
+
+    def _archiv(self, ordner: Path, namen=None) -> Path:
+        tar = ordner / "py.tar.gz"
+        skript = b"#!/bin/sh\necho 3.13.18\n"
+        with tarfile.open(tar, "w:gz") as t:
+            for n in (namen or ["python/bin/python3.13"]):
+                i = tarfile.TarInfo(n)
+                i.size, i.mode = len(skript), 0o755
+                t.addfile(i, io.BytesIO(skript))
+        return tar
+
+    def _liste(self, tar: Path) -> list:
+        summe = hashlib.sha256(tar.read_bytes()).hexdigest()
+        return [dict(summe=summe, name="python", version="3.13.18+20261110", plattform="darwin-arm64", art="archiv",
+                     quelle="https://github.com/astral-sh/python-build-standalone/x.tar.gz", ziel="python/bin/python3.13")]
+
+    def _laden(self, tar: Path):
+        def laden(url, ziel_datei, erwartet, arbeit):
+            arbeit.mkdir(parents=True, exist_ok=True)
+            if hashlib.sha256(tar.read_bytes()).hexdigest() != erwartet:
+                raise ins.Abbruch("Pruefsumme", 3)
+            ziel_datei.write_bytes(tar.read_bytes())
+        return laden
+
+    def test_liste_hat_python_fuer_alle_plattformen(self):
+        liste = ins.liste_lesen(ins.LISTE)
+        for p in PLATTFORMEN:
+            e = ins.finden(liste, "python", "archiv", p)
+            self.assertTrue(e["quelle"].startswith("https://github.com/astral-sh/python-build-standalone/releases/download/"))
+            self.assertRegex(e["summe"], r"^[0-9a-f]{64}$")
+            self.assertTrue(e["version"].startswith("3.13."))
+
+    def test_bis_313_bleibt_das_gefundene(self):
+        with tempfile.TemporaryDirectory() as t, mock.patch.object(ins, "python_version", return_value=(3, 13, 9)), \
+                mock.patch.object(ins, "laden") as l:
+            self.assertEqual(ins.werkzeug_python(Path(t), [], "darwin-arm64", "/x/python3.13", {}), "/x/python3.13")
+            l.assert_not_called()
+
+    def test_nur_314_laedt_festes_313_und_beim_zweiten_mal_nicht(self):
+        with tempfile.TemporaryDirectory() as t:
+            t = Path(t)
+            tar = self._archiv(t)
+            liste = self._liste(tar)
+            ziel = t / "home"
+            (ziel / "venv-guarddog").mkdir(parents=True)
+            echt = ins.python_version
+            with mock.patch.object(ins, "python_version", side_effect=lambda p: (3, 14, 10) if p == "/x/python3.14" else echt(p)), \
+                    mock.patch.object(ins, "laden", side_effect=self._laden(tar)) as l, mock.patch.object(ins, "say"):
+                bericht = {}
+                py = ins.werkzeug_python(ziel, liste, "darwin-arm64", "/x/python3.14", bericht)
+                self.assertEqual(py, str(ziel / ins.PYTHON_ORDNER / "python/bin/python3.13"))
+                self.assertTrue(bericht["python"]["neu"])
+                self.assertFalse((ziel / "venv-guarddog").exists())      # Umgebung des alten Python wird neu angelegt
+                bericht = {}
+                self.assertEqual(ins.werkzeug_python(ziel, liste, "darwin-arm64", "/x/python3.14", bericht), py)
+                self.assertFalse(bericht["python"]["neu"])
+                self.assertEqual(l.call_count, 1)
+
+    def test_archiv_mit_fremdem_pfad_bricht_ab(self):
+        for namen in (["python/bin/python3.13", "../boese"], ["anderes/bin/python3.13"]):
+            with tempfile.TemporaryDirectory() as t:
+                t = Path(t)
+                tar = self._archiv(t, namen)
+                with mock.patch.object(ins, "python_version", return_value=(3, 14, 10)), \
+                        mock.patch.object(ins, "laden", side_effect=self._laden(tar)), mock.patch.object(ins, "say"):
+                    with self.assertRaises(ins.Abbruch):
+                        ins.werkzeug_python(t / "home", self._liste(tar), "darwin-arm64", "/x/python3.14", {})
+                self.assertFalse((t / "home" / ins.PYTHON_ORDNER).exists())
+
+    def test_reihenfolge_314_zuletzt(self):
+        self.assertEqual(ins.PYTHON_REIHENFOLGE[-1], "3.14")
+        self.assertEqual(ins.PYTHON_REIHENFOLGE[0], "3.13")
+
+
 if __name__ == "__main__":
     unittest.main()

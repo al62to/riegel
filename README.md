@@ -6,7 +6,7 @@
   Riegel
 </h1>
 
-**A security check for your own app or repo, in one command.** Built for my own apps and shared for anyone who builds with AI coding agents. Use it only on systems you own. Version 0.1.1, see [CHANGELOG.md](CHANGELOG.md). German version: [README.de.md](README.de.md).
+**A security check for your own app or repo, in one command.** Built for my own apps and shared for anyone who builds with AI coding agents. Use it only on systems you own. Version 0.1.2, see [CHANGELOG.md](CHANGELOG.md). German version: [README.de.md](README.de.md).
 
 <a href="beispiel/bericht/Beispielbericht.en.pdf"><img src="beispiel/bericht/Beispielbericht_Seite1.en.png" width="760" alt="First page of the example report"></a>
 
@@ -97,6 +97,9 @@ badge; what it means and what it does not: [PLAKETTE.md](PLAKETTE.md).
 ## Install and run
 
 Needs Python 3.10 to 3.14 (with venv) and Git. macOS and Linux (arm64, x86_64); on Windows use WSL2.
+Tested with Python 3.13 and 3.14. If only Python 3.14 is installed, the installer downloads a fixed Python 3.13
+(python-build-standalone, checked by SHA-256, about 25 MB download) into its own folder, only for the checking programs,
+because GuardDog has no ready-made packages for 3.14 yet. Nothing is installed system-wide.
 
     git clone https://github.com/al62to/riegel
     cd riegel
@@ -120,8 +123,14 @@ Then ask in your own words, for example "Is my app secure? Please check it." On 
 the checking programs (about 850 MB, no sudo). From a local clone, add the marketplace with its folder path instead:
 `claude plugin marketplace add ~/code/riegel`.
 
+Gemini CLI, not tested yet: the extension installs with
+
+    gemini extensions install https://github.com/al62to/riegel
+
+and Gemini lists the skill. A check through Gemini was not possible: in December 2026 Google refused the Gemini CLI
+with a personal Google account ("no longer supported").
+
 Tested with Claude Code on the example app and on one of my own projects (December 2026). Tested in German; English answers from the AI were not yet observed.
-Gemini CLI extension: built and validated, not yet tested with Gemini.
 
 ## License
 

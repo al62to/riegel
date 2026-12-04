@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.2 (December 2026)
+
+- 0.1.2: Installation with Python 3.14. GuardDog needs packages (pygit2, yara-python) that have no ready-made builds for
+  Python 3.14. If no Python 3.10 to 3.13 is found, the installer now downloads a fixed Python 3.13.18
+  (python-build-standalone 20261110, SHA-256 checked) into its own folder and uses it only for the checking programs.
+- README: which Python versions work. Gemini CLI extension: how to install it (`gemini extensions install`); still not
+  tested, because Google refused the Gemini CLI with a personal Google account.
+
 ## 0.1.1 (December 2026)
 
 - 0.1.1: README image, name of the example app in English. The README now shows the whole first page of the example
