@@ -1,0 +1,190 @@
+AGesamtnote A
+Stand <DATUM>
+Übersicht
+Was geprüft wurde
+Befunde
+Kosten
+Akzeptiert (0)
+Behoben (0)
+Wie geprüft
+Beispiel-App (Variante 4: nur Website auf 127.0.0.1)Geprüft am <DATUM>
+GrundstufeKeine kritischen BefundeHöchste offene Schwere: mittel
+Sicherheitsbericht Beispiel-App
+A
+Grundstufe
+Note A (Code nicht geprüft). Keine kritischen und keine hohen offenen Befunde.
+Kritisch 0Hoch 0Mittel 1Niedrig 1
+Schlimmster Tag
+nicht geprüft
+kein Code angegeben
+Offen
+2
+Status neu oder offen
+Behoben
+0
+noch keine
+Geprüfte Bereiche
+1 von 14
+Übersicht „Was geprüft wurde“
+Grundstufe. Ohne Docker (auf Wunsch abgeschaltet mit --ohne-docker). Quelle: nur Website, ohne Code. Geprüft: Website. Was nicht geprüft wurde und warum, steht in der Übersicht „Was geprüft wurde“.
+Mittel 1Niedrig 1
+Kurzfassung
+Code nicht geprüft. Es wurde keine Code-Quelle angegeben; der Bericht gilt nur für die Website.
+Keine kritischen und keine hohen offenen Befunde. Neu: 2 Befunde (X1, X2).
+Offen (2): X1 (niedrig), X2 (mittel)
+Website auf dem eigenen Rechner: 127.0.0.1:8080. Nur Abruf über HTTP, Sicherheits-Header und fremde Skripte; TLS, Zertifikat, DNS, Mail-Schutz und Domain-Ablauf gibt es auf 127.0.0.1 nicht.
+Was geprüft wurde
+Bereich
+Stand
+Was und warum
+Code
+nicht geprüft
+kein Code angegeben (nur Website)
+Geheimnisse
+nicht geprüft
+kein Code angegeben (nur Website)
+Abhängigkeiten
+nicht geprüft
+kein Code angegeben (nur Website)
+Verdächtige Pakete
+nicht geprüft
+kein Code angegeben (nur Website)
+GitHub-Abläufe
+nicht geprüft
+kein Code angegeben (nur Website)
+Dockerfiles
+nicht geprüft
+kein Code angegeben (nur Website)
+GitHub-Einstellungen
+nicht geprüft
+kein Repo angegeben
+Website
+geprüft
+127.0.0.1:8080 (Ziel auf dem eigenen Rechner: nur Header und fremde Skripte; TLS, DNS, Mail-Schutz und Ablauf entfallen)
+Server
+nicht geprüft
+keine Server-Adresse angegeben
+Android-App
+nicht vorhanden
+keine App angegeben
+iPhone-App
+nicht vorhanden
+keine App angegeben
+KI-Stellen
+nicht geprüft
+kein Code angegeben
+Kosten
+nicht geprüft
+kein Code angegeben
+Echtheitsprüfung der App
+nicht geprüft
+kein Code angegeben
+Befunde mit Fix-Aufträgen
+Nach Schwere sortiert. Ein Klick auf eine Karte klappt sie auf.
+Kritisch (0)
+Keine belegbaren Befunde.
+Hoch (0)
+Keine belegbaren Befunde.
+Mittel (1)
+MittelX2: Fremde Skripte ohne Fingerabdruck (127.0.0.1:8080)neu
+Was kann passieren
+Die Website lädt Skripte oder Stile von einem fremden Server ohne Fingerabdruck. Wird der fremde Server gehackt, läuft dessen Code auf deiner Seite und kann Eingaben deiner Besucher mitlesen.
+Was tun
+Fremde Dateien selbst ausliefern oder mit integrity= und crossorigin= einbinden.
+Aufwand
+klein
+Ort
+127.0.0.1:8080 (von außen)
+Beleg
+Abruf (Subresource Integrity), Regel sri-fehlt-script, 1 Stelle. fremdes script von https://cdn.beispiel.example ohne integrity
+Quelle
+Beispiel-Lauf vom <DATUM>
+Erstmals gefunden
+<DATUM>
+Zuletzt gesehen
+<DATUM>
+Fix-Auftrag (für Claude oder eine andere KI, zum Kopieren)
+Für `127.0.0.1:8080`: jedes `<script src>` und `<link rel=stylesheet>` von fremden Servern entweder als Datei selbst ausliefern oder mit `integrity="sha384-…"` und `crossorigin="anonymous"` einbinden (Fingerabdruck von der offiziellen Seite des Anbieters). Danach die Seite testen und `werkzeuge/pruefen beispiel-app` laufen lassen.
+Regeln für diesen Auftrag: Vorher einen Sicherungspunkt setzen (Commit oder Kopie). Jede Änderung vor dem Einbau zeigen und erst nach Freigabe einbauen. Nie einen Schlüssel, ein Passwort oder einen Zugangscode ausgeben, auch nicht teilweise. Schlüssel tauscht nur der Besitzer selbst; schreib ihm dafür die Schritte auf.
+Fix-Auftrag kopieren
+Schwere: vom Werkzeug, nicht von Hand geprüft.
+Niedrig (1)
+NiedrigX1: Schutz-Angaben der Website fehlen (127.0.0.1:8080)neu
+Was kann passieren
+Die Website schickt nicht alle Angaben mit, mit denen Browser Besucher schützen (zum Beispiel gegen eingeschleuste Skripte, Einbetten in fremde Seiten oder unverschlüsselte Aufrufe). Fehlen sie, haben Angreifer es leichter, Besucher zu täuschen.
+Was tun
+Die fehlenden Angaben (header-fehlt-csp, header-fehlt-frame, header-fehlt-nosniff, header-fehlt-permissions) beim Webserver oder Hoster eintragen.
+Aufwand
+klein
+Ort
+127.0.0.1:8080 (von außen)
+Beleg
+Abruf (Header), Regel header-fehlt-csp, header-fehlt-frame, header-fehlt-nosniff, header-fehlt-permissions, 4 Stellen. kein Schutz gegen Einbetten (X-Frame-Options oder frame-ancestors); kein X-Content-Type-Options: nosniff; keine Content-Security-Policy (weder Header noch Meta); keine Permissions-Policy
+Quelle
+Beispiel-Lauf vom <DATUM>
+Erstmals gefunden
+<DATUM>
+Zuletzt gesehen
+<DATUM>
+Fix-Auftrag (für Claude oder eine andere KI, zum Kopieren)
+Für `127.0.0.1:8080`: Beim Webserver, Hoster oder in der Konfiguration der Seite diese fehlenden Angaben ergänzen: header-fehlt-csp, header-fehlt-frame, header-fehlt-nosniff, header-fehlt-permissions. Vorschlag als Startwerte: `Strict-Transport-Security: max-age=31536000; includeSubDomains`, `X-Content-Type-Options: nosniff`, `Content-Security-Policy: default-src 'self'` (an eigene Quellen anpassen), `X-Frame-Options: DENY`, `Permissions-Policy: camera=(), microphone=(), geolocation=()`. Zuerst auf einer Testkopie prüfen, ob die Seite noch funktioniert. Änderungen zeigen.
+Regeln für diesen Auftrag: Vorher einen Sicherungspunkt setzen (Commit oder Kopie). Jede Änderung vor dem Einbau zeigen und erst nach Freigabe einbauen. Nie einen Schlüssel, ein Passwort oder einen Zugangscode ausgeben, auch nicht teilweise. Schlüssel tauscht nur der Besitzer selbst; schreib ihm dafür die Schritte auf.
+Fix-Auftrag kopieren
+Schwere: vom Werkzeug, nicht von Hand geprüft.
+Hinweise
+Keine Hinweise.
+Kein Befund (mit Begründung)
+Keine Einträge.
+Kosten
+Kosten nicht geprüft: es gibt keine Code-Quelle.
+Bewusst akzeptiert (0)
+Nichts bewusst akzeptiert.
+Behoben (0)
+Noch keine behobenen Befunde.
+Anhang: Wie geprüft
+Prüfstand
+Code nicht geprüft (keine Code-Quelle; geprüft wurde nur die Website).
+Werkzeug-Versionen
+Werkzeug
+Version
+Abruf mit Python urllib (nur 127.0.0.1)
+–
+Werkzeuge in diesem Lauf (gelaufen, übersprungen, ausgefallen)
+Übersprungen: App: keine App angegeben
+Gelaufen: Abruf (Header); Fremde Skripte (SRI).
+Wie geprüft (Lauf mit werkzeuge/pruefen)
+Beispiel-Lauf vom <DATUM>: Code nicht geprüft (keine Code-Quelle angegeben).
+Website auf dem eigenen Rechner (127.0.0.1:8080): ein normaler Abruf der Startseite über HTTP, Sicherheits-Header (ohne HSTS) und fremde Skripte. Nur 127.0.0.1 oder localhost; TLS, Zertifikat, DNS, Mail-Schutz und Domain-Ablauf entfallen.
+Keine KI-Prüfung in diesem Lauf. Server-Logik und Prompt-Riegel braucht eine Code-Prüfung durch einen Menschen oder eine KI.
+Entfallen (kein Fehler): Code (Geheimnisse, Abhängigkeiten, GitHub-Abläufe, Code-Muster) und KI-Stellen: entfallen, es gibt keine Code-Quelle (--ordner, --git oder repos in der Einstellungsdatei). GitHub-Einstellungen: kein Repo angegeben.
+Änderungen in diesem Lauf
+Behoben erkannt: keine
+Weiter offen (wieder gefunden): keine
+Neu: X1, X2
+Neu prüfen (Einordnung gilt nicht mehr für die Stelle): keine
+Nicht in diesem Lauf geprüft: keine
+Braucht Code-Prüfung durch einen Menschen oder eine KI: keine
+Braucht einen Blick ins Konto: keine
+Bekannte Fehlalarme wieder gesehen: keine
+Automatisch eingeordnet (Standard-Regeln): keine
+Websites und Server: Ergebnisse dieses Laufs
+127.0.0.1:8080, Abruf HTTP (eigener Rechner): Status 200
+127.0.0.1:8080, Sicherheits-Header (ohne HSTS, das gilt nur für HTTPS): fehlt: nosniff, csp, frame, permissions
+127.0.0.1:8080, Fremde Skripte (Subresource Integrity): https://cdn.beispiel.example
+Wie die Note entsteht
+Note
+Regel (offene Befunde)
+A
+keine kritischen, keine hohen, höchstens 2 mittlere
+B
+keine kritischen, keine hohen, 3 oder mehr mittlere
+C
+keine kritischen, 1 bis 2 hohe
+D
+1 kritischer oder 3 und mehr hohe
+E
+2 oder mehr kritische
+Niedrige Befunde und Hinweise ändern die Note nicht. „Offen“ heißt Status neu oder offen; behobene und bewusst akzeptierte Befunde zählen nicht.
+Bewusst akzeptiert: Der Besitzer kann einen Befund mit Begründung annehmen (werkzeuge/pruefen <projekt> --akzeptieren <Kennung> "Begründung"). Er steht dann mit Begründung und Datum unter „Bewusst akzeptiert“ und zählt nicht zur Note. Das gilt nur für die Stelle von damals: Ändert sie sich, wird der Befund wieder offen und als „neu prüfen“ gekennzeichnet.
+Schwere: Bei automatisch gefundenen Befunden stammt die Schwere vom Werkzeug und ist nicht von Hand geprüft. Ist ein Werkzeug ausgefallen, steht neben der Note „unvollständig“.
+Beispielbericht der Galerie von Riegel: erfundene Beispiel-App, Variante 4: nur Website auf 127.0.0.1. Riegel 0.1.0. Grundprüfung ohne Garantie. Nur belegbare Befunde; der Rest steht als Hinweis.

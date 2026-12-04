@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<!--
+Copyright 2026 Ali Tonc. Riegel report template. License: see LICENSE and LICENSE-ADDITIONAL.md in the Riegel repository
+SPDX-License-Identifier: LicenseRef-Riegel
+-->
+<html lang="de" data-modus="html">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:">
+<meta name="color-scheme" content="light dark">
+<title>Sicherheitsbericht Beispiel-App</title>
+<style>
+/* Farben: hell als Grundwert, dunkel ueber prefers-color-scheme oder #dunkel in der Adresse. Flach: keine Verlaeufe, keine Schatten. */
+:root{color-scheme:light;
+--bg:#ffffff;--fg:#1c1b22;--muted:#5b5866;--line:#e3e1ea;--card:#f6f5f9;--link:#4f35a1;--kopf:#2b1a4a;--kopf-fg:#ffffff;--kopf-muted:#d6cdea;
+--krit:#b4123a;--krit-fg:#ffffff;--hoch:#a3122f;--hoch-bg:#fde8ec;--mittel:#7a4b00;--mittel-bg:#fdefcc;--niedrig:#1d4f99;--niedrig-bg:#e3edfb;
+--null:#5f5c6b;--null-bg:#efeef3;--ok:#1b6b3a;--ok-bg:#e2f3e8;--akz:#4d3d80;--akz-bg:#ece8f6;--neu:#4f35a1;--neu-fg:#ffffff;
+--r-krit:#b4123a;--r-hoch:#e0475f;--r-mittel:#d99a00;--r-niedrig:#3b78d8;--r-ok:#2f9e5a;--r-akz:#8a7cc0;--r-grau:#a19eab;
+--ring-gut:#2f9e5a;--ring-mittel:#d9a400;--ring-schlecht:#d23a54;--aktuell:#efeafb}
+@media screen and (prefers-color-scheme:dark){:root:not([data-theme=hell]){color-scheme:dark;
+--bg:#121117;--fg:#ecebf1;--muted:#aba8b8;--line:#2f2d3a;--card:#1c1b25;--link:#c0aef7;--kopf:#2e1d52;--kopf-fg:#ffffff;--kopf-muted:#cfc4ea;
+--krit:#ff6b86;--krit-fg:#1a070c;--hoch:#ffa3b3;--hoch-bg:#3d1720;--mittel:#f5c96a;--mittel-bg:#3a2c0c;--niedrig:#9cc2f7;--niedrig-bg:#142640;
+--null:#a7a4b3;--null-bg:#24232d;--ok:#86dca6;--ok-bg:#13301f;--akz:#c9bcf5;--akz-bg:#2a2440;--neu:#a48ef0;--neu-fg:#120d20;
+--r-krit:#ff6b86;--r-hoch:#ff8fa3;--r-mittel:#f2c14e;--r-niedrig:#6fa6f0;--r-ok:#5fd08a;--r-akz:#a597dc;--r-grau:#6d6a7a;
+--ring-gut:#5fd08a;--ring-mittel:#f2c94c;--ring-schlecht:#ff7d8f;--aktuell:#262036}}
+@media screen{html[data-theme=dunkel]{color-scheme:dark;
+--bg:#121117;--fg:#ecebf1;--muted:#aba8b8;--line:#2f2d3a;--card:#1c1b25;--link:#c0aef7;--kopf:#2e1d52;--kopf-fg:#ffffff;--kopf-muted:#cfc4ea;
+--krit:#ff6b86;--krit-fg:#1a070c;--hoch:#ffa3b3;--hoch-bg:#3d1720;--mittel:#f5c96a;--mittel-bg:#3a2c0c;--niedrig:#9cc2f7;--niedrig-bg:#142640;
+--null:#a7a4b3;--null-bg:#24232d;--ok:#86dca6;--ok-bg:#13301f;--akz:#c9bcf5;--akz-bg:#2a2440;--neu:#a48ef0;--neu-fg:#120d20;
+--r-krit:#ff6b86;--r-hoch:#ff8fa3;--r-mittel:#f2c14e;--r-niedrig:#6fa6f0;--r-ok:#5fd08a;--r-akz:#a597dc;--r-grau:#6d6a7a;
+--ring-gut:#5fd08a;--ring-mittel:#f2c94c;--ring-schlecht:#ff7d8f;--aktuell:#262036}}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;scroll-padding-top:1rem}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+a{color:var(--link)}
+code{font:.9em ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;background:var(--card);border:1px solid var(--line);padding:0 .3em;border-radius:4px;overflow-wrap:anywhere}
+p{margin:.5rem 0}
+
+/* Seitenleiste (nur Bildschirm) */
+nav.seite{position:fixed;top:0;left:0;bottom:0;width:212px;padding:1.4rem 1rem;border-right:1px solid var(--line);background:var(--card);overflow-y:auto}
+nav.seite .marke{display:flex;align-items:center;gap:.6rem;margin:0 0 1.2rem .4rem}
+nav.seite .marke b{display:inline-grid;place-items:center;width:2rem;height:2rem;border-radius:50%;font-size:1rem;color:#fff}
+nav.seite .marke b.gut{background:#1f7a43}nav.seite .marke b.mittel{background:#8a6400}nav.seite .marke b.schlecht{background:#b4123a}
+nav.seite .marke span{font-size:.85rem;color:var(--muted);line-height:1.25}
+nav.seite a{display:block;padding:.45rem .6rem;border-radius:6px;color:var(--fg);text-decoration:none;font-weight:500}
+nav.seite a:hover,nav.seite a:focus-visible{background:var(--line)}
+nav.seite a:focus-visible{outline:2px solid var(--link);outline-offset:1px}
+nav.seite a small{color:var(--muted);font-weight:400}
+main{min-width:0;margin-left:212px;padding:1.6rem 2.2rem 4rem;max-width:calc(212px + 980px)}
+.inhalt{max-width:940px}
+
+/* Kopfleiste */
+.kopf{background:var(--kopf);color:var(--kopf-fg);border-radius:10px;padding:.75rem 1.1rem;display:flex;flex-wrap:wrap;align-items:center;gap:.4rem 1rem;justify-content:space-between;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.kopf .wer{font-weight:650;font-size:1.05rem}
+.kopf .wann{color:var(--kopf-muted);font-size:.92rem;margin-left:.5rem;display:inline-block}
+.kopf .plaks{display:flex;gap:.4rem;flex-wrap:wrap}
+h1{font-size:1.75rem;line-height:1.2;margin:1.4rem 0 1rem;font-weight:700;letter-spacing:-.01em}
+h2{font-size:1.3rem;margin:2.6rem 0 .9rem;padding-bottom:.35rem;border-bottom:1px solid var(--line);font-weight:650}
+h3{font-size:1.05rem;margin:1.4rem 0 .5rem;font-weight:650}
+
+/* Plaketten */
+.plak{display:inline-block;font-size:.8rem;font-weight:650;border-radius:999px;padding:.15rem .65rem;line-height:1.5;white-space:nowrap;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.plak.krit{background:var(--krit);color:var(--krit-fg)}
+.plak.hoch{background:var(--hoch-bg);color:var(--hoch)}
+.plak.mittel{background:var(--mittel-bg);color:var(--mittel)}
+.plak.niedrig{background:var(--niedrig-bg);color:var(--niedrig)}
+.plak.null,.plak.grau{background:var(--null-bg);color:var(--null)}
+.plak.ok{background:var(--ok-bg);color:var(--ok)}
+.plak.akz{background:var(--akz-bg);color:var(--akz)}
+.plak.neu{background:var(--neu);color:var(--neu-fg)}
+.kopf .plak.hell{background:rgba(255,255,255,.14);color:#fff}
+.kopf .plak.mittel{background:#fdefcc;color:#5e3a00}.kopf .plak.niedrig{background:#e3edfb;color:#1d4f99}.kopf .plak.hoch{background:#fde8ec;color:#8f0f29}.kopf .plak.krit{background:#ff6b86;color:#1a070c}
+
+/* Ring und Ergebnis */
+.held{display:grid;grid-template-columns:200px minmax(0,1fr);gap:1.6rem;align-items:center;margin:.4rem 0 1.4rem}
+.zusatz{display:flex;flex-direction:column;align-items:center;gap:.3rem;margin-top:.5rem}
+.zusatz .plak{font-size:.85rem}
+.plak.stufe-grund{background:var(--mittel-bg);color:var(--mittel);border:1px solid var(--mittel)}
+.plak.stufe-voll{background:var(--ok-bg);color:var(--ok);border:1px solid var(--ok)}
+.unvoll{border:2px solid var(--krit);border-radius:10px;padding:.7rem 1rem;margin:.2rem 0 1rem;break-inside:avoid;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.unvoll ul{margin:.3rem 0 0 1.1rem;padding:0}
+.stufentext{border-left:4px solid var(--mittel);padding:.2rem .9rem;margin:0 0 1rem;break-inside:avoid}
+.notebox{text-align:center}
+.ring{display:block;margin:0 auto}
+.ring .spur{stroke:var(--line)}
+.ring.gut .wert{stroke:var(--ring-gut)}.ring.mittel .wert{stroke:var(--ring-mittel)}.ring.schlecht .wert{stroke:var(--ring-schlecht)}
+.ring .buchst{font:700 56px system-ui,-apple-system,"Segoe UI",sans-serif;fill:var(--fg)}
+.ergebnis{font-size:1.2rem;font-weight:600;line-height:1.45;margin:0 0 .9rem}
+.schweren{display:flex;gap:.45rem;flex-wrap:wrap}
+.schweren .plak{font-size:.88rem;padding:.25rem .8rem}
+
+/* Kennzahlen */
+.kzreihe{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.8rem;margin:1rem 0 1rem}
+.kz{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:.8rem .95rem;min-width:0}
+.kz .l{font-size:.82rem;color:var(--muted);font-weight:600}
+.kz .n{font-size:1.7rem;font-weight:700;line-height:1.2;margin:.2rem 0 .15rem;overflow-wrap:anywhere}
+.kz .n.klein{font-size:1.1rem;line-height:1.5;color:var(--muted)}
+.kz .s{font-size:.8rem;color:var(--muted);line-height:1.35}
+.balken{display:flex;gap:2px;height:10px;border-radius:5px;overflow:hidden;background:var(--line);margin:.4rem 0 .5rem;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.leerbalken{background:var(--line)}
+.seg{display:block;height:100%}
+.seg.krit,.pkt.krit{background:var(--r-krit)}.seg.hoch,.pkt.hoch{background:var(--r-hoch)}.seg.mittel,.pkt.mittel{background:var(--r-mittel)}
+.seg.niedrig,.pkt.niedrig{background:var(--r-niedrig)}.seg.ok,.pkt.ok{background:var(--r-ok)}.seg.akz,.pkt.akz{background:var(--r-akz)}
+.legende{display:flex;flex-wrap:wrap;gap:.3rem 1.1rem;font-size:.82rem;color:var(--muted);margin:0}
+.legende span{display:inline-flex;align-items:center;gap:.35rem}
+.pkt{display:inline-block;width:.65rem;height:.65rem;border-radius:2px;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+
+/* Befund-Karten */
+details.befund{border:1px solid var(--line);border-left:5px solid var(--r-grau);border-radius:8px;margin:.55rem 0;background:var(--bg)}
+details.befund.krit{border-left-color:var(--r-krit)}details.befund.hoch{border-left-color:var(--r-hoch)}
+details.befund.mittel{border-left-color:var(--r-mittel)}details.befund.niedrig{border-left-color:var(--r-niedrig)}
+details.befund.ok{border-left-color:var(--r-ok)}details.befund.akz{border-left-color:var(--r-akz)}
+details.befund>summary{cursor:pointer;padding:.65rem .9rem;font-weight:600;list-style:none;display:flex;gap:.6rem;align-items:baseline;flex-wrap:wrap}
+details.befund>summary::-webkit-details-marker{display:none}
+details.befund>summary::before{content:"+";font-weight:700;width:.8rem;color:var(--muted)}
+details.befund[open]>summary::before{content:"\2212"}
+details.befund>summary:focus-visible{outline:2px solid var(--link);outline-offset:2px;border-radius:6px}
+details.befund .titel{flex:1 1 16rem;min-width:0}
+details.befund .plaks{display:flex;gap:.35rem;flex-wrap:wrap}
+.tag{font-size:.74rem;font-weight:700;border-radius:4px;padding:.05rem .45rem;text-transform:uppercase;letter-spacing:.04em;white-space:nowrap;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.tag.krit{background:var(--krit);color:var(--krit-fg)}.tag.hoch{background:var(--hoch-bg);color:var(--hoch)}
+.tag.mittel{background:var(--mittel-bg);color:var(--mittel)}.tag.niedrig{background:var(--niedrig-bg);color:var(--niedrig)}
+.tag.unbek,.tag.hinweis{background:var(--null-bg);color:var(--null)}
+.body{padding:0 1rem 1rem 2.2rem}
+dl{margin:.2rem 0;display:grid;grid-template-columns:11rem 1fr;gap:.35rem 1rem}
+dt{font-weight:600;color:var(--muted);font-size:.92rem}dd{margin:0;min-width:0}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:.6rem .7rem;margin:0 0 .4rem;font:.88rem/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+.fixkasten{margin:.7rem 0 .2rem;border:1px solid var(--link);border-radius:8px;padding:.6rem .7rem;break-inside:avoid}
+.fixkopf{font-weight:650;margin:0 0 .4rem}
+.fixkopf .leer{font-weight:400;font-size:.88rem}
+p.klein{font-size:.8rem;color:var(--muted);margin:.6rem 0 0}
+q{quotes:"„" "“"}
+details.befund.hinweis{border-left-color:var(--r-grau)}
+table.uebers td:nth-child(1){font-weight:600;white-space:nowrap}
+table.uebers td:nth-child(2){white-space:nowrap}
+button.kopieren{font:inherit;font-size:.9rem;font-weight:600;cursor:pointer;border:1px solid var(--link);color:var(--link);background:transparent;border-radius:6px;padding:.35rem .8rem}
+button.kopieren:hover,button.kopieren:focus-visible{background:var(--link);color:var(--bg)}
+button.kopieren:focus-visible{outline:3px solid var(--fg);outline-offset:2px}
+
+table{border-collapse:collapse;width:100%;margin:.6rem 0;font-size:.93rem}
+th,td{border-bottom:1px solid var(--line);padding:.45rem .6rem;text-align:left;vertical-align:top}
+th{font-weight:600;color:var(--muted);border-bottom-width:2px}
+tr.aktuell td{background:var(--aktuell)}
+.table-wrap{overflow-x:auto}
+.nurdruck{display:none}
+.leer{color:var(--muted)}
+ul{padding-left:1.3rem}li{margin:.25rem 0}
+footer{margin-top:3rem;color:var(--muted);font-size:.88rem;border-top:1px solid var(--line);padding-top:.8rem}
+
+@media (max-width:960px){
+ nav.seite{position:sticky;width:auto;bottom:auto;height:auto;z-index:2;border-right:none;border-bottom:1px solid var(--line);padding:.4rem .6rem;display:flex;flex-wrap:wrap;gap:.1rem;align-items:center}
+ nav.seite .marke{margin:0 .6rem 0 0}nav.seite .marke span{display:none}
+ nav.seite a{padding:.3rem .55rem}
+ main{margin-left:0;padding:1rem 1rem 3rem}
+ .kzreihe{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media (max-width:620px){
+ .held{grid-template-columns:minmax(0,1fr)}
+ .plak{white-space:normal}
+ .kopf .wann{margin-left:0;display:block}
+ dl{grid-template-columns:minmax(0,1fr)}dt{margin-top:.4rem}
+ .body{padding-left:1rem}
+}
+
+@page{size:A4;margin:16mm 16mm 20mm 16mm;@bottom-center{content:counter(page) " / " counter(pages);font:9pt system-ui,sans-serif;color:#555}}
+@media print{
+ :root{--fg:#000;--muted:#444;--line:#cfcdd6;--link:#000}
+ body{font-size:10.5pt;line-height:1.45}
+ nav.seite,button.kopieren,.nurscreen{display:none!important}
+ /* AP-SEC9d Teil B: im PDF nie abschneiden. Breite Tabellen stehen dort als Liste (.tabliste). Den Rollbereich nicht auf
+    „sichtbar“ stellen: dann verkleinert Chrome die ganze Seite. Die Testsuite prüft jedes Galerie-PDF mit pdf_rand.py. */
+ .nurdruck{display:block}
+ /* Der Fußtext steht nie allein auf der letzten Seite (Variante 5 hatte sonst eine Seite nur mit dem Fußtext) */
+ footer{margin-top:1rem;padding-top:.4rem;font-size:8.5pt;line-height:1.3;break-before:avoid;break-inside:avoid}
+ .tabzeile{display:flow-root;break-inside:avoid;border-top:1px solid var(--line);padding:.35rem 0 .15rem}
+ .tabzeile:last-child{border-bottom:1px solid var(--line)}
+ .tabtitel{margin:0 0 .2rem}
+ .tabliste dd{overflow-wrap:anywhere}
+ /* Merkmal und Stand fest nebeneinander: bricht ein langes Merkmal um, bleibt sein Stand in derselben Zeile (Raster statt
+    schwebender linker Spalte; eine Zeile ist klein und wird nicht über Seiten geteilt, darum hier kein Umbruchproblem) */
+ .tabliste dl{display:grid;grid-template-columns:11rem minmax(0,1fr);gap:.1rem .8rem;margin:0}
+ .tabliste dt{float:none;clear:none;width:auto;margin:0}
+ .tabliste dd{margin:0}
+ .fixkasten{border-width:1.5px}
+ table.uebers{font-size:9.5pt}
+ main{margin:0;padding:0;max-width:none}
+ .inhalt{max-width:none}
+ /* AP-SEC9c Teil E: kein erzwungener Umbruch nach der Übersicht; „Was geprüft wurde“ folgt direkt (keine fast leeren Seiten) */
+ h1{font-size:20pt;margin:1rem 0 .6rem}
+ h2{break-after:avoid;margin-top:1.6rem}h3{break-after:avoid}
+ .held{grid-template-columns:170px minmax(0,1fr);gap:1.2rem;margin-bottom:1rem}
+ .kzreihe{grid-template-columns:repeat(4,minmax(0,1fr))}
+ details.befund>summary{break-after:avoid;break-inside:avoid}
+ details.befund>summary::before,details.befund[open]>summary::before{display:none}
+ /* Chrome bricht ein Grid im Druck nicht um (ganze Karte rutscht auf die nächste Seite, AP-SEC9c Teil E): Liste als Block */
+ dl{display:block}
+ dt{float:left;clear:left;width:9.5rem;break-inside:avoid;break-after:avoid}
+ dd{margin:0 0 .3rem 10rem}
+ .body{padding-left:1rem}
+ a{text-decoration:none;color:inherit}
+ pre{font-size:8.6pt;line-height:1.4}
+}
+</style>
+</head>
+<body>
+<nav class="seite" aria-label="Abschnitte">
+<div class="marke"><b class="schlecht" aria-hidden="true">D</b><span>Gesamtnote D<br>Stand 03.12.2026</span></div>
+<a href="#uebersicht">Übersicht</a>
+<a href="#wasgeprueft">Was geprüft wurde</a>
+<a href="#befunde">Befunde</a>
+<a href="#kosten">Kosten</a>
+<a href="#akzeptiert">Akzeptiert <small>(0)</small></a>
+<a href="#behoben">Behoben <small>(0)</small></a>
+<a href="#anhang">Wie geprüft</a>
+</nav>
+<main><div class="inhalt">
+<section class="deck" id="uebersicht">
+<header class="kopf">
+<div><span class="wer">Beispiel-App (Variante 3: Git-Adresse auf dem eigenen Rechner)</span><span class="wann">Geprüft am 03.12.2026</span></div>
+<div class="plaks"><span class="plak hell">Grundstufe</span><span class="plak hell">Keine kritischen Befunde</span><span class="plak hoch">Höchste offene Schwere: hoch</span></div>
+</header>
+<h1>Sicherheitsbericht Beispiel-App</h1>
+
+<div class="held">
+<div class="notebox"><svg class="ring schlecht" viewBox="0 0 128 128" width="128" height="128" role="img" aria-label="Gesamtnote D. Note D: keine kritischen, aber 4 hohe Befunde offen."><circle class="spur" cx="64" cy="64" r="52" fill="none" stroke-width="12"/><circle class="wert" cx="64" cy="64" r="52" fill="none" stroke-width="12" stroke-linecap="butt" stroke-dasharray="114.4 326.7" transform="rotate(-90 64 64)"/><text x="64" y="64" text-anchor="middle" dominant-baseline="central" class="buchst">D</text></svg><div class="zusatz"><span class="plak stufe-grund">Grundstufe</span></div></div>
+<div><p class="ergebnis">Note D. Offen: 0 kritische und 4 hohe Befunde.</p>
+<div class="schweren" role="list" aria-label="Offene Befunde nach Schwere"><span class="plak null">Kritisch 0</span><span class="plak hoch">Hoch 4</span><span class="plak mittel">Mittel 2</span><span class="plak niedrig">Niedrig 1</span></div></div>
+</div>
+<div class="kzreihe"><div class="kz"><div class="l">Schlimmster Tag</div><div class="n klein">offen</div><div class="s">Kosten nach oben offen, keine Grenze erkennbar</div></div><div class="kz"><div class="l">Offen</div><div class="n">7</div><div class="s">Status neu oder offen</div></div><div class="kz"><div class="l">Behoben</div><div class="n">0</div><div class="s">noch keine</div></div><div class="kz"><div class="l">Geprüfte Bereiche</div><div class="n">9 von 14</div><div class="s"><a href="#wasgeprueft">Übersicht „Was geprüft wurde“</a></div></div></div>
+<div class="stufentext"><p><strong>Grundstufe.</strong> Ohne Docker (auf Wunsch abgeschaltet mit --ohne-docker). Quelle: Git-Adresse (anderer Dienst oder eigener Rechner). Geprüft: Code, Geheimnisse, Abhängigkeiten, Verdächtige Pakete, GitHub-Abläufe, Dockerfiles, GitHub-Einstellungen, KI-Stellen, Kosten. Was nicht geprüft wurde und warum, steht in der Übersicht „Was geprüft wurde“.</p></div>
+<div class="balken" role="img" aria-label="Verteilung der Befunde"><span class="seg hoch" style="width:57.14%" title="Hoch: 4"></span><span class="seg mittel" style="width:28.57%" title="Mittel: 2"></span><span class="seg niedrig" style="width:14.29%" title="Niedrig: 1"></span></div><p class="legende"><span><i class="pkt hoch"></i>Hoch 4</span><span><i class="pkt mittel"></i>Mittel 2</span><span><i class="pkt niedrig"></i>Niedrig 1</span></p>
+<h2 id="kurz">Kurzfassung</h2>
+<p>Offen: 0 kritische und 4 hohe Befunde. Neu: 7 Befunde (X1 bis X6, X8) und 2 Hinweise (X7, X9).</p>
+<p><strong>Offen (7):</strong> X1 (hoch), X2 (mittel), X3 (hoch), X4 (niedrig), X5 (hoch), X6 (hoch), X8 (mittel)</p>
+<p><strong>Code:</strong> Abhängigkeiten, verdächtige Pakete, Geheimnisse, GitHub-Abläufe und Dockerfiles des Repos <code>beispiel-app</code> (0e3cf55).</p>
+<p><strong>Website und Server nicht geprüft:</strong> eigene Domain nicht bestätigt (<code>eigene_domains_bestaetigt: true</code> in der Einstellungsdatei oder --eigene-domains; nur eigene Systeme werden geprüft).</p>
+<p><strong>KI-Stellen:</strong> 1 Stelle, an der ein Sprachmodell aufgerufen wird (KI-Karte im Anhang). Der Erkenner sucht nur Muster; 0 Punkte sind von einem Menschen oder einer KI zu beurteilen.</p>
+<p><strong>GitHub-Einstellungen (nur gelesen, nichts geändert, erfundene Antwort als Beispiel):</strong> 1 Repo; 4 Einstellungen sind aus oder nicht verfügbar, siehe Tabelle im Anhang und die Hinweise G1 ff. mit Vorschlag.</p>
+<p><strong>Automatisch eingeordnet:</strong> 1 Meldung nach festen Regeln als Lärm (Bau-Werkzeuge, Informationsregeln, Testdaten, belegte Fehlalarme). Diese Meldungen zählen nicht zur Note und stehen mit Regel und Begründung unter „Kein Befund (automatisch eingeordnet)“.</p>
+<p><strong>Kosten nach oben offen.</strong> Es gibt eine bezahlte KI-Stelle, aber keine erkennbare Grenze: keine Ausgabegrenze, keine Eingabegrenze, keine Bremse je Tag oder Gerät. Ein Angreifer kann beliebig viele und lange Anfragen schicken.</p>
+</section>
+
+<h2 id="wasgeprueft">Was geprüft wurde</h2>
+<div class="table-wrap"><table class="uebers"><thead><tr><th>Bereich</th><th>Stand</th><th>Was und warum</th></tr></thead><tbody><tr><td>Code</td><td><span class="plak ok">geprüft</span></td><td></td></tr><tr><td>Geheimnisse</td><td><span class="plak ok">geprüft</span></td><td></td></tr><tr><td>Abhängigkeiten</td><td><span class="plak ok">geprüft</span></td><td></td></tr><tr><td>Verdächtige Pakete</td><td><span class="plak ok">geprüft</span></td><td></td></tr><tr><td>GitHub-Abläufe</td><td><span class="plak ok">geprüft</span></td><td></td></tr><tr><td>Dockerfiles</td><td><span class="plak ok">geprüft</span></td><td>1 Dockerfile geprüft</td></tr><tr><td>GitHub-Einstellungen</td><td><span class="plak ok">geprüft</span></td><td>nur gelesen, erfundene Antwort (Beispiel), nicht von GitHub</td></tr><tr><td>Website</td><td><span class="plak mittel">nicht geprüft</span></td><td>eigene Domain nicht bestätigt (<code>eigene_domains_bestaetigt: true</code> in der Einstellungsdatei oder --eigene-domains; nur eigene Systeme werden geprüft)</td></tr><tr><td>Server</td><td><span class="plak mittel">nicht geprüft</span></td><td>eigene Domain nicht bestätigt (<code>eigene_domains_bestaetigt: true</code> in der Einstellungsdatei oder --eigene-domains; nur eigene Systeme werden geprüft)</td></tr><tr><td>Android-App</td><td><span class="plak null">nicht vorhanden</span></td><td>keine App angegeben und kein App-Code gefunden</td></tr><tr><td>iPhone-App</td><td><span class="plak null">nicht vorhanden</span></td><td>keine App angegeben und kein App-Code gefunden</td></tr><tr><td>KI-Stellen</td><td><span class="plak ok">geprüft</span></td><td>1 Stelle gefunden</td></tr><tr><td>Kosten</td><td><span class="plak ok">geprüft</span></td><td>Schlimmster Tag: offen (Kosten nach oben offen, keine Grenze erkennbar)</td></tr><tr><td>Echtheitsprüfung der App</td><td><span class="plak null">nicht vorhanden</span></td><td>kein App-Code gefunden</td></tr></tbody></table></div>
+
+<h2 id="befunde">Befunde mit Fix-Aufträgen</h2>
+<p class="nurscreen leer">Nach Schwere sortiert. Ein Klick auf eine Karte klappt sie auf.</p>
+<h3>Kritisch (0)</h3>
+<p class="leer">Keine belegbaren Befunde.</p>
+<h3>Hoch (4)</h3>
+<details class="befund hoch" id="b_X1"><summary><span class="tag hoch">Hoch</span><span class="titel">X1: Schlüssel oder Passwort im Code</span><span class=plaks><span class="plak neu">neu</span></span></summary><div class="body"><dl><dt>Was kann passieren</dt><dd>Im Code steht etwas, das wie ein Schlüssel oder Passwort aussieht. Wer den Code oder die App sieht, kann damit in deinem Namen Dienste benutzen, Daten lesen oder Kosten verursachen.</dd><dt>Was tun</dt><dd>Den Schlüssel beim Anbieter ungültig machen und einen neuen anlegen (nur der Besitzer). Den neuen nie in den Code schreiben, sondern aus einer Umgebungsvariable oder einem Geheimnis-Speicher lesen. Ist es nur eine Attrappe oder ein Testwert: bewusst akzeptieren und begründen.</dd><dt>Aufwand</dt><dd>mittel</dd><dt>Ort</dt><dd><code>beispiel-app</code>: <code>server/config.py</code> Zeile 3</dd><dt>Beleg</dt><dd>Betterleaks, Regel <code>stripe-access-token</code>, 1 Stelle. Möglicher Schlüssel der Art stripe-access-token (Wert geschwärzt, nicht im Bericht).</dd><dt>Quelle</dt><dd>Beispiel-Lauf vom 03.12.2026</dd><dt>Erstmals gefunden</dt><dd>2026-12-03</dd><dt>Zuletzt gesehen</dt><dd>2026-12-03</dd></dl><div class="fixkasten"><div class="fixkopf">Fix-Auftrag <span class="leer">(für Claude oder eine andere KI, zum Kopieren)</span></div><pre id="fix_X1">Im Projekt `beispiel-app` steht an diesen Stellen ein möglicher Schlüssel: `server/config.py` Zeile 3 (Art: `stripe-access-token`). Gib den Wert nie aus, auch nicht teilweise.
+1. Stelle fest, ob es ein echter Schlüssel ist oder ein Testwert, ohne den Wert zu nennen.
+2. Wenn echt: Schreib dem Besitzer, wie er ihn beim Anbieter widerruft und einen neuen anlegt; das macht er selbst.
+3. Ändere den Code so, dass er den Wert aus einer Umgebungsvariable liest, und trage die Variable ohne Wert in eine Beispiel-Datei ein (zum Beispiel `.env.example`).
+Danach `werkzeuge/pruefen beispiel-app` laufen lassen.
+
+Regeln für diesen Auftrag: Vorher einen Sicherungspunkt setzen (Commit oder Kopie). Jede Änderung vor dem Einbau zeigen und erst nach Freigabe einbauen. Nie einen Schlüssel, ein Passwort oder einen Zugangscode ausgeben, auch nicht teilweise. Schlüssel tauscht nur der Besitzer selbst; schreib ihm dafür die Schritte auf.</pre><button type="button" class="kopieren" data-ziel="fix_X1">Fix-Auftrag kopieren</button></div><p class="klein">Schwere: vom Werkzeug, nicht von Hand geprüft.</p></div></details><details class="befund hoch" id="b_X3"><summary><span class="tag hoch">Hoch</span><span class="titel">X3: GitHub-Ablauf benutzt fremde Bausteine ohne feste Fassung</span><span class=plaks><span class="plak neu">neu</span></span></summary><div class="body"><dl><dt>Was kann passieren</dt><dd>Der Ablauf lädt einen fremden Baustein (Action) über einen Namen wie <code>@main</code> oder <code>@v4</code>. Der Herausgeber kann diesen Namen jederzeit auf anderen Code zeigen lassen, der dann mit den Rechten deines Repos läuft; so sind 2026 echte Angriffe passiert.</dd><dt>Was tun</dt><dd>Jede Action auf den vollen Commit-Fingerabdruck festnageln (40 Zeichen) und die Version als Kommentar dahinter schreiben. Updates danach über Dependabot vorschlagen lassen.</dd><dt>Aufwand</dt><dd>klein</dd><dt>Ort</dt><dd><code>beispiel-app</code>: <code>.github/workflows/ci.yml</code> Zeile 9</dd><dt>Beleg</dt><dd>zizmor, Regel <code>zizmor/unpinned-uses</code>, 1 Stelle.</dd><dt>Quelle</dt><dd>Beispiel-Lauf vom 03.12.2026</dd><dt>Erstmals gefunden</dt><dd>2026-12-03</dd><dt>Zuletzt gesehen</dt><dd>2026-12-03</dd><dt>Werkzeugtext</dt><dd><span class="leer">Original des Werkzeugs, englisch, nicht übersetzt:</span> <q lang="en" class="orig">unpinned action reference: action is not pinned to a hash (required by blanket policy)</q></dd></dl><div class="fixkasten"><div class="fixkopf">Fix-Auftrag <span class="leer">(für Claude oder eine andere KI, zum Kopieren)</span></div><pre id="fix_X3">Im Projekt `beispiel-app`, `.github/workflows/ci.yml` Zeile 9: jede Zeile `uses: &lt;name&gt;@&lt;Tag&gt;` (Versionsangabe wie `@v4` oder `@main`) ersetzen durch `uses: &lt;name&gt;@&lt;voller 40-stelliger Commit-Fingerabdruck dieses Tags&gt; # &lt;Tag&gt;`. Den Fingerabdruck von der offiziellen Seite der Action holen und gegenprüfen. Bei `actions/checkout` zusätzlich `persist-credentials: false`. Nichts anderes ändern. Danach `werkzeuge/pruefen beispiel-app` laufen lassen und bestätigen, dass die Meldung weg ist.
+
+Regeln für diesen Auftrag: Vorher einen Sicherungspunkt setzen (Commit oder Kopie). Jede Änderung vor dem Einbau zeigen und erst nach Freigabe einbauen. Nie einen Schlüssel, ein Passwort oder einen Zugangscode ausgeben, auch nicht teilweise. Schlüssel tauscht nur der Besitzer selbst; schreib ihm dafür die Schritte auf.</pre><button type="button" class="kopieren" data-ziel="fix_X3">Fix-Auftrag kopieren</button></div><p class="klein">Schwere: vom Werkzeug, nicht von Hand geprüft.</p></div></details><details class="befund hoch" id="b_X5"><summary><span class="tag hoch">Hoch</span><span class="titel">X5: Bibliothek jinja2 2.10 hat bekannte Lücken</span><span class=plaks><span class="plak neu">neu</span></span></summary><div class="body"><dl><dt>Was kann passieren</dt><dd>Dein Projekt benutzt eine Bibliotheksversion, für die öffentlich bekannte Sicherheitslücken gemeldet sind. Angreifer kennen solche Lücken und suchen gezielt nach Programmen, die sie noch enthalten.</dd><dt>Was tun</dt><dd>Auf eine Version ohne bekannte Lücke anheben (behoben ab: 2.10.1, 2.11.3, 3.1.3, 3.1.4, 3.1.5, 3.1.6) und danach die Tests laufen lassen.</dd><dt>Aufwand</dt><dd>klein</dd><dt>Ort</dt><dd><code>beispiel-app</code>: <code>requirements.txt</code> Zeile 4</dd><dt>Beleg</dt><dd>OSV-Scanner, 6 bekannte Lücken: GHSA-462w-v97r-4m45, GHSA-cpwx-vrp4-4pq7, GHSA-g3rq-g295-4j3m, GHSA-h5c8-rqwp-cp95, GHSA-h75v-3vvj-5mfj, GHSA-q2x7-8rv6-6q7h; behoben ab 2.10.1, 2.11.3, 3.1.3, 3.1.4, 3.1.5, 3.1.6.</dd><dt>Quelle</dt><dd>Beispiel-Lauf vom 03.12.2026</dd><dt>Erstmals gefunden</dt><dd>2026-12-03</dd><dt>Zuletzt gesehen</dt><dd>2026-12-03</dd></dl><div class="fixkasten"><div class="fixkopf">Fix-Auftrag <span class="leer">(für Claude oder eine andere KI, zum Kopieren)</span></div><pre id="fix_X5">Im Projekt `beispiel-app`, Datei `requirements.txt` Zeile 4: die Bibliothek `jinja2` von 2.10 auf die kleinste Version anheben, in der alle gemeldeten Lücken behoben sind (behoben ab: 2.10.1, 2.11.3, 3.1.3, 3.1.4, 3.1.5, 3.1.6; bei großen Sprüngen zuerst die Änderungsliste der Bibliothek lesen). Sperrdatei neu erzeugen, alle Tests laufen lassen und mir zeigen, was sich geändert hat. Danach `werkzeuge/pruefen beispiel-app` laufen lassen.
+
+Regeln für diesen Auftrag: Vorher einen Sicherungspunkt setzen (Commit oder Kopie). Jede Änderung vor dem Einbau zeigen und erst nach Freigabe einbauen. Nie einen Schlüssel, ein Passwort oder einen Zugangscode ausgeben, auch nicht teilweise. Schlüssel tauscht nur der Besitzer selbst; schreib ihm dafür die Schritte auf.</pre><button type="button" class="kopieren" data-ziel="fix_X5">Fix-Auftrag kopieren</button></div><p class="klein">Schwere: vom Werkzeug, nicht von Hand geprüft.</p></div></details><details class="befund hoch" id="b_X6"><summary><span class="tag hoch">Hoch</span><span class="titel">X6: Bibliothek requests 2.19.1 hat bekannte Lücken</span><span class=plaks><span class="plak neu">neu</span></span></summary><div class="body"><dl><dt>Was kann passieren</dt><dd>Dein Projekt benutzt eine Bibliotheksversion, für die öffentlich bekannte Sicherheitslücken gemeldet sind. Angreifer kennen solche Lücken und suchen gezielt nach Programmen, die sie noch enthalten.</dd><dt>Was tun</dt><dd>Auf eine Version ohne bekannte Lücke anheben (behoben ab: 2.20.0, 2.31.0, 2.32.0, 2.32.4, 2.33.0) und danach die Tests laufen lassen.</dd><dt>Aufwand</dt><dd>klein</dd><dt>Ort</dt><dd><code>beispiel-app</code>: <code>requirements.txt</code> Zeile 3</dd><dt>Beleg</dt><dd>OSV-Scanner, 5 bekannte Lücken: GHSA-9hjg-9r4m-mvj7, GHSA-9wx4-h78v-vm56, GHSA-gc5v-m9x4-r6x2, GHSA-j8r2-6x86-q33q, GHSA-x84v-xcm2-53pg; behoben ab 2.20.0, 2.31.0, 2.32.0, 2.32.4, 2.33.0.</dd><dt>Quelle</dt><dd>Beispiel-Lauf vom 03.12.2026</dd><dt>Erstmals gefunden</dt><dd>2026-12-03</dd><dt>Zuletzt gesehen</dt><dd>2026-12-03</dd></dl><div class="fixkasten"><div class="fixkopf">Fix-Auftrag <span class="leer">(für Claude oder eine andere KI, zum Kopieren)</span></div><pre id="fix_X6">Im Projekt `beispiel-app`, Datei `requirements.txt` Zeile 3: die Bibliothek `requests` von 2.19.1 auf die kleinste Version anheben, in der alle gemeldeten Lücken behoben sind (behoben ab: 2.20.0, 2.31.0, 2.32.0, 2.32.4, 2.33.0; bei großen Sprüngen zuerst die Änderungsliste der Bibliothek lesen). Sperrdatei neu erzeugen, alle Tests laufen lassen und mir zeigen, was sich geändert hat. Danach `werkzeuge/pruefen beispiel-app` laufen lassen.
+
+Regeln für diesen Auftrag: Vorher einen Sicherungspunkt setzen (Commit oder Kopie). Jede Änderung vor dem Einbau zeigen und erst nach Freigabe einbauen. Nie einen Schlüssel, ein Passwort oder einen Zugangscode ausgeben, auch nicht teilweise. Schlüssel tauscht nur der Besitzer selbst; schreib ihm dafür die Schritte auf.</pre><button type="button" class="kopieren" data-ziel="fix_X6">Fix-Auftrag kopieren</button></div><p class="klein">Schwere: vom Werkzeug, nicht von Hand geprüft.</p></div></details>
+<h3>Mittel (2)</h3>
+<details class="befund mittel" id="b_X2"><summary><span class="tag mittel">Mittel</span><span class="titel">X2: GitHub-Ablauf hat mehr Rechte als nötig</span><span class=plaks><span class="plak neu">neu</span></span></summary><div class="body"><dl><dt>Was kann passieren</dt><dd>Ohne eigene Rechte-Angabe bekommt der Ablauf oft Schreibrechte auf das ganze Repo. Wird ein Schritt darin missbraucht, kann er Code ändern oder Veröffentlichungen auslösen.</dd><dt>Was tun</dt><dd>Oben im Ablauf <code>permissions: contents: read</code> setzen und nur dort mehr erlauben, wo ein Schritt es wirklich braucht.</dd><dt>Aufwand</dt><dd>klein</dd><dt>Ort</dt><dd><code>beispiel-app</code>: <code>.github/workflows/ci.yml</code> Zeile 3, 6</dd><dt>Beleg</dt><dd>zizmor, Regel <code>zizmor/excessive-permissions</code>, 2 Stellen.</dd><dt>Quelle</dt><dd>Beispiel-Lauf vom 03.12.2026</dd><dt>Erstmals gefunden</dt><dd>2026-12-03</dd><dt>Zuletzt gesehen</dt><dd>2026-12-03</dd><dt>Werkzeugtext</dt><dd><span class="leer">Original des Werkzeugs, englisch, nicht übersetzt:</span> <q lang="en" class="orig">overly broad permissions: default permissions used due to no permissions: block</q></dd></dl><div class="fixkasten"><div class="fixkopf">Fix-Auftrag <span class="leer">(für Claude oder eine andere KI, zum Kopieren)</span></div><pre id="fix_X2">Im Projekt `beispiel-app`, `.github/workflows/ci.yml` Zeile 3, 6: ganz oben im Ablauf `permissions:` mit `contents: read` eintragen. Für jeden Job prüfen, welche Rechte er wirklich braucht (zum Beispiel `pages: write` nur im Veröffentlichungs-Job), und nur diese im Job erlauben. Änderungen zeigen, dann `werkzeuge/pruefen beispiel-app`.
+
+Regeln für diesen Auftrag: Vorher einen Sicherungspunkt setzen (Commit oder Kopie). Jede Änderung vor dem Einbau zeigen und erst nach Freigabe einbauen. Nie einen Schlüssel, ein Passwort oder einen Zugangscode ausgeben, auch nicht teilweise. Schlüssel tauscht nur der Besitzer selbst; schreib ihm dafür die Schritte auf.</pre><button type="button" class="kopieren" data-ziel="fix_X2">Fix-Auftrag kopieren</button></div><p class="klein">Schwere: vom Werkzeug, nicht von Hand geprüft.</p></div></details><details class="befund mittel" id="b_X8"><summary><span class="tag mittel">Mittel</span><span class="titel">X8: Container läuft als root</span><span class=plaks><span class="plak neu">neu</span></span></summary><div class="body"><dl><dt>Was kann passieren</dt><dd>Das Dockerfile schaltet am Ende auf den Benutzer root. Das Programm im Container hat dann alle Rechte. Wird es angegriffen, kann der Angreifer im Container alles ändern und leichter aus dem Container ausbrechen.</dd><dt>Was tun</dt><dd>Am Ende einen eigenen Benutzer ohne Sonderrechte anlegen und mit <code>USER</code> auf ihn wechseln.</dd><dt>Aufwand</dt><dd>klein</dd><dt>Ort</dt><dd><code>beispiel-app</code>: <code>Dockerfile</code> Zeile 8</dd><dt>Beleg</dt><dd>hadolint, Regel <code>hadolint/DL3002</code>, 1 Stelle.</dd><dt>Quelle</dt><dd>Beispiel-Lauf vom 03.12.2026</dd><dt>Erstmals gefunden</dt><dd>2026-12-03</dd><dt>Zuletzt gesehen</dt><dd>2026-12-03</dd><dt>Werkzeugtext</dt><dd><span class="leer">Original des Werkzeugs, englisch, nicht übersetzt:</span> <q lang="en" class="orig">Last USER should not be root</q></dd></dl><div class="fixkasten"><div class="fixkopf">Fix-Auftrag <span class="leer">(für Claude oder eine andere KI, zum Kopieren)</span></div><pre id="fix_X8">Im Projekt `beispiel-app`, `Dockerfile` Zeile 8: hadolint meldet `hadolint/DL3002`. Lege im Dockerfile einen Benutzer ohne Sonderrechte an (zum Beispiel `RUN adduser --system --uid 10001 app`) und setze als letzte `USER`-Zeile `USER 10001`. Prüfe, dass das Programm danach nur in Ordner schreibt, die diesem Benutzer gehören. Zeige mir die Änderung. Danach `werkzeuge/pruefen beispiel-app`.
+
+Regeln für diesen Auftrag: Vorher einen Sicherungspunkt setzen (Commit oder Kopie). Jede Änderung vor dem Einbau zeigen und erst nach Freigabe einbauen. Nie einen Schlüssel, ein Passwort oder einen Zugangscode ausgeben, auch nicht teilweise. Schlüssel tauscht nur der Besitzer selbst; schreib ihm dafür die Schritte auf.</pre><button type="button" class="kopieren" data-ziel="fix_X8">Fix-Auftrag kopieren</button></div><p class="klein">Schwere: vom Werkzeug, nicht von Hand geprüft.</p></div></details>
+<h3>Niedrig (1)</h3>
+<details class="befund niedrig" id="b_X4"><summary><span class="tag niedrig">Niedrig</span><span class="titel">X4: GitHub-Ablauf kann mehrfach gleichzeitig laufen</span><span class=plaks><span class="plak neu">neu</span></span></summary><div class="body"><dl><dt>Was kann passieren</dt><dd>Ohne Begrenzung können mehrere Läufe desselben Ablaufs gleichzeitig laufen. Das kostet Rechenzeit und kann bei Veröffentlichungen zu einem durcheinander geratenen Stand führen.</dd><dt>Was tun</dt><dd>Einen <code>concurrency:</code>-Block setzen, damit ein neuer Lauf den alten ablöst.</dd><dt>Aufwand</dt><dd>klein</dd><dt>Ort</dt><dd><code>beispiel-app</code>: <code>.github/workflows/ci.yml</code> Zeile 4</dd><dt>Beleg</dt><dd>zizmor, Regel <code>zizmor/concurrency-limits</code>, 1 Stelle.</dd><dt>Quelle</dt><dd>Beispiel-Lauf vom 03.12.2026</dd><dt>Erstmals gefunden</dt><dd>2026-12-03</dd><dt>Zuletzt gesehen</dt><dd>2026-12-03</dd><dt>Werkzeugtext</dt><dd><span class="leer">Original des Werkzeugs, englisch, nicht übersetzt:</span> <q lang="en" class="orig">insufficient job-level concurrency limits: workflow is missing concurrency setting</q></dd></dl><div class="fixkasten"><div class="fixkopf">Fix-Auftrag <span class="leer">(für Claude oder eine andere KI, zum Kopieren)</span></div><pre id="fix_X4">Im Projekt `beispiel-app`, `.github/workflows/ci.yml` Zeile 4: oben im Ablauf `concurrency:` mit `group: ${{ github.workflow }}-${{ github.ref }}` und `cancel-in-progress: true` eintragen (bei Veröffentlichungen `false`). Änderungen zeigen.
+
+Regeln für diesen Auftrag: Vorher einen Sicherungspunkt setzen (Commit oder Kopie). Jede Änderung vor dem Einbau zeigen und erst nach Freigabe einbauen. Nie einen Schlüssel, ein Passwort oder einen Zugangscode ausgeben, auch nicht teilweise. Schlüssel tauscht nur der Besitzer selbst; schreib ihm dafür die Schritte auf.</pre><button type="button" class="kopieren" data-ziel="fix_X4">Fix-Auftrag kopieren</button></div><p class="klein">Schwere: vom Werkzeug, nicht von Hand geprüft.</p></div></details>
+
+<h2 id="hinweise">Hinweise</h2>
+<details class="befund hinweis" id="b_X7"><summary><span class="tag hinweis">Hinweis</span><span class="titel">X7: Paket anthropic: nur schwache Signale, kein Beleg für Schadsoftware</span><span class=plaks><span class="plak neu">neu</span></span></summary><div class="body"><dl><dt>Was kann passieren</dt><dd>GuardDog meldet für <code>anthropic</code> nur Muster, die auch viele seriöse Bibliotheken haben (Regel: <code>threat-runtime-system-info</code>), zum Beispiel das Lesen von Systemangaben oder Umgebungsvariablen. Allein ist das kein Zeichen für Schadsoftware; ein starkes Signal wie Senden ins Netz oder versteckter Code wurde nicht gefunden.</dd><dt>Was tun</dt><dd>Kurz prüfen, ob das Paket vom bekannten Herausgeber kommt und ob der Name stimmt. Ist das so: nichts zu tun. Wer den Hinweis nicht mehr sehen will, kann ihn mit Begründung akzeptieren (<code>werkzeuge/pruefen beispiel-app --akzeptieren &lt;Kennung&gt; &quot;Begründung&quot;</code>).</dd><dt>Aufwand</dt><dd>klein</dd><dt>Ort</dt><dd><code>beispiel-app</code>: <code>requirements.txt</code></dd><dt>Beleg</dt><dd>GuardDog, anthropic 2.17.0: <code>threat-runtime-system-info</code> (schwaches Signal).</dd><dt>Quelle</dt><dd>Beispiel-Lauf vom 03.12.2026</dd><dt>Erstmals gefunden</dt><dd>2026-12-03</dd><dt>Zuletzt gesehen</dt><dd>2026-12-03</dd></dl><div class="fixkasten"><div class="fixkopf">Fix-Auftrag <span class="leer">(für Claude oder eine andere KI, zum Kopieren)</span></div><pre id="fix_X7">Im Projekt `beispiel-app`, Datei `requirements.txt`: GuardDog meldet für `anthropic` 2.17.0 nur die Regel `threat-runtime-system-info` (schwaches Signal). Installiere oder starte nichts. Prüfe auf der offiziellen Paketseite Herausgeber und Quell-Repo und vergleiche den Namen mit dem Original. Sag mir in zwei Sätzen, ob das Paket echt ist; ändere nichts.
+
+Regeln für diesen Auftrag: Vorher einen Sicherungspunkt setzen (Commit oder Kopie). Jede Änderung vor dem Einbau zeigen und erst nach Freigabe einbauen. Nie einen Schlüssel, ein Passwort oder einen Zugangscode ausgeben, auch nicht teilweise. Schlüssel tauscht nur der Besitzer selbst; schreib ihm dafür die Schritte auf.</pre><button type="button" class="kopieren" data-ziel="fix_X7">Fix-Auftrag kopieren</button></div><p class="klein">Schwere: vom Werkzeug, nicht von Hand geprüft.</p></div></details><details class="befund hinweis" id="b_X9"><summary><span class="tag hinweis">Hinweis</span><span class="titel">X9: Dockerfile weicht von bewährter Praxis ab</span><span class=plaks><span class="plak neu">neu</span></span></summary><div class="body"><dl><dt>Was kann passieren</dt><dd>hadolint findet im Dockerfile eine Stelle, die Sicherheit oder Nachvollziehbarkeit schwächt, zum Beispiel ein Grundabbild ohne feste Version (<code>latest</code>), Pakete ohne feste Version oder Befehle, die Fehler verschlucken. So kann beim nächsten Bau unbemerkt anderer Code in den Container kommen.</dd><dt>Was tun</dt><dd>Die Meldung von hadolint lesen und die Zeile so ändern, wie die Regel es beschreibt (Kennung DLnnnn oder SCnnnn).</dd><dt>Aufwand</dt><dd>klein</dd><dt>Ort</dt><dd><code>beispiel-app</code>: <code>Dockerfile</code> Zeile 8</dd><dt>Beleg</dt><dd>hadolint, Regel <code>hadolint/DL3066</code>, 1 Stelle.</dd><dt>Quelle</dt><dd>Beispiel-Lauf vom 03.12.2026</dd><dt>Erstmals gefunden</dt><dd>2026-12-03</dd><dt>Zuletzt gesehen</dt><dd>2026-12-03</dd><dt>Werkzeugtext</dt><dd><span class="leer">Original des Werkzeugs, englisch, nicht übersetzt:</span> <q lang="en" class="orig">Non-numeric user-id may not be resolvable by host system</q></dd></dl><div class="fixkasten"><div class="fixkopf">Fix-Auftrag <span class="leer">(für Claude oder eine andere KI, zum Kopieren)</span></div><pre id="fix_X9">Im Projekt `beispiel-app`, `Dockerfile` Zeile 8: hadolint meldet `hadolint/DL3066`. Lies die Beschreibung der Regel im Wiki von hadolint (https://github.com/hadolint/hadolint/wiki/&lt;Kennung&gt;) bzw. bei ShellCheck für SCnnnn, ändere nur diese Zeile entsprechend (zum Beispiel feste Version für `FROM` und Pakete) und zeige mir die Änderung. Danach `werkzeuge/pruefen beispiel-app`.
+
+Regeln für diesen Auftrag: Vorher einen Sicherungspunkt setzen (Commit oder Kopie). Jede Änderung vor dem Einbau zeigen und erst nach Freigabe einbauen. Nie einen Schlüssel, ein Passwort oder einen Zugangscode ausgeben, auch nicht teilweise. Schlüssel tauscht nur der Besitzer selbst; schreib ihm dafür die Schritte auf.</pre><button type="button" class="kopieren" data-ziel="fix_X9">Fix-Auftrag kopieren</button></div><p class="klein">Schwere: vom Werkzeug, nicht von Hand geprüft.</p></div></details><details class="befund hinweis" id="b_G1"><summary><span class="tag hinweis">Hinweis</span><span class="titel">G1: ERFUNDENE Beispiel-Antwort: GitHub-Einstellungen <code>beispielnutzer/beispiel-app</code>: Push-Schutz, Dependabot-Warnungen, Dependabot-Sicherheitsupdates, Schutz des Hauptzweigs nicht aktiv</span></summary><div class="body"><dl><dt>Hinweis</dt><dd><p>Diese Angaben sind erfunden (Beispiel), es wurde nicht bei GitHub nachgesehen.</p><p>Push-Schutz: aus. Vorschlag: Push-Schutz (Push protection) einschalten: GitHub lehnt dann einen Push mit erkanntem Schlüssel ab, bevor er im Verlauf landet.</p><p>Dependabot-Warnungen: aus. Vorschlag: Dependabot-Warnungen einschalten (Einstellungen, Sicherheit, Dependabot alerts): kostenlos, meldet bekannte Lücken in Bibliotheken.</p><p>Dependabot-Sicherheitsupdates: aus. Vorschlag: Dependabot-Sicherheitsupdates einschalten: öffnet bei einer bekannten Lücke selbst einen Änderungsvorschlag.</p><p>Schutz des Hauptzweigs: aus. Zweig <code>main</code>: weder Schutzregel noch Regelsatz. Vorschlag: Hauptzweig schützen (Branch protection oder Regelsatz): kein Force-Push, keine Löschung, möglichst Änderung nur über Pull Request.</p><p>Es wurde nichts eingeschaltet oder geändert; das entscheidet der Besitzer.</p></dd></dl></div></details><details class="befund hinweis" id="b_K1"><summary><span class="tag hinweis">Hinweis</span><span class="titel">K1: KI-Stelle K1 (<code>server/assistent.py:12</code>) ohne Grenzen</span></summary><div class="body"><dl><dt>Was kann passieren</dt><dd>An dieser Stelle wird ein bezahltes Sprachmodell aufgerufen, ohne dass alle Grenzen erkennbar sind (Ausgabegrenze, Kostenbremse, Längenprüfung Eingabe). Ein Angreifer kann dann sehr viele oder sehr lange Anfragen schicken und so hohe Kosten verursachen oder die KI zu Antworten bringen, die nicht zur App passen.</dd><dt>Was tun</dt><dd>Die fehlenden Grenzen einbauen: Ausgabegrenze im Aufruf, Längengrenze für die Eingabe, Tages- und Monatsbremse, Grenze je Gerät. Vorlage: <code>vorlagen/prompt_riegel/</code> (Bausteine Kostendeckel, Längengrenze, Ausgangskontrolle).</dd><dt>Aufwand</dt><dd>mittel</dd><dt>Ort</dt><dd><code>beispiel-app</code>: <code>server/assistent.py:12</code> (Anthropic, Modell <code>claude-haiku-5-5</code>)</dd><dt>Beleg</dt><dd>Ausgabegrenze: nicht gefunden (weder im Aufruf, am Client, in der Funktion noch in der Datei); Längenprüfung Eingabe: nicht gefunden (keine Längengrenze in der Funktion, in der Nähe oder in der Datei); Kostenbremse: nicht gefunden (kein Zähler, Budget oder Limit in Funktion, Nähe, Datei oder Projekt)</dd></dl><div class="fixkasten"><div class="fixkopf">Fix-Auftrag <span class="leer">(für Claude oder eine andere KI, zum Kopieren)</span></div><pre id="fix_K1">Im Projekt `beispiel-app`, Stelle `server/assistent.py` Zeile 12: Der Aufruf des Sprachmodells hat diese Grenzen nicht erkennbar: Ausgabegrenze, Kostenbremse, Längenprüfung Eingabe. Lies dazu `vorlagen/prompt_riegel/LIES_MICH.md`.
+1. Im Aufruf eine feste Ausgabegrenze setzen (zum Beispiel `max_tokens`).
+2. Die Eingabe vor dem Aufruf auf eine feste Länge begrenzen.
+3. Eine Tages- und Monatsbremse in Dollar und eine Grenze je Gerät einbauen, die vor dem Aufruf geprüft wird. Werte vorher mit mir absprechen.
+Zeige jede Änderung, bevor du sie einbaust. Danach `werkzeuge/pruefen beispiel-app`.
+
+Regeln für diesen Auftrag: Vorher einen Sicherungspunkt setzen (Commit oder Kopie). Jede Änderung vor dem Einbau zeigen und erst nach Freigabe einbauen. Nie einen Schlüssel, ein Passwort oder einen Zugangscode ausgeben, auch nicht teilweise. Schlüssel tauscht nur der Besitzer selbst; schreib ihm dafür die Schritte auf.</pre><button type="button" class="kopieren" data-ziel="fix_K1">Fix-Auftrag kopieren</button></div><p class="klein">Nur Muster im Quelltext (KI-Karte im Anhang). „nicht gefunden“ heißt nicht sicher „fehlt“; ob eine Grenze an anderer Stelle greift, ist von einem Menschen oder einer KI zu beurteilen.</p></div></details>
+
+<h2 id="keinbefund">Kein Befund (mit Begründung)</h2>
+<p class="leer">Keine Einträge.</p><h3>Kein Befund (automatisch eingeordnet)</h3><p class="leer">Nach festen Regeln als Lärm eingeordnet; zählt nicht zur Note. Kritische Meldungen und Geheimnisse werden nie ohne belegten Fehlalarm eingeordnet.</p><div class="table-wrap"><table><thead><tr><th>Ort</th><th>Werkzeug und Regel</th><th>Begründung</th></tr></thead><tbody><tr><td>beispiel-app: .github/workflows/ci.yml</td><td>zizmor, Regel I02 (informationsregeln)</td><td>Nur Stil in GitHub-Ablaeufen (Ablauf ohne Anzeigenamen, Rechte ohne Kommentar). Keine Wirkung auf die Sicherheit.</td></tr></tbody></table></div>
+
+
+<h2 id="kosten">Kosten</h2>
+<p><strong>Kosten nach oben offen.</strong> Es gibt eine bezahlte KI-Stelle, aber keine erkennbare Grenze: keine Ausgabegrenze, keine Eingabegrenze, keine Bremse je Tag oder Gerät. Ein Angreifer kann beliebig viele und lange Anfragen schicken.</p>
+<p>Abhilfe: Grenzen einbauen (siehe Hinweis zur KI-Stelle) und im Steckbrief eintragen (Abschnitt <code>kosten:</code>).</p>
+<p>Preise: Anthropic, Preisliste der Claude-API (Standard-Tarif, erste Partei), Stand 03.11.2026; übernommen aus der Claude-API-Referenz von Claude Code.</p>
+
+<h2 id="akzeptiert">Bewusst akzeptiert (0)</h2>
+<p class="leer">Nichts bewusst akzeptiert.</p>
+
+<h2 id="behoben">Behoben (0)</h2>
+<p class="leer">Noch keine behobenen Befunde.</p>
+
+<h2 id="anhang">Anhang: Wie geprüft</h2>
+<h3>Prüfstand</h3><p><code>beispiel-app</code> Git-Adresse, main @ 0e3cf55</p>
+<h3>Werkzeug-Versionen</h3>
+<div class="table-wrap"><table><thead><tr><th>Werkzeug</th><th>Version</th></tr></thead><tbody><tr><td>ASH (Grundgerüst)</td><td>3.8.0</td></tr><tr><td>Betterleaks (eigenes Plugin)</td><td>1.10.1</td></tr><tr><td>OSV-Scanner (eigenes Plugin)</td><td>2.7.1</td></tr><tr><td>zizmor</td><td>1.33.1</td></tr><tr><td>Opengrep</td><td>2.1.0</td></tr><tr><td>GuardDog (verdächtige Pakete, eigener Schritt)</td><td>3.2.0</td></tr><tr><td>hadolint (Dockerfiles, eigener Schritt)</td><td>2.15.1</td></tr><tr><td>Opengrep-Regeln patched-codes/semgrep-rules (MIT, Apache-2.0)</td><td>Stand 2024-07-05, Commit 1118d79, SHA-256 1c07a1259e90…</td></tr><tr><td>Opengrep-Regeln MobSF/mobsfscan (LGPL-3.0)</td><td>Stand 2026-12-01, Commit 27ff864, SHA-256 ded7dfa973f7…</td></tr><tr><td>Opengrep-Regeln ajinabraham/njsscan (LGPL-3.0)</td><td>Stand 2026-10-26, Commit 7cf982f, SHA-256 1a2817bc6dc1…</td></tr><tr><td>KI-Stellen-Erkenner (eigenes Plugin, nur Muster)</td><td>0.1.0</td></tr><tr><td>GitHub-Kommandozeile <code>gh api</code> (nur GET, angemeldetes Konto)</td><td>–</td></tr></tbody></table></div>
+<h3>Werkzeuge in diesem Lauf (gelaufen, übersprungen, ausgefallen)</h3><ul><li>Übersprungen: Website und Server: eigene Domain nicht bestätigt (<code>eigene_domains_bestaetigt: true</code> in der Einstellungsdatei oder --eigene-domains; nur eigene Systeme werden geprüft)</li><li>Übersprungen: App: keine App angegeben und kein App-Code gefunden</li><li>Gelaufen: Betterleaks; GitHub-Einstellungen lesen; GuardDog; KI-Stellen-Erkenner; OSV-Scanner; Opengrep; hadolint; zizmor.</li></ul><h3>Wie geprüft (Lauf mit werkzeuge/pruefen)</h3><ul><li>Beispiel-Lauf vom 03.12.2026: frische flache Kopie von der Git-Adresse eines anderen Dienstes. Nichts im Projektordner geholt oder geändert.</li><li>ASH im lokalen Modus mit Ausgabeordner außerhalb der Kopie (ASH schreibt sonst <code>.ash/ash_output</code> in den geprüften Ordner).</li><li>Betterleaks (eigenes Plugin): Verzeichnis-Modus, Schwärzung 100 Prozent, ohne Prüfung gegen Anbieter, Ignorier-Dateien des Repos nicht beachtet; im Bericht nur Datei, Zeile und Art.</li><li>OSV-Scanner (eigenes Plugin): Funde aus festgelegten Sperrdateien sind Befunde; Funde aus aufgelösten, nicht festgelegten Anforderungen nur Hinweise (angenommene Version, nicht belegt). Nur Paketnamen und Versionen gehen an osv.dev und deps.dev.</li><li>zizmor im Modus auditor, offline, ohne Ignorier-Kommentare. Opengrep mit den freien Regelsätzen patched-codes/semgrep-rules, MobSF/mobsfscan, ajinabraham/njsscan (fester Stand, Prüfsumme geprüft, nicht mitgeliefert).</li><li>GuardDog (verdächtige Pakete): direkte Abhängigkeiten aus <code>requirements.txt</code> und <code>package.json</code> werden von PyPI bzw. npm geladen und nur gelesen, nie installiert oder ausgeführt; Regeln, die nur Fähigkeiten beschreiben, sind aus. Dateien mit mehr als 40 direkten Paketen werden übersprungen (mit Grund). Einstufung (Regeln mit Begründung in <code>konfig/standard_einordnung.yaml</code>): schwache Signale allein ergeben einen Hinweis. Eindeutige Signale (zum Beispiel Datendiebstahl, Fernsteuerung, Krypto-Schürfen) sind immer ein Befund, auch bei bekannten Paketen: Ein Herkunftsnachweis belegt die Herkunft, nicht die Harmlosigkeit. Doppeldeutige Signale (die auch seriöse Werkzeuge haben) sind ein Befund, bei einem bekannten Paket nur ein Hinweis. Bekannt heißt: in GuardDogs Liste der meistgeladenen Pakete oder mindestens 2 Jahre alt mit mindestens 50 Versionen, Quell-Repo bei github.com, gitlab.com, codeberg.org, bitbucket.org, und diese Version mit Herkunftsnachweis gebaut oder mindestens 7 Tage alt (nur Daten von PyPI und npm). Belege wie eine nicht passende Herkunft bleiben immer ein Befund.</li><li>hadolint (Dockerfiles): jede Datei <code>Dockerfile</code>, <code>Dockerfile.*</code>, <code>*.Dockerfile</code> oder <code>Containerfile</code>, ohne die Einstellungen des Repos und ohne Ignorier-Kommentare, offline. Schwere: error mittel, warning niedrig, info und style Hinweis; Ausnahmen mit Begründung in <code>konfig/standard_einordnung.yaml</code>. Ohne Dockerfiles entfällt der Schritt.</li><li>Ob ein Werkzeug gelaufen, übersprungen oder ausgefallen ist, steht nur in der Liste „Werkzeuge in diesem Lauf“ und in der Übersicht „Was geprüft wurde“ (eine Quelle). Hat ein Werkzeug Funde, ist es trotzdem gelaufen.</li><li>Ein Befund gilt nur dann als behoben, wenn das zuständige Werkzeug im Repo gelaufen ist und ihn nicht mehr findet.</li><li>GitHub-Einstellungen: je Repo nur lesende Abfragen (GET) über die angemeldete GitHub-Kommandozeile: Geheimnis-Suche, Push-Schutz, Dependabot-Warnungen und -Sicherheitsupdates, Schutz des Hauptzweigs. Nichts wurde eingeschaltet oder geändert; der Zugangsschlüssel wird nie gelesen oder ausgegeben.</li><li>KI-Stellen: eigener Erkenner (<code>plugins/ki</code>), nur Muster im Quelltext von Python, Kotlin, Java, Swift, JavaScript und TypeScript; kein Netz, keine Anfrage an ein Modell, kein Code ausgeführt. Was nur ein Mensch oder eine KI sicher beurteilen kann, steht als „von einem Menschen oder einer KI zu beurteilen“ in der KI-Karte.</li><li>Ausgelassene Ordner je Werkzeug: Opengrep lässt von selbst node_modules, build, dist, vendor, .env, .venv, .tox, .npm, .yarn, test, tests aus (auch <code>test</code> und <code>tests</code>). Betterleaks (Geheimnisse) liest alle Dateien, auch in <code>test</code> und <code>tests</code>; ausgelassen sind nur node_modules, .gradle, .git (Abhängigkeiten, Caches, Git-Verlauf). OSV-Scanner liest nur Sperr- und Paketdateien; zizmor nur <code>.github/workflows</code>. Bei einem lokalen Ordner kommen die ausgelassenen Ordner der Kopie dazu (siehe oben).</li><li>Einordnungen (Hand und automatisch) gelten nur für die genaue Stelle: Regel, Datei und Fingerabdruck der Zeilen. Ändert oder verschiebt sich die Stelle, erscheint der Fund als „neu prüfen“. Funde ohne Datei und Zeile (Websites, Server, App-Bestandteile) haben keine solche Stelle.</li><li>Keine KI-Prüfung in diesem Lauf. Server-Logik und Prompt-Riegel braucht eine Code-Prüfung durch einen Menschen oder eine KI.</li></ul><h3>Änderungen in diesem Lauf</h3><ul><li>Behoben erkannt: keine</li><li>Weiter offen (wieder gefunden): keine</li><li>Neu: X1, X2, X3, X4, X5, X6, X7, X8, X9</li><li>Neu prüfen (Einordnung gilt nicht mehr für die Stelle): keine</li><li>Nicht in diesem Lauf geprüft: keine</li><li>Braucht Code-Prüfung durch einen Menschen oder eine KI: keine</li><li>Braucht einen Blick ins Konto: keine</li><li>Bekannte Fehlalarme wieder gesehen: keine</li><li>Automatisch eingeordnet (Standard-Regeln): I02 (1)</li></ul><h3>GitHub-Einstellungen (nur gelesen), ERFUNDENE Beispiel-Antwort, nicht von GitHub</h3><div class="table-wrap nurscreen"><table><thead><tr><th>Repo</th><th>Geheimnis-Suche</th><th>Push-Schutz</th><th>Dependabot-Warnungen</th><th>Dependabot-Sicherheitsupdates</th><th>Schutz des Hauptzweigs</th></tr></thead><tbody><tr><td><code>beispielnutzer/beispiel-app</code></td><td>an</td><td>aus</td><td>aus</td><td>aus</td><td>aus</td></tr></tbody></table></div><div class="tabliste nurdruck"><div class="tabzeile"><p class="tabtitel"><strong>Repo: <code>beispielnutzer/beispiel-app</code></strong></p><dl><dt>Geheimnis-Suche</dt><dd>an</dd><dt>Push-Schutz</dt><dd>aus</dd><dt>Dependabot-Warnungen</dt><dd>aus</dd><dt>Dependabot-Sicherheitsupdates</dt><dd>aus</dd><dt>Schutz des Hauptzweigs</dt><dd>aus</dd></dl></div></div><p>Stand dieses Laufs. „aus“ und „nicht verfügbar“ stehen als Hinweise G1 ff. mit Vorschlag; es wurde nichts eingeschaltet.</p><h3>KI-Karte: Stellen</h3><div class="table-wrap nurscreen"><table><thead><tr><th>Nr.</th><th>Ort</th><th>Anbieter</th><th>Modell</th><th>Funktion</th><th>Art</th></tr></thead><tbody><tr><td>K1</td><td><code>beispiel-app/server/assistent.py:12</code></td><td>Anthropic</td><td>claude-haiku-5-5</td><td><code>antworte</code></td><td>Aufruf</td></tr></tbody></table></div><div class="tabliste nurdruck"><div class="tabzeile"><p class="tabtitel"><strong>K1</strong></p><dl><dt>Ort</dt><dd><code>beispiel-app/server/assistent.py:12</code></dd><dt>Anbieter</dt><dd>Anthropic</dd><dt>Modell</dt><dd>claude-haiku-5-5</dd><dt>Funktion</dt><dd><code>antworte</code></dd><dt>Art</dt><dd>Aufruf</dd></dl></div></div><p>Stand: <code>beispiel-app</code> @ 0e3cf55. 1 Stelle, 2 Quelldateien gelesen.</p><h3>KI-Karte: Prüfliste Prompt-Riegel</h3><div class="table-wrap nurscreen"><table><thead><tr><th>Nr.</th><th>Werkzeuge übergeben</th><th>Ausgabegrenze</th><th>Längenprüfung Eingabe</th><th>Feste Antwortform</th><th>Kanarienvogel</th><th>Vorprüfung</th><th>Kostenbremse</th><th>Melde-Knopf</th></tr></thead><tbody><tr><td>K1</td><td>nein</td><td>nicht gefunden</td><td>nicht gefunden</td><td>nicht gefunden</td><td>nicht gefunden</td><td>nicht gefunden</td><td>nicht gefunden</td><td>nicht gefunden</td></tr></tbody></table></div><div class="tabliste nurdruck"><div class="tabzeile"><p class="tabtitel"><strong>K1</strong></p><dl><dt>Werkzeuge übergeben</dt><dd>nein</dd><dt>Ausgabegrenze</dt><dd>nicht gefunden</dd><dt>Längenprüfung Eingabe</dt><dd>nicht gefunden</dd><dt>Feste Antwortform</dt><dd>nicht gefunden</dd><dt>Kanarienvogel</dt><dd>nicht gefunden</dd><dt>Vorprüfung</dt><dd>nicht gefunden</dd><dt>Kostenbremse</dt><dd>nicht gefunden</dd><dt>Melde-Knopf</dt><dd>nicht gefunden</dd></dl></div></div><h3>KI-Karte: Hinweise und Lesehilfe</h3><ul><li><strong>K1</strong> (<code>server/assistent.py:12</code>): nicht gefunden: Ausgabegrenze, Längenprüfung Eingabe, Feste Antwortform, Kanarienvogel, Vorprüfung, Kostenbremse, Melde-Knopf</li><li>Der Erkenner sucht nur Muster im Quelltext (Python, Kotlin, Java, Swift, JavaScript, TypeScript); er versteht den Code nicht.</li><li><strong>vorhanden</strong> (oder bei Werkzeugen <strong>ja</strong>/<strong>nein</strong>): eindeutiger Treffer im Aufruf, am Client, in der Funktion oder in der Nähe (30 Zeilen); der Beleg nennt Datei und Zeile.</li><li><strong>nicht gefunden</strong>: kein Treffer in Aufruf, Funktion, Nähe und Datei (bei Kanarienvogel, Vorprüfung, Kostenbremse, Längenprüfung auch nicht im übrigen Projekt). Das heißt nicht sicher „fehlt“: der Schutz kann an anderer Stelle sitzen.</li><li><strong>von einem Menschen oder einer KI zu beurteilen</strong>: ein unsicherer Treffer (zum Beispiel weiter weg oder nur ein Name) oder ein Aufruf, dessen Argumente der Erkenner nicht lesen kann. Nie als „vorhanden“ geraten.</li><li>Der Melde-Knopf wird im ganzen Projekt gesucht, nicht je Aufruf; der Wert steht bei jeder Stelle gleich.</li></ul>
+<h3 id="note">Wie die Note entsteht</h3>
+<div class="table-wrap"><table><thead><tr><th>Note</th><th>Regel (offene Befunde)</th></tr></thead><tbody><tr><td><strong>A</strong></td><td>keine kritischen, keine hohen, höchstens 2 mittlere</td></tr><tr><td><strong>B</strong></td><td>keine kritischen, keine hohen, 3 oder mehr mittlere</td></tr><tr><td><strong>C</strong></td><td>keine kritischen, 1 bis 2 hohe</td></tr><tr class=aktuell><td><strong>D</strong></td><td>1 kritischer oder 3 und mehr hohe</td></tr><tr><td><strong>E</strong></td><td>2 oder mehr kritische</td></tr></tbody></table></div>
+<p>Niedrige Befunde und Hinweise ändern die Note nicht. „Offen“ heißt Status neu oder offen; behobene und bewusst akzeptierte Befunde zählen nicht.</p>
+<p><strong>Bewusst akzeptiert:</strong> Der Besitzer kann einen Befund mit Begründung annehmen (<code>werkzeuge/pruefen &lt;projekt&gt; --akzeptieren &lt;Kennung&gt; &quot;Begründung&quot;</code>). Er steht dann mit Begründung und Datum unter „Bewusst akzeptiert“ und zählt nicht zur Note. Das gilt nur für die Stelle von damals: Ändert sie sich, wird der Befund wieder offen und als „neu prüfen“ gekennzeichnet.</p>
+<p><strong>Schwere:</strong> Bei automatisch gefundenen Befunden stammt die Schwere vom Werkzeug und ist nicht von Hand geprüft. Ist ein Werkzeug ausgefallen, steht neben der Note „unvollständig“.</p>
+
+<footer>Beispielbericht der Galerie von Riegel: erfundene Beispiel-App, Variante 3: Git-Adresse auf dem eigenen Rechner. Riegel 0.1.0. Grundprüfung ohne Garantie. Nur belegbare Befunde; der Rest steht als Hinweis.</footer>
+</div></main>
+<script>
+(function(){
+ var T_KOPIERT="Kopiert", T_FEHLER="Bitte Text markieren und kopieren";
+ var h=(location.hash||"").replace("#","").split("&");
+ if(h[0]==="hell"||h[0]==="dunkel"){document.documentElement.setAttribute("data-theme",h[0]);}
+ h.forEach(function(x){if(x.indexOf("auf=")===0){var d=document.getElementById("b_"+x.slice(4));if(d){d.open=true;}}});
+ document.querySelectorAll("button.kopieren").forEach(function(b){
+  b.addEventListener("click",function(){
+   var t=document.getElementById(b.getAttribute("data-ziel")).innerText;
+   function ok(){var o=b.textContent;b.textContent=T_KOPIERT;setTimeout(function(){b.textContent=o;},1800);}
+   function fallback(){var a=document.createElement("textarea");a.value=t;a.style.position="fixed";a.style.opacity="0";document.body.appendChild(a);a.select();try{document.execCommand("copy");ok();}catch(e){b.textContent=T_FEHLER;}document.body.removeChild(a);}
+   if(navigator.clipboard&&window.isSecureContext){navigator.clipboard.writeText(t).then(ok,fallback);}else{fallback();}
+  });
+ });
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,11 @@
+#!/bin/sh
+# Copyright 2026 Ali Tonc. License: see LICENSE and LICENSE-ADDITIONAL.md
+# SPDX-License-Identifier: LicenseRef-Riegel
+#
+# Einrichtungs-Assistent (AP-SEC5c): erkennt KI-Stellen und schlaegt einen Steckbrief vor, ohne KI.
+# Aufruf: werkzeuge/einrichten <projekt> [--ja] [--ki] [--repo BESITZER/NAME] [--lokal ORDNER] [--sprache de|en]
+# Kurzform fuer: werkzeuge/pruefen <projekt> --einrichten ...
+# Sprache der Fragen, Erklaerungen und des Steckbrief-Vorschlags (AP-SEC9e): --sprache de|en, sonst `sprache:` in
+# konfig/<projekt>.yaml, sonst LC_ALL/LANG. Alle Optionen, auch --sprache, gehen unveraendert an pruefen.
+HIER=$(cd "$(dirname "$0")" && pwd)
+exec "$HIER/pruefen" "$@" --einrichten

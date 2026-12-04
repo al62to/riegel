@@ -1,0 +1,10 @@
+# ABSICHTLICH UNSICHER, nur zum Ausprobieren des Pruefwerkzeugs. Diese Datei liegt unter beispiel/ und wird von GitHub nie ausgefuehrt.
+# INTENTIONALLY INSECURE: the action below is referenced by a moving branch, not by a fixed commit.
+name: beispiel
+on: [push]
+jobs:
+  pruefen:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: beispielorg/beispielaktion@main
+      - run: echo "Beispiel"

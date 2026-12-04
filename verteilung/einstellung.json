@@ -1,0 +1,13 @@
+{
+  "name": "riegel",
+  "anzeige": "Riegel",
+  "version": "0.1.0",
+  "autor": "Ali Tonc",
+  "lizenz": "LicenseRef-Riegel",
+  "lizenz_text": "LicenseRef-Riegel (PolyForm Noncommercial 1.0.0 with additional permission, see LICENSE and LICENSE-ADDITIONAL.md)",
+  "repo": "al62to/riegel",
+  "marktplatz": "riegel-tools",
+  "kurz_en": "Security check for your own app or repo with a command-line tool, explained in plain language",
+  "kurz_de": "Sicherheitspruefung fuer die eigene App oder das eigene Repo mit einem Befehl, in einfacher Sprache erklaert",
+  "symbol": "./assets/logo-512.png"
+}

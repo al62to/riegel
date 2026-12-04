@@ -1,0 +1,28 @@
+# Preistabelle für die Kostenrechnung „Schlimmster Tag“ (AP-SEC9b, Teil C1).
+# Preise in US-Dollar je 1 Million Token, Eingabe und Ausgabe, Standard-Tarif der Anbieter-API (ohne Cache, ohne Stapel).
+# Nur Modelle, deren Preis belegt ist. Fehlt ein Modell, rechnet das Werkzeug nicht, sondern sagt „nicht berechenbar“.
+# Preise ändern sich: vor einer Entscheidung beim Anbieter nachsehen und hier mit neuem Datum eintragen.
+
+stand: "2026-11-03"
+quelle: "Anthropic, Preisliste der Claude-API (Standard-Tarif, erste Partei), Stand 03.11.2026; übernommen aus der Claude-API-Referenz von Claude Code"
+quelle_en: "Anthropic, Claude API price list (standard tier, first party), as of 2026-11-03; taken from the Claude API reference in Claude Code"
+waehrung: USD
+
+modelle:
+  claude-fable-5-2:   {eingabe: 8.00, ausgabe: 40.00}
+  claude-fable-5-1:   {eingabe: 10.00, ausgabe: 50.00}
+  claude-fable-5:     {eingabe: 10.00, ausgabe: 50.00}
+  claude-opus-5-5:    {eingabe: 4.00, ausgabe: 20.00}
+  claude-opus-5:      {eingabe: 5.00, ausgabe: 25.00}
+  claude-opus-4-8:    {eingabe: 5.00, ausgabe: 25.00}
+  claude-opus-4-7:    {eingabe: 5.00, ausgabe: 25.00}
+  claude-opus-4-6:    {eingabe: 5.00, ausgabe: 25.00}
+  claude-sonnet-5-5:  {eingabe: 2.00, ausgabe: 10.00}
+  claude-sonnet-5:    {eingabe: 2.00, ausgabe: 10.00}
+  claude-sonnet-4-6:  {eingabe: 3.00, ausgabe: 15.00}
+  # Haiku 5.5: bis 100 000 Token Eingabe je Anfrage; darüber 0,50 / 2,50 (das Werkzeug nimmt dann den höheren Preis).
+  claude-haiku-5-5:   {eingabe: 0.10, ausgabe: 0.50, ab_100k: {eingabe: 0.50, ausgabe: 2.50}}
+  claude-haiku-4-5:   {eingabe: 1.00, ausgabe: 5.00}
+
+# Lokale Modelle (zum Beispiel Ollama) kosten pro Aufruf nichts und zählen nicht als bezahlte KI-Stelle.
+kostenlos_anbieter: ["Ollama (lokal)"]

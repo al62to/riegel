@@ -1,0 +1,7 @@
+# Betterleaks-Konfig fuer Laeufe der PL Sicherheit (keine Schluessel)
+title = "Sicherheit Lauf"
+[extend]
+useDefault = true
+[[allowlists]]
+description = "Abhaengigkeiten und Caches, kein eigener Code"
+paths = ['''(^|/)node_modules/''', '''(^|/)\.gradle/''', '''(^|/)\.git/''']

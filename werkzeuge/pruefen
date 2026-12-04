@@ -1,0 +1,23 @@
+#!/bin/sh
+# Copyright 2026 Ali Tonc. License: see LICENSE and LICENSE-ADDITIONAL.md
+# SPDX-License-Identifier: LicenseRef-Riegel
+#
+# Prueft ein Projekt anhand seiner Einstellungsdatei konfig/<projekt>.yaml (oder mit --ordner, --git, ...).
+# Aufruf: werkzeuge/pruefen <projekt> [Optionen]   (Hilfe: werkzeuge/pruefen --help)
+# Laeuft mit der Python-Umgebung von ASH, isoliert (-I). Die Umgebung liegt nach `werkzeuge/installieren` im
+# eigenen Benutzerordner ($SICHERHEIT_HOME oder ~/.sicherheit-werkzeug); die frueher von Hand eingerichtete
+# Umgebung in werkzeuge/venv-ash gilt weiter, solange es den Benutzerordner nicht gibt.
+HIER=$(cd "$(dirname "$0")" && pwd)
+if [ -n "$SICHERHEIT_HOME" ]; then
+  WURZEL="$SICHERHEIT_HOME"
+elif [ -x "$HOME/.sicherheit-werkzeug/venv-ash/bin/python" ]; then
+  WURZEL="$HOME/.sicherheit-werkzeug"
+else
+  WURZEL="$HIER"
+fi
+PY="$WURZEL/venv-ash/bin/python"
+if [ ! -x "$PY" ]; then
+  echo "Das Werkzeug ist noch nicht eingerichtet. Bitte zuerst ausfuehren:  $HIER/installieren" >&2
+  exit 5
+fi
+SICHERHEIT_HOME="$WURZEL" exec "$PY" -I "$HIER/pruefen.py" "$@"

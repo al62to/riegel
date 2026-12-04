@@ -1,0 +1,21 @@
+{
+  "name": "riegel-tools",
+  "description": "Security check for your own app or repo with a command-line tool, explained in plain language",
+  "owner": {
+    "name": "Ali Tonc"
+  },
+  "plugins": [
+    {
+      "name": "riegel",
+      "source": "./",
+      "description": "Security check for your own app or repo with a command-line tool, explained in plain language",
+      "version": "0.1.0",
+      "category": "security",
+      "tags": [
+        "security",
+        "audit"
+      ],
+      "license": "LicenseRef-Riegel"
+    }
+  ]
+}

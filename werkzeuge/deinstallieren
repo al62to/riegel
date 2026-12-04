@@ -1,0 +1,14 @@
+#!/bin/sh
+# Copyright 2026 Ali Tonc. License: see LICENSE and LICENSE-ADDITIONAL.md
+# SPDX-License-Identifier: LicenseRef-Riegel
+#
+# Entfernt nur den eigenen Benutzerordner des Werkzeugs (~/.sicherheit-werkzeug oder $SICHERHEIT_HOME), sonst nichts.
+# Aufruf: werkzeuge/deinstallieren [--ja]
+HIER=$(cd "$(dirname "$0")" && pwd)
+for P in python3 python; do
+  if command -v "$P" >/dev/null 2>&1; then
+    exec "$P" "$HIER/installieren.py" --entfernen "$@"
+  fi
+done
+echo "Es fehlt Python." >&2
+exit 2

@@ -1,0 +1,133 @@
+{
+ "titel": "Sicherheitsbericht (Beispiel)",
+ "projekt": "Beispiel-App",
+ "datum": "2000-01-01",
+ "pl": "Beispiel-PL",
+ "ergebnis": "Ein Satz mit dem Ergebnis: zum Beispiel **drei mittlere Befunde**, sonst nichts Dringendes.",
+ "bereiche": ["Code", "Abhängigkeiten", "Geheimnisse", "Abläufe"],
+ "schlimmster_tag": "1,23 USD",
+ "kennzahlen": [
+  ["Höchstens im Monat (Beispiel-Limit)", "10 USD"]
+ ],
+ "kosten": [
+  "Erfundener Kostenabsatz: Am teuersten Tag kostet die Beispiel-App höchstens **1,23 USD**.",
+  "Zweiter Absatz, z. B. wo das Limit eingestellt ist: `config/limits.example`."
+ ],
+ "kurzfassung": [
+  "Dies ist ein **Beispiel** mit erfundenen Daten für die Domain `example.com`.",
+  "Zweiter Absatz mit `Code`."
+ ],
+ "befunde": [
+  {
+   "id": "B1",
+   "schwere": "mittel",
+   "status": "neu",
+   "in_diesem_lauf": true,
+   "erstmals": "2000-01-01",
+   "zuletzt": "2000-01-01",
+   "quelle": "Werkzeug A, Regel beispiel-001",
+   "titel": "Beispielbefund",
+   "ort": "`datei.txt`, Zeile 1",
+   "beleg": "Werkzeug A",
+   "risiko": "Erfundenes Risiko in einfacher Sprache.",
+   "vorschlag": "Erfundener Vorschlag.",
+   "aufwand": "klein",
+   "fix_auftrag": "In der Beispiel-App die Datei datei.txt ändern. Vorher Sicherungspunkt setzen."
+  },
+  {
+   "id": "B3",
+   "schwere": "mittel",
+   "status": "offen",
+   "in_diesem_lauf": true,
+   "erstmals": "1999-12-01",
+   "zuletzt": "2000-01-01",
+   "titel": "Dritter Beispielbefund",
+   "ort": "`app/start.example`",
+   "risiko": "Erfundenes Risiko.",
+   "fix_auftrag": "Erfundener Fix-Auftrag."
+  },
+  {
+   "id": "B4",
+   "schwere": "mittel",
+   "status": "offen",
+   "in_diesem_lauf": false,
+   "erstmals": "1999-11-01",
+   "zuletzt": "1999-12-01",
+   "titel": "Befund aus einem früheren Lauf",
+   "ort": "Sicherheits-Kopfzeilen auf `example.com`",
+   "risiko": "Wurde diesmal nicht geprüft, gilt weiter als offen.",
+   "fix_auftrag": "Erfundener Fix-Auftrag."
+  },
+  {
+   "id": "B2",
+   "schwere": "niedrig",
+   "status": "offen",
+   "titel": "Zweiter Beispielbefund",
+   "ort": "-",
+   "risiko": "Nur zur Anschauung.",
+   "fix_auftrag": "Nichts tun."
+  },
+  {
+   "id": "B5",
+   "schwere": "hoch",
+   "status": "akzeptiert",
+   "titel": "Akzeptierter Beispielbefund",
+   "ort": "-",
+   "risiko": "Erfundenes Risiko.",
+   "begruendung_akzeptiert": "Erfundene Begründung, warum das bewusst so bleibt."
+  },
+  {
+   "id": "B0",
+   "schwere": "niedrig",
+   "status": "behoben",
+   "titel": "Behobener Beispielbefund",
+   "ort": "-",
+   "erstmals": "1999-10-01",
+   "behoben_am": "2000-01-02",
+   "behoben_von": "Beispiel-PL",
+   "wie_behoben": "Erfundene Änderung."
+  },
+  {
+   "id": "B00",
+   "schwere": "behoben",
+   "titel": "Behobener Befund im alten Format (Schwere unbekannt)",
+   "ort": "-",
+   "behoben_am": "1999-12-24",
+   "behoben_von": "Beispiel-PL",
+   "wie_behoben": "Erfundene Änderung."
+  }
+ ],
+ "hinweise": [
+  {
+   "id": "H1",
+   "titel": "Beispielhinweis",
+   "text": [
+    "Text des Hinweises."
+   ]
+  }
+ ],
+ "kein_befund": [
+  {
+   "ort": "`x.py`",
+   "werkzeug": "Werkzeug B",
+   "begruendung": "Erfundene Begründung."
+  }
+ ],
+ "pruefstand": [
+  "Erfundener Prüfstand, Commit `0000000`."
+ ],
+ "werkzeuge": [
+  ["Werkzeug A", "1.0.0"],
+  ["Werkzeug B", "2.3.4"]
+ ],
+ "anhang": [
+  {
+   "titel": "Schritte",
+   "punkte": [
+    "Schritt eins.",
+    "Schritt zwei."
+   ]
+  }
+ ],
+ "fuss": "Beispiel ohne Projektdaten."
+}

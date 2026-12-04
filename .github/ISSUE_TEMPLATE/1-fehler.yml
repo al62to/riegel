@@ -1,0 +1,32 @@
+name: Bug / Fehler
+description: Riegel crashes, does something wrong or writes a wrong report.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Do not paste keys, passwords or reports with real secrets.**
+        **Keine Schlüssel, Passwörter oder Berichte mit echten Geheimnissen einfügen.**
+        A security problem in Riegel itself? Please report it privately (see SECURITY.md), not here.
+  - type: textarea
+    id: was
+    attributes:
+      label: What happened?
+      description: What did you run, what did you expect, what happened instead?
+    validations:
+      required: true
+  - type: textarea
+    id: befehl
+    attributes:
+      label: Command and output
+      description: The command and the relevant lines of the output. Remove paths or names you do not want to share.
+      render: text
+  - type: input
+    id: version
+    attributes:
+      label: Riegel version or commit
+  - type: input
+    id: system
+    attributes:
+      label: System
+      description: For example macOS 15 on arm64, Ubuntu 24.04 on x86_64, WSL2. With or without Docker?

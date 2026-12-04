@@ -1,0 +1,8 @@
+# Feste Pruefsummen der Werkzeuge, die werkzeuge/pruefen vor jedem Einsatz prueft (AP-SEC4b).
+# Format: <sha256 oder Digest>  <Name>  <Pfad oder Abbild>
+# Stimmt eine Summe nicht, laeuft der Teil nicht (Meldung im Bericht).
+cf49497b6c43bd3b906a017a91ea87a8ca73d0f8682bf947f802f4df04acecb3  testssl.sh-3.2.5  werkzeuge/testssl/testssl.sh
+a099cfa1543f55593bc2ed16a70a7c67fe54b1747bb7301f37fdfd6d91028e29  bundletool-1.18.3  /opt/homebrew/Cellar/bundletool/1.18.3/libexec/bundletool-all.jar
+sha256:14646df326970ba21558c3c67e0a4ab9e9d92f7938ecb7b1a780c8cc536e16b0  mobsf-4.6.9  opensecurity/mobile-security-framework-mobsf
+13ac5109fa85a590c7ba6e7f130311e0c60a2bf582c3aac073176c93b46621a8  betterleaks-1.10.1  werkzeuge/bin/betterleaks
+5c09f3213f8e40406abe048233d985eebef336d4a6a20021be47fadb6cf480a2  hadolint-2.15.1  werkzeuge/bin/hadolint

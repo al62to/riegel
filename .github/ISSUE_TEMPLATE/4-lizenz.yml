@@ -1,0 +1,35 @@
+name: License request / Lizenzanfrage
+description: Ask for a separate license (companies in Austria, larger companies, paid services). See LICENSING.md.
+labels: ["license"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Do not paste keys, passwords or reports with real secrets.**
+        **Keine Schlüssel, Passwörter oder Berichte mit echten Geheimnissen einfügen.**
+        **This issue is public. Do not write anything confidential here:** no contracts, prices, internal details or personal data.
+        A short note is enough. I will then answer you privately.
+        **Dieses Issue ist öffentlich. Bitte nichts Vertrauliches hineinschreiben.** Eine kurze Notiz reicht; ich antworte dann privat.
+  - type: dropdown
+    id: groesse
+    attributes:
+      label: Company size (rough)
+      options:
+        - fewer than 10 people
+        - 10 to 49 people
+        - 50 people or more
+        - I would rather say this privately
+    validations:
+      required: true
+  - type: input
+    id: land
+    attributes:
+      label: Country
+      description: Country of the company's seat (optional).
+  - type: textarea
+    id: zweck
+    attributes:
+      label: What do you want to use Riegel for?
+      description: One or two sentences, for example "check our own apps" or "offer checks to customers".
+    validations:
+      required: true

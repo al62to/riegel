@@ -1,0 +1,300 @@
+# Standard-Einordnung von Laerm (AP-SEC7a). Allgemein, ohne Projektnamen und ohne Schluessel.
+# Abgeleitet aus den "Kein Befund"-Eintraegen der ersten drei Projekt-Pruefungen (Beleg: berichte/*/befunde.json).
+# Eine Meldung, auf die eine Regel passt, steht im Bericht unter "Kein Befund (automatisch eingeordnet)",
+# mit Regel und Begruendung. Sie zaehlt nicht fuer die Note.
+#
+# Feste Sicherheitsgrenzen (im Code, werkzeuge/einordnung.py; diese Datei kann sie nicht aufweichen):
+#   - Kritische Meldungen werden nie eingeordnet. Einzige Ausnahme: Regeln mit opengrep_error_ok (nur Opengrep, nur Bau-Werkzeuge
+#     und Testdaten): ASH liest die Opengrep-Stufe ERROR als "kritisch", das ist eine Stufe der Regel, keine Bewertung der Lage.
+#   - Geheimnisse (Betterleaks) nur mit belegtem Fehlalarm, genauer Regelkennung und genauem Dateimuster.
+#   - Abhaengigkeits-Funde (OSV-Scanner) nie.
+#   - Pruefung (Datei lesen) misslingt: bleibt Befund. Im Zweifel bleibt es ein Befund.
+#   - Ueber der Schwerestufe der Regel (schwere_max, Standard mittel): bleibt Befund.
+#
+# Felder je Regel: id, gruppe, werkzeug (Name oder Liste), regel (regulaerer Ausdruck auf die Regelkennung),
+# nicht_regel, datei (Muster; * steht auch fuer Ordner; "**/" am Anfang = beliebige Tiefe), nicht_datei,
+# schwere_max, standard (aus = nur wenn das Projekt sie einschaltet), nur_statische_seiten, pruefung,
+# belegter_fehlalarm + beleg (nur Geheimnisse), opengrep_error_ok, begruendung.
+#
+# Projekt-Einstellung in konfig/<projekt>.yaml (alles freiwillig):
+#   einordnung:
+#     aus: [B01, I02]            # einzelne Regeln abschalten
+#     gruppen_aus: [testdaten]   # ganze Gruppen abschalten
+#     alle_aus: true             # keine automatische Einordnung
+#     an: [X1]                   # Regeln mit "standard: aus" einschalten (zurzeit keine)
+#     statische_seiten: [beispiel.example]   # fuer Regel F05: Ziele ohne Anmeldung und ohne geheime Inhalte
+version: 1
+
+regeln:
+  # ---------------------------------------------------------------- bau-werkzeuge
+  # Nur Entwicklungs- und Bau-Werkzeuge: Skripte, die ein Mensch lokal aus dem eigenen Repo startet.
+  # Sie werden nicht ausgeliefert und lesen keine Eingaben von aussen.
+  - id: B01
+    gruppe: bau-werkzeuge
+    werkzeug: opengrep
+    # AP-SEC9g: python_xml_rule-* ist im freien Satz patched-codes dieselbe Prüfung (XML-Parser der Standardbibliothek).
+    regel: "(use-defused-xml|python_xml_rule-)"
+    opengrep_error_ok: true
+    datei: ["tools/*", "**/tools/*", "werkzeuge/*", "**/werkzeuge/*", "scripts/*", "**/scripts/*", "skripte/*", "**/skripte/*"]
+    begruendung: "Lokales Bau-Werkzeug liest eigene XML-Dateien aus dem Repo, keine Eingabe von außen; wird nicht ausgeliefert."
+  - id: B02
+    gruppe: bau-werkzeuge
+    werkzeug: opengrep
+    regel: "(sqlalchemy-execute-raw-query|formatted-sql-query|sqlite-formatted)"
+    opengrep_error_ok: true
+    datei: ["tools/*", "**/tools/*", "werkzeuge/*", "**/werkzeuge/*", "scripts/*", "**/scripts/*", "skripte/*", "**/skripte/*"]
+    begruendung: "Lokales Bau-Werkzeug baut SQL aus festen eigenen Listen (Tabellen- und Spaltennamen), keine Eingabe von außen; wird nicht ausgeliefert."
+  - id: B03
+    gruppe: bau-werkzeuge
+    werkzeug: opengrep
+    # AP-SEC9g: javascript_dos_rule-non-literal-regexp (patched-codes) = detect-non-literal-regexp. AP-SEC9g2: regex_dos (njsscan) ebenso.
+    regel: "(detect-non-literal-regexp|javascript_dos_rule-non-literal-regexp|regex_dos|detect-replaceall-sanitization|insecure-object-assign|detect-non-literal-fs-filename)"
+    datei: ["tools/*", "**/tools/*", "werkzeuge/*", "**/werkzeuge/*", "scripts/*", "**/scripts/*", "skripte/*", "**/skripte/*"]
+    begruendung: "Bau-Prüfwerkzeug: Ausdrücke und Pfade entstehen aus eigenen Listen und Dateien im Repo, nicht aus Eingaben von außen; wird nicht ausgeliefert."
+  - id: B04
+    gruppe: bau-werkzeuge
+    werkzeug: opengrep
+    # AP-SEC9g: gleiche Prüfungen im freien Satz patched-codes: python_exec_rule-subprocess-call / -exec-used (subprocess, exec),
+    # python_urlopen_rule-urllib-urlopen (urlopen), python_crypto_rule-hash-sha1 (Hash zum Vergleich).
+    regel: "(dangerous-subprocess-use|python_exec_rule-subprocess-call|python_exec_rule-exec-used|dynamic-urllib-use-detected|insecure-urlopen|python_urlopen_rule-urllib-urlopen|insecure-hash-algorithm|python_crypto_rule-hash-sha1|exec-detected|contains-bidirectional-characters)"
+    opengrep_error_ok: true
+    datei: ["tools/*", "**/tools/*", "werkzeuge/*", "**/werkzeuge/*", "scripts/*", "**/scripts/*", "skripte/*", "**/skripte/*"]
+    begruendung: "Lokales Hilfsskript (Abruf fester Adressen, Aufruf eigener Programme, Prüfsummen zum Vergleich); keine Eingabe von außen und nicht ausgeliefert."
+
+  # ---------------------------------------------------------------- informationsregeln
+  # Regeln, die nur auf etwas hinweisen, ohne eine Schwachstelle zu melden.
+  - id: I01
+    gruppe: informationsregeln
+    werkzeug: opengrep
+    regel: "gcm-detection"
+    begruendung: "Reine Informationsregel: AES-GCM wird nur erkannt, damit man prüft, ob der Startwert nie doppelt benutzt wird. Meldet keine Schwachstelle."
+  - id: I02
+    gruppe: informationsregeln
+    werkzeug: zizmor
+    regel: "(anonymous-definition|undocumented-permissions)"
+    begruendung: "Nur Stil in GitHub-Ablaeufen (Ablauf ohne Anzeigenamen, Rechte ohne Kommentar). Keine Wirkung auf die Sicherheit."
+  - id: I03
+    gruppe: informationsregeln
+    werkzeug: mobsf
+    regel: "^manifest-vulnerable_os_version$"
+    begruendung: "MobSF weist bei jeder App mit aelterem Mindest-Android darauf hin. Betrifft die Wahl der Mindestversion, keine Schwachstelle der App selbst."
+  - id: I04
+    gruppe: informationsregeln
+    werkzeug: mobsf-ios
+    regel: "^macho-(rpath|encrypted)$"
+    begruendung: "Standard bei einem Xcode-Archiv: übliche Suchpfade von Xcode; die Verschlüsselung setzt Apple erst beim Vertrieb. Keine Schwachstelle."
+
+  # ---------------------------------------------------------------- testdaten
+  # Testdateien, Beispiele und Testfassungen: nicht im ausgelieferten Paket, mit erfundenen Daten.
+  # Geheimnis-Regeln gehoeren NICHT hierher: ein Geheimnis in einer Testdatei bleibt ein Befund.
+  - id: T01
+    gruppe: testdaten
+    werkzeug: opengrep
+    # AP-SEC9g2: android_kotlin_sql_raw_query (mobsfscan) in Tests von Datenbank-Umbauten; Kotlin-Testordner ergänzt.
+    regel: "(use-defused-xml|sqlalchemy-execute-raw-query|formatted-sql-query|dangerous-subprocess-use|dynamic-urllib-use-detected|insecure-urlopen|insecure-hash-algorithm|exec-detected|detect-non-literal-regexp|insecure-object-assign|plaintext-http-link|android_kotlin_sql_raw_query)"
+    nicht_regel: "(secret|password|passwd|token|api-key|apikey|credential|private-key|jwt)"
+    opengrep_error_ok: true
+    datei: ["tests/*", "**/tests/*", "test/*", "**/test/*", "__tests__/*", "**/__tests__/*", "**/test_*.py", "**/*_test.py",
+            "**/*.test.js", "**/*.test.ts", "**/*.spec.js", "**/*.spec.ts", "**/fixtures/*", "**/examples/*", "**/beispiele/*", "**/testdaten/*",
+            "**/src/test/*", "**/src/androidTest/*", "**/src/*Test/*", "**/*Test.kt"]
+    begruendung: "Treffer steht in einer Testdatei oder in Beispielen; nicht im ausgelieferten Paket, Testdaten sind erfunden."
+  - id: T02
+    gruppe: testdaten
+    werkzeug: opengrep
+    regel: "exported_activity"
+    datei: ["**/src/debug/AndroidManifest.xml", "**/src/androidTest/*", "**/src/test/*"]
+    begruendung: "Manifest der Testfassung (debug oder Test); nicht im Store-Paket."
+
+  # ---------------------------------------------------------------- bekannte-fehlalarme
+  # Genau beschriebene Muster, deren Fehlalarm belegt ist (teils durch Lesen der Datei in der Kopie).
+  - id: F01
+    gruppe: bekannte-fehlalarme
+    werkzeug: opengrep
+    regel: "exported_activity"
+    datei: ["AndroidManifest.xml", "**/AndroidManifest.xml"]
+    pruefung: nur_start_aktivitaet
+    begruendung: "Die Prüfung hat das Manifest gelesen: jede exportierte Aktivität ist eine Start-Aktivität (Intent MAIN); kein exportierter Dienst, Empfänger oder Provider. Eine Start-Aktivität muss exportiert sein."
+  - id: F02
+    gruppe: bekannte-fehlalarme
+    werkzeug: opengrep
+    regel: "missing-integrity"
+    datei: ["*.html", "**/*.html"]
+    pruefung: {zeile_enthaelt: "rel\\s*=\\s*[\"']canonical[\"']"}
+    begruendung: "Die Prüfung hat die Zeile gelesen: es ist ein <link rel=\"canonical\">, das nichts lädt. Subresource Integrity gilt nur für geladene Skripte und Stylesheets."
+  - id: F03
+    gruppe: bekannte-fehlalarme
+    werkzeug: mobsf
+    regel: "^manifest-"
+    datei: "androidx.profileinstaller.ProfileInstallReceiver"
+    begruendung: "Standard-Komponente von AndroidX, geschützt mit der Berechtigung DUMP; wird von Google-Werkzeugen aufgerufen."
+  - id: F04
+    gruppe: bekannte-fehlalarme
+    werkzeug: betterleaks-bundle
+    regel: "^betterleaks-generic-api-key$"
+    datei: "base/root/META-INF/org/jetbrains/kotlinx/*/verification.properties"
+    belegter_fehlalarm: true
+    beleg: "Prüf-Merkmal der Bibliothek kotlinx-serialization von JetBrains (Kopfzeile \"verification token\"), kein Schlüssel der App; Wert nie gelesen, nur Dateiname und Zeile."
+    schwere_max: hoch
+    begruendung: "Belegter Fehlalarm: Die Datei gehört zur Bibliothek kotlinx-serialization (META-INF) und enthält ein Prüf-Merkmal der Bibliothek, keinen Schlüssel der App."
+  - id: F05
+    gruppe: bekannte-fehlalarme
+    werkzeug: testssl
+    regel: "^tls-(BREACH|LUCKY13|cert_trust_wildcard)$"
+    nur_statische_seiten: true
+    begruendung: "Statische Seite ohne Anmeldung und ohne geheime Inhalte (Projekt hat sie als statisch eingetragen): BREACH und LUCKY13 brauchen geheime Inhalte; Platzhalter-Zertifikat ist nur ein Hinweis."
+  - id: F06
+    gruppe: bekannte-fehlalarme
+    werkzeug: opengrep
+    regel: "contains-bidirectional-characters"
+    datei: ["*.json", "**/*.json"]
+    begruendung: "Datendatei (JSON), kein Programmcode: Steuerzeichen für die Schreibrichtung in Daten (zum Beispiel Zeichentabellen) ändern nichts am Ablauf. Die Regel zielt auf versteckte Zeichen in Programmcode."
+  - id: F07
+    gruppe: bekannte-fehlalarme
+    werkzeug: opengrep
+    # AP-SEC9g2 Teil C1: mobsfscan meldet jeden Aufruf von rawQuery/execSQL, auch mit festem SQL (Tabellen anlegen, Abfragen mit ?).
+    regel: "(^|\\.)android_kotlin_sql_raw_query$"
+    pruefung: sql_fester_text
+    begruendung: "Die Prüfung hat den Aufruf gelesen: rawQuery oder execSQL bekommt einen festen Text ohne eingesetzte Werte und ohne Verkettung (Werte, wenn überhaupt, getrennt über Platzhalter). Ohne Eingabe im SQL-Text gibt es keine Einschleusung."
+
+# ==================================================================== verdächtige Pakete (GuardDog), AP-SEC9c Teil A, AP-SEC9d Teil A
+# GuardDog lädt jede direkte Abhängigkeit von PyPI bzw. npm und sucht Muster (nur lesen, nichts installieren).
+# Je Regel eine Klasse; werkzeuge/pakete.py liest diese Liste (eine Quelle, auch für den Bericht).
+#   schwach:      beschreibt nur eine Fähigkeit oder liest Umgebungsangaben. Das tun viele seriöse Bibliotheken.
+#                 Ein Paket nur mit schwachen Signalen ist ein HINWEIS, nie ein Befund und nie "hoch".
+#   eindeutig:    Muster, die bei einer normalen Bibliothek praktisch nie gewollt sind (Datendiebstahl, Fernsteuerung,
+#                 Krypto-Schürfen, versteckt ausgeführter Code ...). Immer BEFUND (hoch), AUCH bei einem bekannten Paket
+#                 mit Herkunftsnachweis: So sahen gekaperte Versionen bekannter Pakete aus (Ultralytics, Dezember 2024:
+#                 Schadversionen aus dem gekaperten eigenen Bau-Ablauf, mit Herkunftsnachweis, luden einen Krypto-Schürfer).
+#   doppeldeutig: Muster, die auch seriöse Werkzeuge haben (Bau-Werkzeuge, gebündelter Code, Installations-Schritte).
+#                 BEFUND (hoch); nur hier gilt die Ausnahme: bekanntes Paket (siehe bekanntes_paket) ergibt einen Hinweis.
+#   beleg:        Widerspruch in den Paketdaten selbst (Herkunft, Metadaten). Immer BEFUND (hoch), auch bei bekannten Paketen.
+# Eine Regel, die hier fehlt (neue GuardDog-Version), zählt als eindeutig: im Zweifel Befund.
+# Zuordnung geprüft an den Regeldateien von GuardDog 3.2.0 (analyzer/sourcecode/*.yar, analyzer/metadata/*); im Zweifel eindeutig.
+# Regeln der Art capability-* sind im Lauf ganz aus (sie beschreiben nur, was ein Paket kann).
+guarddog:
+  schwach:
+    - {regel: threat-runtime-system-info, begruendung: "Liest Betriebssystem und Version, zum Beispiel für eine Kennung bei Anfragen. Das tun fast alle SDKs."}
+    - {regel: threat-process-sysinfo, begruendung: "Fragt Systemangaben über ein Programm ab. Allein harmlos; gefährlich erst mit Senden ins Netz (eigene, eindeutige Regel)."}
+    - {regel: threat-runtime-environment-read, begruendung: "Liest Umgebungsvariablen, zum Beispiel für Einstellungen oder einen Schlüssel. Übliche Art, Bibliotheken einzustellen."}
+    - {regel: threat-filesystem-read, begruendung: "Liest Dateien. Das tut jedes Bau-Werkzeug und jede Bibliothek mit Einstellungsdatei."}
+    - {regel: threat-runtime-enumeration, begruendung: "Listet Ordner, Module oder Prozesse auf. Übliche Technik für Plugins und Erweiterungen."}
+    - {regel: threat-runtime-dynamic-loader, begruendung: "Lädt Code dynamisch nach (import zur Laufzeit). Übliche Technik für Plugins und optionale Teile."}
+    - {regel: threat-runtime-obfuscation-log-suppress, begruendung: "Schaltet Warnungen oder Protokolle leiser. Häufig, um Ausgaben aufzuräumen; allein kein Verstecken von Code."}
+    - {regel: unclaimed_maintainer_email_domain, begruendung: "Die Mail-Domain eines Betreuers ist frei. Ein Risiko für später (Konto-Übernahme), kein Zeichen für Schadcode im Paket."}
+    - {regel: potentially_compromised_email_domain, begruendung: "Die Mail-Domain eines Betreuers war zwischendurch frei. Ein Risiko für später, kein Zeichen für Schadcode im Paket."}
+    - {regel: bundled_binary, begruendung: "Das Paket enthält fertige Programme (Binärdateien). Üblich bei schnellen Bau-Werkzeugen und Bildbibliotheken."}
+  eindeutig:
+    - {regel: threat-network-exfiltration, begruendung: "Schickt Daten an eine fremde Adresse. Eine normale Bibliothek sammelt keine Daten des Rechners ein, um sie wegzuschicken."}
+    - {regel: threat-network-exfil-sysinfo, begruendung: "Schickt Angaben über den Rechner an eine fremde Adresse. Typisch für den ersten Schritt eines Angriffs."}
+    - {regel: threat-network-exfil-messenger, begruendung: "Schickt Daten an einen Messenger-Dienst (zum Beispiel einen Webhook). Typisch für Datendiebstahl."}
+    - {regel: threat-network-dns-exfil, begruendung: "Versteckt Daten in DNS-Anfragen. Typisch für Datendiebstahl an Firewalls vorbei."}
+    - {regel: threat-network-reverse-shell, begruendung: "Öffnet eine Fernsteuerung des Rechners. Hat in einer Bibliothek keinen Zweck."}
+    - {regel: threat-process-download-exec, begruendung: "Lädt ein Programm herunter und startet es. So wird Schadcode nachgeladen, den keine Prüfung des Pakets sieht."}
+    - {regel: threat-process-powershell-encoded, begruendung: "Startet PowerShell mit verschlüsseltem Befehl. Versteckt, was ausgeführt wird."}
+    - {regel: threat-process-cryptomining, begruendung: "Zeichen für Krypto-Schürfen auf fremden Rechnern (wie bei Ultralytics, Dezember 2024)."}
+    - {regel: threat-process-injection-dll, begruendung: "Schleust Code in andere Programme ein. Hat in einer Bibliothek keinen Zweck."}
+    - {regel: threat-runtime-keylogging, begruendung: "Liest Tastatureingaben mit."}
+    - {regel: threat-runtime-screencapture, begruendung: "Macht Bildschirmfotos. Eine normale Bibliothek, die man als Abhängigkeit einbindet, tut das nicht."}
+    - {regel: threat-runtime-self-propagation, begruendung: "Verbreitet sich selbst weiter (Wurm), zum Beispiel über Zugangsdaten für Paketdienste."}
+    - {regel: threat-filesystem-destruction, begruendung: "Löscht oder überschreibt Dateien in großem Umfang."}
+    - {regel: threat-filesystem-autostart, begruendung: "Richtet einen automatischen Start beim Hochfahren ein (Startdateien der Shell, Autostart). Eine Bibliothek richtet sich nicht dauerhaft im System ein."}
+    - {regel: threat-runtime-obfuscation-api, begruendung: "Ruft exec, eval oder ähnliche Befehle über Umwege auf (getattr, __builtins__). Seriöser Code ruft sie direkt auf oder gar nicht."}
+    - {regel: threat-runtime-obfuscation-base64exec, begruendung: "Entschlüsselt Base64 und führt das Ergebnis als Code aus. Seriöser Code hat keinen Grund, Code so zu verstecken."}
+    - {regel: threat-runtime-obfuscation-chr, begruendung: "Setzt Code aus einzelnen Zeichen zusammen und führt ihn aus, um ihn zu verstecken."}
+    - {regel: threat-runtime-obfuscation-dynamic-eval, begruendung: "Führt einen sich selbst entschlüsselnden Block mit eval oder Function aus. Seriöser Code ruft Funktionen auf, statt sie aus Text zu erzeugen."}
+    - {regel: threat-runtime-obfuscation-hidden-code, begruendung: "Code, der in der Anzeige versteckt ist (weit rechts außerhalb des Bildschirms) oder require über Umwege lädt (wie beim Wurm Shai-Hulud)."}
+    - {regel: threat-runtime-obfuscation-import-exec, begruendung: "Führt Code über eine Kette aus Import, Entpacken und exec aus (zum Beispiel exec(zlib.decompress(...)))."}
+    - {regel: threat-runtime-obfuscation-js-mangling, begruendung: "JavaScript aus einem Verschleierer (Namen wie _0x1a2b). Ein Verkleinerer (Minifier) erzeugt diese Namen nicht; bei einem Paket mit offenem Quell-Repo versteckt es, was der Code tut."}
+    - {regel: threat-runtime-obfuscation-pyarmor, begruendung: "Mit PyArmor verschlüsselter Python-Code, nicht lesbar. Bei einem Paket mit offenem Quell-Repo gibt es dafür keinen Grund."}
+    - {regel: threat-runtime-obfuscation-steganography, begruendung: "Holt Code aus einem Bild und führt ihn aus."}
+    - {regel: threat-setup-network-in-install, begruendung: "Geht schon beim Installieren ins Netz oder sammelt dort Rechnerangaben. Häufigster Weg für Schadcode in PyPI."}
+    - {regel: threat-setup-import-aliasing, begruendung: "Lädt im Installations-Skript Befehle zum Starten von Programmen unter anderem Namen. Ein seriöses Skript hat keinen Grund, das zu verstecken."}
+    - {regel: threat-npm-preinstall-script, begruendung: "Führt vor dem Installieren eigenen Code aus. So luden gekaperte Versionen bekannter Pakete Schadcode nach (zum Beispiel ua-parser-js, Oktober 2021)."}
+    - {regel: threat-npm-http-dependency, begruendung: "Holt eine Abhängigkeit von einer IP-Adresse, über unverschlüsseltes HTTP oder als Archiv von einer fremden Adresse. So bleibt Schadcode unsichtbar für jede Prüfung des Pakets."}
+    - {regel: threat-npm-dependency-confusion, begruendung: "Sendet Rechnerangaben über DNS oder einen Rückruf aus den Installations-Schritten. Typisch für Verwechslungs-Angriffe."}
+    - {regel: direct_url_dependency, begruendung: "Abhängigkeit direkt von einer Adresse statt aus dem Paketdienst. Der Inhalt hinter der Adresse kann sich jederzeit ändern und wird nicht mitgeprüft."}
+    - {regel: risky_new_dependency, begruendung: "Diese Version bringt eine neue Abhängigkeit mit, die selbst auffällig ist. So wird Schadcode über eine gekaperte Version eingeschleust."}
+  doppeldeutig:
+    - {regel: threat-process-spawn-silent, begruendung: "Startet Programme und versteckt dabei die Ausgabe. So laufen nachgeladene Schadprogramme unbemerkt; Bau-Werkzeuge (zum Beispiel astro) tun es aber auch."}
+    - {regel: threat-process-hooks, begruendung: "Installations-Schritt startet ein Programm (zum Beispiel \"node install.js\"). Seriöse Pakete laden so ihr fertiges Programm für den Rechner (zum Beispiel esbuild, sharp)."}
+    # Nachtrag AP-SEC9d: doppeldeutig mit enger Ausnahme (Feld eindeutig_wenn, Muster als Python-Regex)
+    - regel: threat-process-memory
+      begruendung: "Liest Speicher von Programmen. Schlägt auch an, wenn ein Mess-Werkzeug nur den eigenen Speicherverbrauch abfragt (psutil) und im Code irgendwo „token =“ steht. Ausnahme: Liest die gemeldete Stelle den Speicher eines anderen Prozesses (/proc/<pid>/mem oder /proc/<pid>/maps eines fremden Prozesses, ReadProcessMemory, process_vm_readv), gilt sie als eindeutig. So wurden im März 2025 bei tj-actions/changed-files Geheimnisse aus dem Speicher des GitHub-Runners gelesen. Geprüft wird nur der Code, den GuardDog zur gemeldeten Stelle mitliefert (je Treffer eine Zeile davor und zwei danach, höchstens 3 Treffer je Regel). Liefert GuardDog die Code-Stelle nicht mit, bleibt es doppeldeutig. /proc/self/… (eigener Prozess) zählt nicht."
+      eindeutig_wenn:
+        - {name: "den Speicher eines anderen Prozesses (/proc/<pid>/mem oder /proc/<pid>/maps)", muster: '/proc/(?!self/|thread-self/)[^/\s''"]+/(mem|maps)\b'}
+        - {name: "den Speicher eines anderen Prozesses (/proc/<pid>/mem oder /proc/<pid>/maps)", muster: '/proc/[''"]\s*\+[^\n]*/(mem|maps)\b'}
+        - {name: "den Speicher eines anderen Prozesses (/proc/<pid>/mem oder /proc/<pid>/maps)", muster: '[''"]/proc/?[''"]\s*,(?!\s*[''"](self|thread-self)[''"])[^\n]*[''"](mem|maps)[''"]'}
+        - {name: "den Speicher eines anderen Prozesses (ReadProcessMemory)", muster: '\bReadProcessMemory\b'}
+        - {name: "den Speicher eines anderen Prozesses (process_vm_readv)", muster: '\bprocess_vm_readv\b'}
+    - {regel: threat-network-outbound-shady-links, begruendung: "Enthält Kurz-Links, Tunnel- oder Ablage-Dienste. Steht auch in seriösem Code, zum Beispiel ein Kurz-Link im Kommentar oder ein Dienst, der die eigene IP-Adresse abfragt. Wer Daten wirklich wegschickt, fällt unter eine eindeutige Regel."}
+    - {regel: threat-runtime-obfuscation, begruendung: "Mehrere lange Base64- oder Hex-Folgen im Code. Das sind auch eingebettete Bilder, Schriften oder gebündelter, verkleinerter Code."}
+    - {regel: threat-runtime-obfuscation-general, begruendung: "Lange Folgen von Escape-Zeichen oder Zeichencodes. Das sind auch eingebettete Binärdaten (Schriften, Tabellen) oder alte gepackte Skripte."}
+    - {regel: threat-runtime-obfuscation-unicode, begruendung: "Ähnlich aussehende Zeichen aus anderen Schriften im Code. Kommt auch in Sprachdaten vor und in Bibliotheken, die genau solche Zeichen erkennen sollen."}
+    - {regel: threat-setup-suspicious-imports, begruendung: "Installations-Skript lädt Netz- oder Systemteile. Ältere seriöse Skripte nutzen subprocess (Version aus Git) und codecs (Beschreibung lesen) zusammen."}
+    - {regel: typosquatting, begruendung: "Name sieht einem bekannten Paket ähnlich. Auch seriöse Pakete haben ähnliche Namen; der Name ändert sich bei einer gekaperten Version nicht."}
+  beleg:
+    - {regel: provenance_regression, begruendung: "Frühere Versionen hatten einen Herkunftsnachweis, diese nicht mehr. So sieht eine mit gestohlenem Zugang veröffentlichte Version aus."}
+    - {regel: metadata_mismatch, begruendung: "Die Angaben im Paket passen nicht zu denen im Paketdienst."}
+    - {regel: repository_integrity_mismatch, begruendung: "Die Dateien im Paket passen nicht zum angegebenen Quell-Repo."}
+    - {regel: deceptive_author, begruendung: "Der Herausgeber gibt sich als jemand anderes aus."}
+
+  # Bekanntes Paket: Bei ihm ergibt ein doppeldeutiges Signal allein nur einen Hinweis. Alle drei Bedingungen müssen gelten.
+  # Für eindeutige Signale und Belege gilt die Ausnahme nie: Ein Herkunftsnachweis belegt die Herkunft, nicht die Harmlosigkeit.
+  # (Ultralytics, Dezember 2024: Die Schadversionen kamen aus dem gekaperten eigenen Bau-Ablauf und hatten einen Herkunftsnachweis.)
+  # Gelesen wird nur, was GuardDog ohnehin nutzt: seine Liste der meistgenutzten Pakete (liegt bei GuardDog) und die
+  # Paketdaten von PyPI (pypi.org) bzw. npm (registry.npmjs.org). Keine anderen Dienste, keine Download-Zahlen.
+  bekanntes_paket:
+    # 1. Verbreitet oder lange gepflegt: in der Liste der meistgenutzten Pakete von GuardDog (npm 8000, PyPI 15000)
+    #    ODER erste Version vor mindestens `mindest_jahre` Jahren und mindestens `mindest_versionen` Versionen.
+    mindest_jahre: 2
+    mindest_versionen: 50
+    # 2. Quell-Repo in den Paketdaten, bei einem dieser Dienste:
+    quell_repo_dienste: [github.com, gitlab.com, codeberg.org, bitbucket.org]
+    # 3. Genau diese Version ist belegt: mit Herkunftsnachweis gebaut (npm: Provenance, PyPI: Attestation)
+    #    ODER seit mindestens `version_mindest_tage` Tagen veröffentlicht und nicht zurückgezogen. Gekaperte Versionen
+    #    bekannter Pakete werden meist binnen Tagen entdeckt und zurückgezogen (wie die Quarantäne für neue Versionen).
+    version_mindest_tage: 7
+
+# ==================================================================== Schwere der Opengrep-Regeln (AP-SEC9g2 Teil B)
+# ASH liest die Opengrep-Stufe ERROR als "kritisch". In Riegel ist "kritisch" aber reserviert für echte Gefahr: ein echter
+# Schlüssel im Code, Befehle von außen ausführen, Datenbank-Einschleusung mit Eingabe von außen. Darum gilt für Opengrep:
+#   - Feste Zuordnung je Regelsatz aus der Stufe der Regel selbst (Feld severity in der Regeldatei).
+#   - "kritisch" NUR über die kurze Liste `kritisch` (einzelne Regeln mit Begründung). ERROR allein ergibt nie kritisch.
+#   - `regeln`: einzelne Regeln, deren Stufe nach Durchsicht nicht passt (mit Begründung).
+#   - Regel nicht in den geladenen Sätzen gefunden: Stufe von ASH, aber nie über "hoch".
+opengrep_schwere:
+  saetze:
+    patched:   {ERROR: hoch, WARNING: mittel, INFO: niedrig}
+    mobsfscan: {ERROR: hoch, WARNING: mittel, INFO: niedrig}
+    njsscan:   {ERROR: hoch, WARNING: mittel, INFO: niedrig}
+  kritisch:
+    # Nur njsscan-Regeln, deren Muster ausdrücklich einen Wert aus der Anfrage (req.query, req.body, req.params ...) verlangen.
+    # patched-codes und mobsfscan haben keine Regel mit Eingabe von außen (nur Muster am Aufruf); dort höchstens hoch.
+    - {satz: njsscan, regel: generic_os_command_exec, begruendung: "Befehl der Shell wird aus einem Wert der Anfrage gebaut: Befehle von außen ausführen."}
+    - {satz: njsscan, regel: shelljs_os_command_exec, begruendung: "shelljs.exec mit einem Wert der Anfrage: Befehle von außen ausführen."}
+    - {satz: njsscan, regel: eval_nodejs, begruendung: "eval, Function oder setTimeout mit Text aus der Anfrage: Code von außen ausführen."}
+    - {satz: njsscan, regel: vm_code_injection, begruendung: "Modul vm führt Code aus der Anfrage aus: Code von außen ausführen."}
+    - {satz: njsscan, regel: vm_runincontext_injection, begruendung: "vm.runInContext mit Code aus der Anfrage: Code von außen ausführen."}
+    - {satz: njsscan, regel: vm_runinnewcontext_injection, begruendung: "vm.runInNewContext mit Code aus der Anfrage: Code von außen ausführen."}
+    - {satz: njsscan, regel: vm_compilefunction_injection, begruendung: "vm.compileFunction mit Code aus der Anfrage: Code von außen ausführen."}
+    - {satz: njsscan, regel: sandbox_code_injection, begruendung: "Sandbox-Bibliothek führt Code aus der Anfrage aus; solche Sandboxen sind umgehbar."}
+    - {satz: njsscan, regel: server_side_template_injection, begruendung: "Vorlage wird aus der Anfrage gebaut: Vorlagen-Einschleusung führt meist zu Code von außen."}
+    - {satz: njsscan, regel: node_sqli_injection, begruendung: "SQL wird mit einem Wert der Anfrage zusammengesetzt: Datenbank-Einschleusung mit Eingabe von außen."}
+    - {satz: njsscan, regel: node_knex_sqli_injection, begruendung: "knex.raw mit einem Wert der Anfrage: Datenbank-Einschleusung mit Eingabe von außen."}
+    - {satz: njsscan, regel: node_nosqli_injection, begruendung: "Datenbank-Abfrage (NoSQL) aus Werten der Anfrage (Taint-Regel): Einschleusung mit Eingabe von außen."}
+  regeln:
+    - {satz: njsscan, regel: express_open_redirect2, schwere: mittel, begruendung: "Offene Weiterleitung: erlaubt Täuschung über die eigene Adresse, aber keinen Zugriff auf Daten oder Server; mittel statt hoch."}
+    - {satz: njsscan, regel: express_open_redirect, schwere: mittel, begruendung: "Offene Weiterleitung wie oben; mittel statt hoch."}
+    - satz: patched
+      regel: python_assert_rule-assert-used
+      schwere: hinweis
+      datei: ["tests/*", "**/tests/*", "test/*", "**/test/*", "**/test_*.py", "**/*_test.py", "**/conftest.py",
+              "tools/*", "**/tools/*", "werkzeuge/*", "**/werkzeuge/*", "scripts/*", "**/scripts/*", "skripte/*", "**/skripte/*", "**/arbeit/*"]
+      begruendung: "assert in Test- und Hilfsskripten prüft eigene Annahmen beim Entwickeln; diese Dateien laufen nicht im Betrieb. Hinweis statt Befund. Im Server- und App-Code bleibt es niedrig (python -O entfernt assert)."
+
+# AP-SEC9h Teil B: Schwere der hadolint-Funde (Dockerfiles). Eine Quelle: werkzeuge/pruefen.py liest nur diesen Abschnitt
+# (dockerdateien.zuordnung_pruefen prüft ihn). Ganze Stufen werden nie kritisch; Ausnahmen nur je Regel mit Begründung.
+hadolint_schwere:
+  stufen: {error: mittel, warning: niedrig, info: hinweis, style: hinweis}
+  regeln:
+    - {regel: DL3002, schwere: mittel, begruendung: "Container läuft am Ende als root: Ein Angreifer im Programm hat alle Rechte im Container und bricht leichter aus. hadolint stuft das nur als warning ein; mittel statt niedrig."}

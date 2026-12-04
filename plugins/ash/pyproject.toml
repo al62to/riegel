@@ -1,0 +1,19 @@
+# Copyright 2026 Ali Tonc. License: see LICENSE and LICENSE-ADDITIONAL.md
+# SPDX-License-Identifier: LicenseRef-Riegel
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "sicherheit-ash-plugins"
+version = "0.1.0"
+description = "ASH-Scanner-Plugins fuer Betterleaks und OSV-Scanner"
+license = "LicenseRef-Riegel"
+license-files = ["NOTICE"]
+authors = [{ name = "Ali Tonc" }]
+requires-python = ">=3.10"
+# ASH (automated-security-helper) muss in derselben Umgebung vorhanden sein.
+dependencies = []
+
+[tool.hatch.build.targets.wheel]
+packages = ["sicherheit_ash_plugins"]

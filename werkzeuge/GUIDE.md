@@ -1,0 +1,87 @@
+# Short guide: the check command
+
+The short English version of [`ANLEITUNG.md`](ANLEITUNG.md) (German, with all details). A basic check without guarantee,
+only for systems you own.
+
+## Set up
+
+Run this once in the project folder:
+
+    werkzeuge/installieren
+
+It checks that Python (3.10 to 3.14, with `venv`), `git` and about 3 GB of free space are available, and tells you what is missing.
+Then it downloads the checking tools in fixed versions and verifies every file against a checksum. No `sudo`, nothing in system
+folders: everything goes into `~/.sicherheit-werkzeug` (about 850 MB). To remove it: `werkzeuge/deinstallieren`.
+macOS and Linux; on Windows use WSL2.
+
+Opengrep runs only with free rule sets, each fetched at a fixed commit and checked with a SHA-256 over its content before every run:
+patched-codes/semgrep-rules (MIT, Apache-2.0), MobSF/mobsfscan and ajinabraham/njsscan (LGPL-3.0).
+They are not shipped. The Semgrep rules are no longer used. Versions and links: `THIRD_PARTY.md`.
+
+If your project calls an AI model, you can let the setup assistant find those places and suggest a profile of what the AI may do:
+
+    werkzeuge/einrichten my-app --lokal . --ja
+
+It only reads the folder and saves a draft in `konfig/`. If it finds no AI call site, it asks no questions.
+
+## Run a check
+
+    werkzeuge/pruefen my-app --ordner .
+    werkzeuge/pruefen my-app --git https://github.com/OWNER/NAME
+    werkzeuge/pruefen my-app --website example.com --eigene-domains
+    werkzeuge/pruefen my-app --app path/to/app.aab
+
+The tool works on a copy and changes nothing in your project. Websites and servers are only checked passively and only after you
+confirm with `--eigene-domains` that they are yours. The report lands in `berichte/<name>/`: HTML always, PDF if Chrome or
+Chromium is installed. Next to it, `SECURITY_TASKS.md` lists the open findings as a checklist for working without AI (what to do,
+effort, place); a task counts as fixed only when the next run confirms it.
+
+**Language.** `--sprache en` or `--sprache de`. Without it, the tool uses `sprache:` from the settings file
+(`konfig/<name>.yaml`), and otherwise your system language (`LC_ALL` or `LANG`: German if it starts with `de`, English for
+everything else). Messages of the scanners themselves stay in their original English.
+
+## Two levels
+
+The **basic level** runs without Docker: code, website, server and a light app check. The **full level** needs Docker (or colima on a
+Mac) and adds the deep app analysis with MobSF. The report and the badge always say which level ran. Use `--ohne-docker`
+to force the basic level.
+
+## The grade
+
+The grade goes from A (best) to E and only counts open findings:
+
+| Grade | Rule (open findings) |
+|---|---|
+| A | no critical, no high, at most 2 medium |
+| B | no critical, no high, 3 or more medium |
+| C | no critical, 1 to 2 high |
+| D | 1 critical, or 3 or more high |
+| E | 2 or more critical |
+
+Low-severity findings and notes do not change the grade. If a tool failed, the grade is marked **incomplete**: it may look better than it
+is, and none of that tool's findings count as fixed. The overview "What was checked" lists all 13 areas, each checked, not checked
+(with the reason) or not present.
+
+## Accept a finding on purpose
+
+If a finding is a false alarm or a risk you accept, say so with a reason:
+
+    werkzeuge/pruefen my-app --akzeptieren X3 "test key without rights, preview only"
+
+It is then listed with the reason and date under "Accepted on purpose" and does not count toward the grade. This only holds for
+the code as it was: if that location changes, the finding is open again and marked "check again".
+
+## The badge
+
+With `--plakette` you get an optional badge in `berichte/<name>/plakette/` (SVG, PNG and text), for example
+"Checked with Riegel on 2026-12-03 | basic level, website only, grade A". It names the date, the level, the scope and the grade.
+It is not a certificate and does not say your app is secure. There is no badge when a tool failed. More: [`PLAKETTE.md`](../PLAKETTE.md).
+
+## Limits
+
+- It finds only what its tools have rules for. Logic errors and missing permission checks on your server, for example, stay
+  invisible.
+- It is not a penetration test: no exploits, no port scans, no login attempts.
+- It is no guarantee and no certificate.
+- Use it only on your own systems.
+- The AI part looks for patterns only. Only a person or an AI reading the code can judge whether a prompt holds up.

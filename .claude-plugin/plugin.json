@@ -1,0 +1,20 @@
+{
+  "name": "riegel",
+  "version": "0.1.0",
+  "description": "Security check for your own app or repo with a command-line tool, explained in plain language. Sicherheitspruefung fuer die eigene App oder das eigene Repo mit einem Befehl, in einfacher Sprache erklaert.",
+  "author": {
+    "name": "Ali Tonc"
+  },
+  "homepage": "https://github.com/al62to/riegel",
+  "repository": "https://github.com/al62to/riegel",
+  "license": "LicenseRef-Riegel",
+  "keywords": [
+    "security",
+    "sicherheit",
+    "audit",
+    "secrets",
+    "dependencies",
+    "skill"
+  ],
+  "icon": "./assets/logo-512.png"
+}

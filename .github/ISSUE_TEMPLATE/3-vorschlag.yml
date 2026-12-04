@@ -1,0 +1,21 @@
+name: Suggestion / Vorschlag
+description: An idea for a new check, a better text or another improvement.
+labels: ["suggestion"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Do not paste keys, passwords or reports with real secrets.**
+        **Keine Schlüssel, Passwörter oder Berichte mit echten Geheimnissen einfügen.**
+        New rules need a reason and a test (see CONTRIBUTING.md). Tools only with a fixed version and a checksum.
+  - type: textarea
+    id: idee
+    attributes:
+      label: What would you like?
+    validations:
+      required: true
+  - type: textarea
+    id: wozu
+    attributes:
+      label: What problem does it solve?
+      description: Who would it help, and how do you check it today?

@@ -1,0 +1,515 @@
+DGesamtnote D
+Stand <DATUM>
+Übersicht
+Was geprüft wurde
+Befunde
+Kosten
+Akzeptiert (0)
+Behoben (0)
+Wie geprüft
+Beispiel-App (Variante 3: Git-Adresse auf dem eigenen Rechner)Geprüft am <DATUM>
+GrundstufeKeine kritischen BefundeHöchste offene Schwere: hoch
+Sicherheitsbericht Beispiel-App
+D
+Grundstufe
+Note D. Offen: 0 kritische und 4 hohe Befunde.
+Kritisch 0Hoch 4Mittel 2Niedrig 1
+Schlimmster Tag
+offen
+Kosten nach oben offen, keine Grenze erkennbar
+Offen
+7
+Status neu oder offen
+Behoben
+0
+noch keine
+Geprüfte Bereiche
+9 von 14
+Übersicht „Was geprüft wurde“
+Grundstufe. Ohne Docker (auf Wunsch abgeschaltet mit --ohne-docker). Quelle: Git-Adresse (anderer Dienst oder eigener Rechner). Geprüft: Code, Geheimnisse, Abhängigkeiten, Verdächtige Pakete, GitHub-Abläufe, Dockerfiles, GitHub-Einstellungen, KI-Stellen, Kosten. Was nicht geprüft wurde und warum, steht in der Übersicht „Was geprüft wurde“.
+Hoch 4Mittel 2Niedrig 1
+Kurzfassung
+Offen: 0 kritische und 4 hohe Befunde. Neu: 7 Befunde (X1 bis X6, X8) und 2 Hinweise (X7, X9).
+Offen (7): X1 (hoch), X2 (mittel), X3 (hoch), X4 (niedrig), X5 (hoch), X6 (hoch), X8 (mittel)
+Code: Abhängigkeiten, verdächtige Pakete, Geheimnisse, GitHub-Abläufe und Dockerfiles des Repos beispiel-app (<COMMIT>).
+Website und Server nicht geprüft: eigene Domain nicht bestätigt (eigene_domains_bestaetigt: true in der Einstellungsdatei oder --eigene-domains; nur eigene Systeme werden geprüft).
+KI-Stellen: 1 Stelle, an der ein Sprachmodell aufgerufen wird (KI-Karte im Anhang). Der Erkenner sucht nur Muster; 0 Punkte sind von einem Menschen oder einer KI zu beurteilen.
+GitHub-Einstellungen (nur gelesen, nichts geändert, erfundene Antwort als Beispiel): 1 Repo; 4 Einstellungen sind aus oder nicht verfügbar, siehe Tabelle im Anhang und die Hinweise G1 ff. mit Vorschlag.
+Automatisch eingeordnet: 1 Meldung nach festen Regeln als Lärm (Bau-Werkzeuge, Informationsregeln, Testdaten, belegte Fehlalarme). Diese Meldungen zählen nicht zur Note und stehen mit Regel und Begründung unter „Kein Befund (automatisch eingeordnet)“.
+Kosten nach oben offen. Es gibt eine bezahlte KI-Stelle, aber keine erkennbare Grenze: keine Ausgabegrenze, keine Eingabegrenze, keine Bremse je Tag oder Gerät. Ein Angreifer kann beliebig viele und lange Anfragen schicken.
+Was geprüft wurde
+Bereich
+Stand
+Was und warum
+Code
+geprüft
+Geheimnisse
+geprüft
+Abhängigkeiten
+geprüft
+Verdächtige Pakete
+geprüft
+GitHub-Abläufe
+geprüft
+Dockerfiles
+geprüft
+1 Dockerfile geprüft
+GitHub-Einstellungen
+geprüft
+nur gelesen, erfundene Antwort (Beispiel), nicht von GitHub
+Website
+nicht geprüft
+eigene Domain nicht bestätigt (eigene_domains_bestaetigt: true in der Einstellungsdatei oder --eigene-domains; nur eigene Systeme werden geprüft)
+Server
+nicht geprüft
+eigene Domain nicht bestätigt (eigene_domains_bestaetigt: true in der Einstellungsdatei oder --eigene-domains; nur eigene Systeme werden geprüft)
+Android-App
+nicht vorhanden
+keine App angegeben und kein App-Code gefunden
+iPhone-App
+nicht vorhanden
+keine App angegeben und kein App-Code gefunden
+KI-Stellen
+geprüft
+1 Stelle gefunden
+Kosten
+geprüft
+Schlimmster Tag: offen (Kosten nach oben offen, keine Grenze erkennbar)
+Echtheitsprüfung der App
+nicht vorhanden
+kein App-Code gefunden
+Befunde mit Fix-Aufträgen
+Nach Schwere sortiert. Ein Klick auf eine Karte klappt sie auf.
+Kritisch (0)
+Keine belegbaren Befunde.
+Hoch (4)
+HochX1: Schlüssel oder Passwort im Codeneu
+Was kann passieren
+Im Code steht etwas, das wie ein Schlüssel oder Passwort aussieht. Wer den Code oder die App sieht, kann damit in deinem Namen Dienste benutzen, Daten lesen oder Kosten verursachen.
+Was tun
+Den Schlüssel beim Anbieter ungültig machen und einen neuen anlegen (nur der Besitzer). Den neuen nie in den Code schreiben, sondern aus einer Umgebungsvariable oder einem Geheimnis-Speicher lesen. Ist es nur eine Attrappe oder ein Testwert: bewusst akzeptieren und begründen.
+Aufwand
+mittel
+Ort
+beispiel-app: server/config.py Zeile 3
+Beleg
+Betterleaks, Regel stripe-access-token, 1 Stelle. Möglicher Schlüssel der Art stripe-access-token (Wert geschwärzt, nicht im Bericht).
+Quelle
+Beispiel-Lauf vom <DATUM>
+Erstmals gefunden
+<DATUM>
+Zuletzt gesehen
+<DATUM>
+Fix-Auftrag (für Claude oder eine andere KI, zum Kopieren)
+Im Projekt `beispiel-app` steht an diesen Stellen ein möglicher Schlüssel: `server/config.py` Zeile 3 (Art: `stripe-access-token`). Gib den Wert nie aus, auch nicht teilweise.
+1. Stelle fest, ob es ein echter Schlüssel ist oder ein Testwert, ohne den Wert zu nennen.
+2. Wenn echt: Schreib dem Besitzer, wie er ihn beim Anbieter widerruft und einen neuen anlegt; das macht er selbst.
+3. Ändere den Code so, dass er den Wert aus einer Umgebungsvariable liest, und trage die Variable ohne Wert in eine Beispiel-Datei ein (zum Beispiel `.env.example`).
+Danach `werkzeuge/pruefen beispiel-app` laufen lassen.
+Regeln für diesen Auftrag: Vorher einen Sicherungspunkt setzen (Commit oder Kopie). Jede Änderung vor dem Einbau zeigen und erst nach Freigabe einbauen. Nie einen Schlüssel, ein Passwort oder einen Zugangscode ausgeben, auch nicht teilweise. Schlüssel tauscht nur der Besitzer selbst; schreib ihm dafür die Schritte auf.
+Fix-Auftrag kopieren
+Schwere: vom Werkzeug, nicht von Hand geprüft.
+HochX3: GitHub-Ablauf benutzt fremde Bausteine ohne feste Fassungneu
+Was kann passieren
+Der Ablauf lädt einen fremden Baustein (Action) über einen Namen wie @main oder @v4. Der Herausgeber kann diesen Namen jederzeit auf anderen Code zeigen lassen, der dann mit den Rechten deines Repos läuft; so sind 2026 echte Angriffe passiert.
+Was tun
+Jede Action auf den vollen Commit-Fingerabdruck festnageln (40 Zeichen) und die Version als Kommentar dahinter schreiben. Updates danach über Dependabot vorschlagen lassen.
+Aufwand
+klein
+Ort
+beispiel-app: .github/workflows/ci.yml Zeile 9
+Beleg
+zizmor, Regel zizmor/unpinned-uses, 1 Stelle.
+Quelle
+Beispiel-Lauf vom <DATUM>
+Erstmals gefunden
+<DATUM>
+Zuletzt gesehen
+<DATUM>
+Werkzeugtext
+Original des Werkzeugs, englisch, nicht übersetzt: unpinned action reference: action is not pinned to a hash (required by blanket policy)
+Fix-Auftrag (für Claude oder eine andere KI, zum Kopieren)
+Im Projekt `beispiel-app`, `.github/workflows/ci.yml` Zeile 9: jede Zeile `uses: <name>@<Tag>` (Versionsangabe wie `@v4` oder `@main`) ersetzen durch `uses: <name>@<voller 40-stelliger Commit-Fingerabdruck dieses Tags> # <Tag>`. Den Fingerabdruck von der offiziellen Seite der Action holen und gegenprüfen. Bei `actions/checkout` zusätzlich `persist-credentials: false`. Nichts anderes ändern. Danach `werkzeuge/pruefen beispiel-app` laufen lassen und bestätigen, dass die Meldung weg ist.
+Regeln für diesen Auftrag: Vorher einen Sicherungspunkt setzen (Commit oder Kopie). Jede Änderung vor dem Einbau zeigen und erst nach Freigabe einbauen. Nie einen Schlüssel, ein Passwort oder einen Zugangscode ausgeben, auch nicht teilweise. Schlüssel tauscht nur der Besitzer selbst; schreib ihm dafür die Schritte auf.
+Fix-Auftrag kopieren
+Schwere: vom Werkzeug, nicht von Hand geprüft.
+HochX5: Bibliothek jinja2 2.10 hat bekannte Lückenneu
+Was kann passieren
+Dein Projekt benutzt eine Bibliotheksversion, für die öffentlich bekannte Sicherheitslücken gemeldet sind. Angreifer kennen solche Lücken und suchen gezielt nach Programmen, die sie noch enthalten.
+Was tun
+Auf eine Version ohne bekannte Lücke anheben (behoben ab: 2.10.1, 2.11.3, 3.1.3, 3.1.4, 3.1.5, 3.1.6) und danach die Tests laufen lassen.
+Aufwand
+klein
+Ort
+beispiel-app: requirements.txt Zeile 4
+Beleg
+OSV-Scanner, 6 bekannte Lücken: GHSA-462w-v97r-4m45, GHSA-cpwx-vrp4-4pq7, GHSA-g3rq-g295-4j3m, GHSA-h5c8-rqwp-cp95, GHSA-h75v-3vvj-5mfj, GHSA-q2x7-8rv6-6q7h; behoben ab 2.10.1, 2.11.3, 3.1.3, 3.1.4, 3.1.5, 3.1.6.
+Quelle
+Beispiel-Lauf vom <DATUM>
+Erstmals gefunden
+<DATUM>
+Zuletzt gesehen
+<DATUM>
+Fix-Auftrag (für Claude oder eine andere KI, zum Kopieren)
+Im Projekt `beispiel-app`, Datei `requirements.txt` Zeile 4: die Bibliothek `jinja2` von 2.10 auf die kleinste Version anheben, in der alle gemeldeten Lücken behoben sind (behoben ab: 2.10.1, 2.11.3, 3.1.3, 3.1.4, 3.1.5, 3.1.6; bei großen Sprüngen zuerst die Änderungsliste der Bibliothek lesen). Sperrdatei neu erzeugen, alle Tests laufen lassen und mir zeigen, was sich geändert hat. Danach `werkzeuge/pruefen beispiel-app` laufen lassen.
+Regeln für diesen Auftrag: Vorher einen Sicherungspunkt setzen (Commit oder Kopie). Jede Änderung vor dem Einbau zeigen und erst nach Freigabe einbauen. Nie einen Schlüssel, ein Passwort oder einen Zugangscode ausgeben, auch nicht teilweise. Schlüssel tauscht nur der Besitzer selbst; schreib ihm dafür die Schritte auf.
+Fix-Auftrag kopieren
+Schwere: vom Werkzeug, nicht von Hand geprüft.
+HochX6: Bibliothek requests 2.19.1 hat bekannte Lückenneu
+Was kann passieren
+Dein Projekt benutzt eine Bibliotheksversion, für die öffentlich bekannte Sicherheitslücken gemeldet sind. Angreifer kennen solche Lücken und suchen gezielt nach Programmen, die sie noch enthalten.
+Was tun
+Auf eine Version ohne bekannte Lücke anheben (behoben ab: 2.20.0, 2.31.0, 2.32.0, 2.32.4, 2.33.0) und danach die Tests laufen lassen.
+Aufwand
+klein
+Ort
+beispiel-app: requirements.txt Zeile 3
+Beleg
+OSV-Scanner, 5 bekannte Lücken: GHSA-9hjg-9r4m-mvj7, GHSA-9wx4-h78v-vm56, GHSA-gc5v-m9x4-r6x2, GHSA-j8r2-6x86-q33q, GHSA-x84v-xcm2-53pg; behoben ab 2.20.0, 2.31.0, 2.32.0, 2.32.4, 2.33.0.
+Quelle
+Beispiel-Lauf vom <DATUM>
+Erstmals gefunden
+<DATUM>
+Zuletzt gesehen
+<DATUM>
+Fix-Auftrag (für Claude oder eine andere KI, zum Kopieren)
+Im Projekt `beispiel-app`, Datei `requirements.txt` Zeile 3: die Bibliothek `requests` von 2.19.1 auf die kleinste Version anheben, in der alle gemeldeten Lücken behoben sind (behoben ab: 2.20.0, 2.31.0, 2.32.0, 2.32.4, 2.33.0; bei großen Sprüngen zuerst die Änderungsliste der Bibliothek lesen). Sperrdatei neu erzeugen, alle Tests laufen lassen und mir zeigen, was sich geändert hat. Danach `werkzeuge/pruefen beispiel-app` laufen lassen.
+Regeln für diesen Auftrag: Vorher einen Sicherungspunkt setzen (Commit oder Kopie). Jede Änderung vor dem Einbau zeigen und erst nach Freigabe einbauen. Nie einen Schlüssel, ein Passwort oder einen Zugangscode ausgeben, auch nicht teilweise. Schlüssel tauscht nur der Besitzer selbst; schreib ihm dafür die Schritte auf.
+Fix-Auftrag kopieren
+Schwere: vom Werkzeug, nicht von Hand geprüft.
+Mittel (2)
+MittelX2: GitHub-Ablauf hat mehr Rechte als nötigneu
+Was kann passieren
+Ohne eigene Rechte-Angabe bekommt der Ablauf oft Schreibrechte auf das ganze Repo. Wird ein Schritt darin missbraucht, kann er Code ändern oder Veröffentlichungen auslösen.
+Was tun
+Oben im Ablauf permissions: contents: read setzen und nur dort mehr erlauben, wo ein Schritt es wirklich braucht.
+Aufwand
+klein
+Ort
+beispiel-app: .github/workflows/ci.yml Zeile 3, 6
+Beleg
+zizmor, Regel zizmor/excessive-permissions, 2 Stellen.
+Quelle
+Beispiel-Lauf vom <DATUM>
+Erstmals gefunden
+<DATUM>
+Zuletzt gesehen
+<DATUM>
+Werkzeugtext
+Original des Werkzeugs, englisch, nicht übersetzt: overly broad permissions: default permissions used due to no permissions: block
+Fix-Auftrag (für Claude oder eine andere KI, zum Kopieren)
+Im Projekt `beispiel-app`, `.github/workflows/ci.yml` Zeile 3, 6: ganz oben im Ablauf `permissions:` mit `contents: read` eintragen. Für jeden Job prüfen, welche Rechte er wirklich braucht (zum Beispiel `pages: write` nur im Veröffentlichungs-Job), und nur diese im Job erlauben. Änderungen zeigen, dann `werkzeuge/pruefen beispiel-app`.
+Regeln für diesen Auftrag: Vorher einen Sicherungspunkt setzen (Commit oder Kopie). Jede Änderung vor dem Einbau zeigen und erst nach Freigabe einbauen. Nie einen Schlüssel, ein Passwort oder einen Zugangscode ausgeben, auch nicht teilweise. Schlüssel tauscht nur der Besitzer selbst; schreib ihm dafür die Schritte auf.
+Fix-Auftrag kopieren
+Schwere: vom Werkzeug, nicht von Hand geprüft.
+MittelX8: Container läuft als rootneu
+Was kann passieren
+Das Dockerfile schaltet am Ende auf den Benutzer root. Das Programm im Container hat dann alle Rechte. Wird es angegriffen, kann der Angreifer im Container alles ändern und leichter aus dem Container ausbrechen.
+Was tun
+Am Ende einen eigenen Benutzer ohne Sonderrechte anlegen und mit USER auf ihn wechseln.
+Aufwand
+klein
+Ort
+beispiel-app: Dockerfile Zeile 8
+Beleg
+hadolint, Regel hadolint/DL3002, 1 Stelle.
+Quelle
+Beispiel-Lauf vom <DATUM>
+Erstmals gefunden
+<DATUM>
+Zuletzt gesehen
+<DATUM>
+Werkzeugtext
+Original des Werkzeugs, englisch, nicht übersetzt: Last USER should not be root
+Fix-Auftrag (für Claude oder eine andere KI, zum Kopieren)
+Im Projekt `beispiel-app`, `Dockerfile` Zeile 8: hadolint meldet `hadolint/DL3002`. Lege im Dockerfile einen Benutzer ohne Sonderrechte an (zum Beispiel `RUN adduser --system --uid 10001 app`) und setze als letzte `USER`-Zeile `USER 10001`. Prüfe, dass das Programm danach nur in Ordner schreibt, die diesem Benutzer gehören. Zeige mir die Änderung. Danach `werkzeuge/pruefen beispiel-app`.
+Regeln für diesen Auftrag: Vorher einen Sicherungspunkt setzen (Commit oder Kopie). Jede Änderung vor dem Einbau zeigen und erst nach Freigabe einbauen. Nie einen Schlüssel, ein Passwort oder einen Zugangscode ausgeben, auch nicht teilweise. Schlüssel tauscht nur der Besitzer selbst; schreib ihm dafür die Schritte auf.
+Fix-Auftrag kopieren
+Schwere: vom Werkzeug, nicht von Hand geprüft.
+Niedrig (1)
+NiedrigX4: GitHub-Ablauf kann mehrfach gleichzeitig laufenneu
+Was kann passieren
+Ohne Begrenzung können mehrere Läufe desselben Ablaufs gleichzeitig laufen. Das kostet Rechenzeit und kann bei Veröffentlichungen zu einem durcheinander geratenen Stand führen.
+Was tun
+Einen concurrency:-Block setzen, damit ein neuer Lauf den alten ablöst.
+Aufwand
+klein
+Ort
+beispiel-app: .github/workflows/ci.yml Zeile 4
+Beleg
+zizmor, Regel zizmor/concurrency-limits, 1 Stelle.
+Quelle
+Beispiel-Lauf vom <DATUM>
+Erstmals gefunden
+<DATUM>
+Zuletzt gesehen
+<DATUM>
+Werkzeugtext
+Original des Werkzeugs, englisch, nicht übersetzt: insufficient job-level concurrency limits: workflow is missing concurrency setting
+Fix-Auftrag (für Claude oder eine andere KI, zum Kopieren)
+Im Projekt `beispiel-app`, `.github/workflows/ci.yml` Zeile 4: oben im Ablauf `concurrency:` mit `group: ${{ github.workflow }}-${{ github.ref }}` und `cancel-in-progress: true` eintragen (bei Veröffentlichungen `false`). Änderungen zeigen.
+Regeln für diesen Auftrag: Vorher einen Sicherungspunkt setzen (Commit oder Kopie). Jede Änderung vor dem Einbau zeigen und erst nach Freigabe einbauen. Nie einen Schlüssel, ein Passwort oder einen Zugangscode ausgeben, auch nicht teilweise. Schlüssel tauscht nur der Besitzer selbst; schreib ihm dafür die Schritte auf.
+Fix-Auftrag kopieren
+Schwere: vom Werkzeug, nicht von Hand geprüft.
+Hinweise
+HinweisX7: Paket anthropic: nur schwache Signale, kein Beleg für Schadsoftwareneu
+Was kann passieren
+GuardDog meldet für anthropic nur Muster, die auch viele seriöse Bibliotheken haben (Regel: threat-runtime-system-info), zum Beispiel das Lesen von Systemangaben oder Umgebungsvariablen. Allein ist das kein Zeichen für Schadsoftware; ein starkes Signal wie Senden ins Netz oder versteckter Code wurde nicht gefunden.
+Was tun
+Kurz prüfen, ob das Paket vom bekannten Herausgeber kommt und ob der Name stimmt. Ist das so: nichts zu tun. Wer den Hinweis nicht mehr sehen will, kann ihn mit Begründung akzeptieren (werkzeuge/pruefen beispiel-app --akzeptieren <Kennung> "Begründung").
+Aufwand
+klein
+Ort
+beispiel-app: requirements.txt
+Beleg
+GuardDog, anthropic 2.17.0: threat-runtime-system-info (schwaches Signal).
+Quelle
+Beispiel-Lauf vom <DATUM>
+Erstmals gefunden
+<DATUM>
+Zuletzt gesehen
+<DATUM>
+Fix-Auftrag (für Claude oder eine andere KI, zum Kopieren)
+Im Projekt `beispiel-app`, Datei `requirements.txt`: GuardDog meldet für `anthropic` 2.17.0 nur die Regel `threat-runtime-system-info` (schwaches Signal). Installiere oder starte nichts. Prüfe auf der offiziellen Paketseite Herausgeber und Quell-Repo und vergleiche den Namen mit dem Original. Sag mir in zwei Sätzen, ob das Paket echt ist; ändere nichts.
+Regeln für diesen Auftrag: Vorher einen Sicherungspunkt setzen (Commit oder Kopie). Jede Änderung vor dem Einbau zeigen und erst nach Freigabe einbauen. Nie einen Schlüssel, ein Passwort oder einen Zugangscode ausgeben, auch nicht teilweise. Schlüssel tauscht nur der Besitzer selbst; schreib ihm dafür die Schritte auf.
+Fix-Auftrag kopieren
+Schwere: vom Werkzeug, nicht von Hand geprüft.
+HinweisX9: Dockerfile weicht von bewährter Praxis abneu
+Was kann passieren
+hadolint findet im Dockerfile eine Stelle, die Sicherheit oder Nachvollziehbarkeit schwächt, zum Beispiel ein Grundabbild ohne feste Version (latest), Pakete ohne feste Version oder Befehle, die Fehler verschlucken. So kann beim nächsten Bau unbemerkt anderer Code in den Container kommen.
+Was tun
+Die Meldung von hadolint lesen und die Zeile so ändern, wie die Regel es beschreibt (Kennung DLnnnn oder SCnnnn).
+Aufwand
+klein
+Ort
+beispiel-app: Dockerfile Zeile 8
+Beleg
+hadolint, Regel hadolint/DL3066, 1 Stelle.
+Quelle
+Beispiel-Lauf vom <DATUM>
+Erstmals gefunden
+<DATUM>
+Zuletzt gesehen
+<DATUM>
+Werkzeugtext
+Original des Werkzeugs, englisch, nicht übersetzt: Non-numeric user-id may not be resolvable by host system
+Fix-Auftrag (für Claude oder eine andere KI, zum Kopieren)
+Im Projekt `beispiel-app`, `Dockerfile` Zeile 8: hadolint meldet `hadolint/DL3066`. Lies die Beschreibung der Regel im Wiki von hadolint (https://github.com/hadolint/hadolint/wiki/<Kennung>) bzw. bei ShellCheck für SCnnnn, ändere nur diese Zeile entsprechend (zum Beispiel feste Version für `FROM` und Pakete) und zeige mir die Änderung. Danach `werkzeuge/pruefen beispiel-app`.
+Regeln für diesen Auftrag: Vorher einen Sicherungspunkt setzen (Commit oder Kopie). Jede Änderung vor dem Einbau zeigen und erst nach Freigabe einbauen. Nie einen Schlüssel, ein Passwort oder einen Zugangscode ausgeben, auch nicht teilweise. Schlüssel tauscht nur der Besitzer selbst; schreib ihm dafür die Schritte auf.
+Fix-Auftrag kopieren
+Schwere: vom Werkzeug, nicht von Hand geprüft.
+HinweisG1: ERFUNDENE Beispiel-Antwort: GitHub-Einstellungen beispielnutzer/beispiel-app: Push-Schutz, Dependabot-Warnungen, Dependabot-Sicherheitsupdates, Schutz des Hauptzweigs nicht aktiv
+Hinweis
+Diese Angaben sind erfunden (Beispiel), es wurde nicht bei GitHub nachgesehen.
+Push-Schutz: aus. Vorschlag: Push-Schutz (Push protection) einschalten: GitHub lehnt dann einen Push mit erkanntem Schlüssel ab, bevor er im Verlauf landet.
+Dependabot-Warnungen: aus. Vorschlag: Dependabot-Warnungen einschalten (Einstellungen, Sicherheit, Dependabot alerts): kostenlos, meldet bekannte Lücken in Bibliotheken.
+Dependabot-Sicherheitsupdates: aus. Vorschlag: Dependabot-Sicherheitsupdates einschalten: öffnet bei einer bekannten Lücke selbst einen Änderungsvorschlag.
+Schutz des Hauptzweigs: aus. Zweig main: weder Schutzregel noch Regelsatz. Vorschlag: Hauptzweig schützen (Branch protection oder Regelsatz): kein Force-Push, keine Löschung, möglichst Änderung nur über Pull Request.
+Es wurde nichts eingeschaltet oder geändert; das entscheidet der Besitzer.
+HinweisK1: KI-Stelle K1 (server/assistent.py:12) ohne Grenzen
+Was kann passieren
+An dieser Stelle wird ein bezahltes Sprachmodell aufgerufen, ohne dass alle Grenzen erkennbar sind (Ausgabegrenze, Kostenbremse, Längenprüfung Eingabe). Ein Angreifer kann dann sehr viele oder sehr lange Anfragen schicken und so hohe Kosten verursachen oder die KI zu Antworten bringen, die nicht zur App passen.
+Was tun
+Die fehlenden Grenzen einbauen: Ausgabegrenze im Aufruf, Längengrenze für die Eingabe, Tages- und Monatsbremse, Grenze je Gerät. Vorlage: vorlagen/prompt_riegel/ (Bausteine Kostendeckel, Längengrenze, Ausgangskontrolle).
+Aufwand
+mittel
+Ort
+beispiel-app: server/assistent.py:12 (Anthropic, Modell claude-haiku-5-5)
+Beleg
+Ausgabegrenze: nicht gefunden (weder im Aufruf, am Client, in der Funktion noch in der Datei); Längenprüfung Eingabe: nicht gefunden (keine Längengrenze in der Funktion, in der Nähe oder in der Datei); Kostenbremse: nicht gefunden (kein Zähler, Budget oder Limit in Funktion, Nähe, Datei oder Projekt)
+Fix-Auftrag (für Claude oder eine andere KI, zum Kopieren)
+Im Projekt `beispiel-app`, Stelle `server/assistent.py` Zeile 12: Der Aufruf des Sprachmodells hat diese Grenzen nicht erkennbar: Ausgabegrenze, Kostenbremse, Längenprüfung Eingabe. Lies dazu `vorlagen/prompt_riegel/LIES_MICH.md`.
+1. Im Aufruf eine feste Ausgabegrenze setzen (zum Beispiel `max_tokens`).
+2. Die Eingabe vor dem Aufruf auf eine feste Länge begrenzen.
+3. Eine Tages- und Monatsbremse in Dollar und eine Grenze je Gerät einbauen, die vor dem Aufruf geprüft wird. Werte vorher mit mir absprechen.
+Zeige jede Änderung, bevor du sie einbaust. Danach `werkzeuge/pruefen beispiel-app`.
+Regeln für diesen Auftrag: Vorher einen Sicherungspunkt setzen (Commit oder Kopie). Jede Änderung vor dem Einbau zeigen und erst nach Freigabe einbauen. Nie einen Schlüssel, ein Passwort oder einen Zugangscode ausgeben, auch nicht teilweise. Schlüssel tauscht nur der Besitzer selbst; schreib ihm dafür die Schritte auf.
+Fix-Auftrag kopieren
+Nur Muster im Quelltext (KI-Karte im Anhang). „nicht gefunden“ heißt nicht sicher „fehlt“; ob eine Grenze an anderer Stelle greift, ist von einem Menschen oder einer KI zu beurteilen.
+Kein Befund (mit Begründung)
+Keine Einträge.
+Kein Befund (automatisch eingeordnet)
+Nach festen Regeln als Lärm eingeordnet; zählt nicht zur Note. Kritische Meldungen und Geheimnisse werden nie ohne belegten Fehlalarm eingeordnet.
+Ort
+Werkzeug und Regel
+Begründung
+beispiel-app: .github/workflows/ci.yml
+zizmor, Regel I02 (informationsregeln)
+Nur Stil in GitHub-Ablaeufen (Ablauf ohne Anzeigenamen, Rechte ohne Kommentar). Keine Wirkung auf die Sicherheit.
+Kosten
+Kosten nach oben offen. Es gibt eine bezahlte KI-Stelle, aber keine erkennbare Grenze: keine Ausgabegrenze, keine Eingabegrenze, keine Bremse je Tag oder Gerät. Ein Angreifer kann beliebig viele und lange Anfragen schicken.
+Abhilfe: Grenzen einbauen (siehe Hinweis zur KI-Stelle) und im Steckbrief eintragen (Abschnitt kosten:).
+Preise: Anthropic, Preisliste der Claude-API (Standard-Tarif, erste Partei), Stand <DATUM>; übernommen aus der Claude-API-Referenz von Claude Code.
+Bewusst akzeptiert (0)
+Nichts bewusst akzeptiert.
+Behoben (0)
+Noch keine behobenen Befunde.
+Anhang: Wie geprüft
+Prüfstand
+beispiel-app Git-Adresse, main @ <COMMIT>
+Werkzeug-Versionen
+Werkzeug
+Version
+ASH (Grundgerüst)
+3.8.0
+Betterleaks (eigenes Plugin)
+1.10.1
+OSV-Scanner (eigenes Plugin)
+2.7.1
+zizmor
+1.33.1
+Opengrep
+2.1.0
+GuardDog (verdächtige Pakete, eigener Schritt)
+3.2.0
+hadolint (Dockerfiles, eigener Schritt)
+2.15.1
+Opengrep-Regeln patched-codes/semgrep-rules (MIT, Apache-2.0)
+Stand <DATUM>, Commit <COMMIT>, SHA-256 <COMMIT>…
+Opengrep-Regeln MobSF/mobsfscan (LGPL-3.0)
+Stand <DATUM>, Commit <COMMIT>, SHA-256 <COMMIT>…
+Opengrep-Regeln ajinabraham/njsscan (LGPL-3.0)
+Stand <DATUM>, Commit <COMMIT>, SHA-256 <COMMIT>…
+KI-Stellen-Erkenner (eigenes Plugin, nur Muster)
+0.1.0
+GitHub-Kommandozeile gh api (nur GET, angemeldetes Konto)
+–
+Werkzeuge in diesem Lauf (gelaufen, übersprungen, ausgefallen)
+Übersprungen: Website und Server: eigene Domain nicht bestätigt (eigene_domains_bestaetigt: true in der Einstellungsdatei oder --eigene-domains; nur eigene Systeme werden geprüft)
+Übersprungen: App: keine App angegeben und kein App-Code gefunden
+Gelaufen: Betterleaks; GitHub-Einstellungen lesen; GuardDog; KI-Stellen-Erkenner; OSV-Scanner; Opengrep; hadolint; zizmor.
+Wie geprüft (Lauf mit werkzeuge/pruefen)
+Beispiel-Lauf vom <DATUM>: frische flache Kopie von der Git-Adresse eines anderen Dienstes. Nichts im Projektordner geholt oder geändert.
+ASH im lokalen Modus mit Ausgabeordner außerhalb der Kopie (ASH schreibt sonst .ash/ash_output in den geprüften Ordner).
+Betterleaks (eigenes Plugin): Verzeichnis-Modus, Schwärzung 100 Prozent, ohne Prüfung gegen Anbieter, Ignorier-Dateien des Repos nicht beachtet; im Bericht nur Datei, Zeile und Art.
+OSV-Scanner (eigenes Plugin): Funde aus festgelegten Sperrdateien sind Befunde; Funde aus aufgelösten, nicht festgelegten Anforderungen nur Hinweise (angenommene Version, nicht belegt). Nur Paketnamen und Versionen gehen an osv.dev und deps.dev.
+zizmor im Modus auditor, offline, ohne Ignorier-Kommentare. Opengrep mit den freien Regelsätzen patched-codes/semgrep-rules, MobSF/mobsfscan, ajinabraham/njsscan (fester Stand, Prüfsumme geprüft, nicht mitgeliefert).
+GuardDog (verdächtige Pakete): direkte Abhängigkeiten aus requirements.txt und package.json werden von PyPI bzw. npm geladen und nur gelesen, nie installiert oder ausgeführt; Regeln, die nur Fähigkeiten beschreiben, sind aus. Dateien mit mehr als 40 direkten Paketen werden übersprungen (mit Grund). Einstufung (Regeln mit Begründung in konfig/standard_einordnung.yaml): schwache Signale allein ergeben einen Hinweis. Eindeutige Signale (zum Beispiel Datendiebstahl, Fernsteuerung, Krypto-Schürfen) sind immer ein Befund, auch bei bekannten Paketen: Ein Herkunftsnachweis belegt die Herkunft, nicht die Harmlosigkeit. Doppeldeutige Signale (die auch seriöse Werkzeuge haben) sind ein Befund, bei einem bekannten Paket nur ein Hinweis. Bekannt heißt: in GuardDogs Liste der meistgeladenen Pakete oder mindestens 2 Jahre alt mit mindestens 50 Versionen, Quell-Repo bei github.com, gitlab.com, codeberg.org, bitbucket.org, und diese Version mit Herkunftsnachweis gebaut oder mindestens 7 Tage alt (nur Daten von PyPI und npm). Belege wie eine nicht passende Herkunft bleiben immer ein Befund.
+hadolint (Dockerfiles): jede Datei Dockerfile, Dockerfile.*, *.Dockerfile oder Containerfile, ohne die Einstellungen des Repos und ohne Ignorier-Kommentare, offline. Schwere: error mittel, warning niedrig, info und style Hinweis; Ausnahmen mit Begründung in konfig/standard_einordnung.yaml. Ohne Dockerfiles entfällt der Schritt.
+Ob ein Werkzeug gelaufen, übersprungen oder ausgefallen ist, steht nur in der Liste „Werkzeuge in diesem Lauf“ und in der Übersicht „Was geprüft wurde“ (eine Quelle). Hat ein Werkzeug Funde, ist es trotzdem gelaufen.
+Ein Befund gilt nur dann als behoben, wenn das zuständige Werkzeug im Repo gelaufen ist und ihn nicht mehr findet.
+GitHub-Einstellungen: je Repo nur lesende Abfragen (GET) über die angemeldete GitHub-Kommandozeile: Geheimnis-Suche, Push-Schutz, Dependabot-Warnungen und -Sicherheitsupdates, Schutz des Hauptzweigs. Nichts wurde eingeschaltet oder geändert; der Zugangsschlüssel wird nie gelesen oder ausgegeben.
+KI-Stellen: eigener Erkenner (plugins/ki), nur Muster im Quelltext von Python, Kotlin, Java, Swift, JavaScript und TypeScript; kein Netz, keine Anfrage an ein Modell, kein Code ausgeführt. Was nur ein Mensch oder eine KI sicher beurteilen kann, steht als „von einem Menschen oder einer KI zu beurteilen“ in der KI-Karte.
+Ausgelassene Ordner je Werkzeug: Opengrep lässt von selbst node_modules, build, dist, vendor, .env, .venv, .tox, .npm, .yarn, test, tests aus (auch test und tests). Betterleaks (Geheimnisse) liest alle Dateien, auch in test und tests; ausgelassen sind nur node_modules, .gradle, .git (Abhängigkeiten, Caches, Git-Verlauf). OSV-Scanner liest nur Sperr- und Paketdateien; zizmor nur .github/workflows. Bei einem lokalen Ordner kommen die ausgelassenen Ordner der Kopie dazu (siehe oben).
+Einordnungen (Hand und automatisch) gelten nur für die genaue Stelle: Regel, Datei und Fingerabdruck der Zeilen. Ändert oder verschiebt sich die Stelle, erscheint der Fund als „neu prüfen“. Funde ohne Datei und Zeile (Websites, Server, App-Bestandteile) haben keine solche Stelle.
+Keine KI-Prüfung in diesem Lauf. Server-Logik und Prompt-Riegel braucht eine Code-Prüfung durch einen Menschen oder eine KI.
+Änderungen in diesem Lauf
+Behoben erkannt: keine
+Weiter offen (wieder gefunden): keine
+Neu: X1, X2, X3, X4, X5, X6, X7, X8, X9
+Neu prüfen (Einordnung gilt nicht mehr für die Stelle): keine
+Nicht in diesem Lauf geprüft: keine
+Braucht Code-Prüfung durch einen Menschen oder eine KI: keine
+Braucht einen Blick ins Konto: keine
+Bekannte Fehlalarme wieder gesehen: keine
+Automatisch eingeordnet (Standard-Regeln): I02 (1)
+GitHub-Einstellungen (nur gelesen), ERFUNDENE Beispiel-Antwort, nicht von GitHub
+Repo
+Geheimnis-Suche
+Push-Schutz
+Dependabot-Warnungen
+Dependabot-Sicherheitsupdates
+Schutz des Hauptzweigs
+beispielnutzer/beispiel-app
+an
+aus
+aus
+aus
+aus
+Repo: beispielnutzer/beispiel-app
+Geheimnis-Suche
+an
+Push-Schutz
+aus
+Dependabot-Warnungen
+aus
+Dependabot-Sicherheitsupdates
+aus
+Schutz des Hauptzweigs
+aus
+Stand dieses Laufs. „aus“ und „nicht verfügbar“ stehen als Hinweise G1 ff. mit Vorschlag; es wurde nichts eingeschaltet.
+KI-Karte: Stellen
+Nr.
+Ort
+Anbieter
+Modell
+Funktion
+Art
+K1
+beispiel-app/server/assistent.py:12
+Anthropic
+claude-haiku-5-5
+antworte
+Aufruf
+K1
+Ort
+beispiel-app/server/assistent.py:12
+Anbieter
+Anthropic
+Modell
+claude-haiku-5-5
+Funktion
+antworte
+Art
+Aufruf
+Stand: beispiel-app @ <COMMIT>. 1 Stelle, 2 Quelldateien gelesen.
+KI-Karte: Prüfliste Prompt-Riegel
+Nr.
+Werkzeuge übergeben
+Ausgabegrenze
+Längenprüfung Eingabe
+Feste Antwortform
+Kanarienvogel
+Vorprüfung
+Kostenbremse
+Melde-Knopf
+K1
+nein
+nicht gefunden
+nicht gefunden
+nicht gefunden
+nicht gefunden
+nicht gefunden
+nicht gefunden
+nicht gefunden
+K1
+Werkzeuge übergeben
+nein
+Ausgabegrenze
+nicht gefunden
+Längenprüfung Eingabe
+nicht gefunden
+Feste Antwortform
+nicht gefunden
+Kanarienvogel
+nicht gefunden
+Vorprüfung
+nicht gefunden
+Kostenbremse
+nicht gefunden
+Melde-Knopf
+nicht gefunden
+KI-Karte: Hinweise und Lesehilfe
+K1 (server/assistent.py:12): nicht gefunden: Ausgabegrenze, Längenprüfung Eingabe, Feste Antwortform, Kanarienvogel, Vorprüfung, Kostenbremse, Melde-Knopf
+Der Erkenner sucht nur Muster im Quelltext (Python, Kotlin, Java, Swift, JavaScript, TypeScript); er versteht den Code nicht.
+vorhanden (oder bei Werkzeugen ja/nein): eindeutiger Treffer im Aufruf, am Client, in der Funktion oder in der Nähe (30 Zeilen); der Beleg nennt Datei und Zeile.
+nicht gefunden: kein Treffer in Aufruf, Funktion, Nähe und Datei (bei Kanarienvogel, Vorprüfung, Kostenbremse, Längenprüfung auch nicht im übrigen Projekt). Das heißt nicht sicher „fehlt“: der Schutz kann an anderer Stelle sitzen.
+von einem Menschen oder einer KI zu beurteilen: ein unsicherer Treffer (zum Beispiel weiter weg oder nur ein Name) oder ein Aufruf, dessen Argumente der Erkenner nicht lesen kann. Nie als „vorhanden“ geraten.
+Der Melde-Knopf wird im ganzen Projekt gesucht, nicht je Aufruf; der Wert steht bei jeder Stelle gleich.
+Wie die Note entsteht
+Note
+Regel (offene Befunde)
+A
+keine kritischen, keine hohen, höchstens 2 mittlere
+B
+keine kritischen, keine hohen, 3 oder mehr mittlere
+C
+keine kritischen, 1 bis 2 hohe
+D
+1 kritischer oder 3 und mehr hohe
+E
+2 oder mehr kritische
+Niedrige Befunde und Hinweise ändern die Note nicht. „Offen“ heißt Status neu oder offen; behobene und bewusst akzeptierte Befunde zählen nicht.
+Bewusst akzeptiert: Der Besitzer kann einen Befund mit Begründung annehmen (werkzeuge/pruefen <projekt> --akzeptieren <Kennung> "Begründung"). Er steht dann mit Begründung und Datum unter „Bewusst akzeptiert“ und zählt nicht zur Note. Das gilt nur für die Stelle von damals: Ändert sie sich, wird der Befund wieder offen und als „neu prüfen“ gekennzeichnet.
+Schwere: Bei automatisch gefundenen Befunden stammt die Schwere vom Werkzeug und ist nicht von Hand geprüft. Ist ein Werkzeug ausgefallen, steht neben der Note „unvollständig“.
+Beispielbericht der Galerie von Riegel: erfundene Beispiel-App, Variante 3: Git-Adresse auf dem eigenen Rechner. Riegel 0.1.0. Grundprüfung ohne Garantie. Nur belegbare Befunde; der Rest steht als Hinweis.

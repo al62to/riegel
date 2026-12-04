@@ -1,0 +1,274 @@
+# Copyright 2026 Ali Tonc. License: see LICENSE and LICENSE-ADDITIONAL.md
+# SPDX-License-Identifier: LicenseRef-Riegel
+"""Tests fuer den Abgleich der Befundliste in pruefen.py (nur erfundene Daten).
+
+Aufruf: werkzeuge/venv-ash/bin/python -I werkzeuge/test_pruefen.py
+"""
+
+import os
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+os.environ["SICHERHEIT_SALZ_DATEI"] = str(Path(tempfile.mkdtemp()) / "salz")   # eigenes Salz fuer die Tests
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import einordnung  # noqa: E402
+import pruefen  # noqa: E402
+import sprache  # noqa: E402
+
+sprache.setzen("de")   # LANG ist hier leer (leer = Englisch); die Tests prüfen deutsche Texte
+
+HEUTE = "2000-01-02"
+
+
+def fund(**kw):
+    f = {"repo": "app", "werkzeug": "zizmor", "regel": "zizmor/unpinned-uses", "datei": ".github/workflows/a.yml",
+         "zeile": 5, "schwere": "hoch", "text": "x", "paket": None, "version": None, "festgelegt": None, "behoben_ab": None}
+    f.update(kw)
+    return f
+
+
+class Abgleich(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        (self.tmp / ".github").mkdir()
+        (self.tmp / "tests").mkdir()
+        (self.tmp / "tests" / "t.py").write_text("a = 1\nb = 2\nc = 3\n")
+        self.repos = {"app": {"name": "app", "ok": True, "pfad": self.tmp}}
+        self.laeufe = {"app": {"status": {w: "PASSED" for w in pruefen.SCANNER}}}
+
+    def liste(self):
+        return {"befunde": [
+            {"id": "M1", "art": "befund", "schwere": "mittel", "status": "offen", "titel": "Actions",
+             "muster": [{"repo": "app", "werkzeug": "zizmor", "regel": "unpinned-uses"}]},
+            {"id": "N1", "art": "befund", "schwere": "niedrig", "status": "offen", "titel": "Paket",
+             "muster": [{"repo": "app", "werkzeug": "osv-scanner", "paket": "beispiel"}]},
+            {"id": "N3", "art": "befund", "schwere": "niedrig", "status": "offen", "titel": "Dependabot",
+             "muster": [{"typ": "datei_fehlt", "repo": "app", "datei": ".github/dependabot.yml"}]},
+            {"id": "W1", "art": "befund", "schwere": "mittel", "status": "offen", "titel": "Website", "in_code_lauf": False},
+            {"id": "A1", "art": "befund", "schwere": "hoch", "status": "akzeptiert", "titel": "akz",
+             "begruendung_akzeptiert": "erfunden", "muster": [{"repo": "app", "werkzeug": "opengrep", "regel": "nie"}]},
+        ], "kein_befund": [
+            {"ort": "Test", "werkzeug": "Betterleaks", "begruendung": "erfunden",
+             "muster": [{"repo": "app", "werkzeug": "betterleaks", "datei": "tests/*",
+                         "fingerabdruck": [einordnung.fingerabdruck(fund(werkzeug="betterleaks", regel="generic-api-key",
+                                                                         datei="tests/t.py", zeile=2), self.repos)]}]},
+        ]}
+
+    def test_gefunden_bleibt_offen_und_rest_behoben(self):
+        l = self.liste()
+        a = pruefen.abgleichen(l, [fund()], self.repos, self.laeufe, HEUTE, "Lauf")
+        st = {b["id"]: b["status"] for b in l["befunde"]}
+        self.assertEqual(st["M1"], "offen")
+        self.assertEqual(st["N1"], "behoben")
+        self.assertEqual(st["N3"], "offen")  # dependabot.yml fehlt
+        self.assertEqual(st["W1"], "offen")
+        self.assertEqual(st["A1"], "akzeptiert")
+        self.assertIn("N1", a["behoben"])
+        self.assertIn("W1", a["nicht_geprueft"])
+        self.assertEqual(a["neu"], [])
+
+    def test_datei_vorhanden_behoben(self):
+        (self.tmp / ".github" / "dependabot.yml").write_text("version: 2\n")
+        l = self.liste()
+        pruefen.abgleichen(l, [], self.repos, self.laeufe, HEUTE, "Lauf")
+        self.assertEqual({b["id"]: b["status"] for b in l["befunde"]}["N3"], "behoben")
+
+    def test_nicht_gelaufen_heisst_nicht_behoben(self):
+        self.laeufe["app"]["status"]["zizmor"] = "ERROR"
+        l = self.liste()
+        a = pruefen.abgleichen(l, [], self.repos, self.laeufe, HEUTE, "Lauf")
+        self.assertEqual({b["id"]: b["status"] for b in l["befunde"]}["M1"], "offen")
+        self.assertIn("M1", a["nicht_geprueft"])
+
+    def test_neu_und_fehlalarm(self):
+        l = self.liste()
+        f_neu1 = fund(werkzeug="zizmor", regel="zizmor/template-injection", zeile=9)
+        f_neu2 = fund(werkzeug="opengrep", regel="yaml.github-actions.security.template-injection", zeile=9)
+        f_fa = fund(werkzeug="betterleaks", regel="generic-api-key", datei="tests/t.py", zeile=2)
+        a = pruefen.abgleichen(l, [f_neu1, f_neu2, f_fa], self.repos, self.laeufe, HEUTE, "Lauf")
+        neu = [b for b in l["befunde"] if b["status"] == "neu"]
+        self.assertEqual(len(neu), 1)  # zwei Werkzeuge, gleiche Stelle -> ein Eintrag
+        self.assertEqual(neu[0]["id"], "X1")
+        self.assertEqual(neu[0]["schwere"], "hoch")
+        self.assertEqual(a["fehlalarme"], [("Test", 1)])
+
+    def test_osv_angenommen_ist_hinweis(self):
+        l = self.liste()
+        f = fund(werkzeug="osv-scanner", regel="GHSA-x", datei="req.txt", paket="anders", version="1.0",
+                 festgelegt=False, schwere="hinweis")
+        pruefen.abgleichen(l, [f], self.repos, self.laeufe, HEUTE, "Lauf")
+        neu = [b for b in l["befunde"] if b["status"] == "neu"][0]
+        self.assertEqual(neu["art"], "hinweis")
+        self.assertIn("Version nicht festgelegt", neu["titel"])
+        self.assertEqual(neu["baustein"], "abhaengigkeit_angenommen")
+
+    def test_wieder_aufgetaucht(self):
+        l = self.liste()
+        l["befunde"][0]["status"] = "behoben"
+        a = pruefen.abgleichen(l, [fund()], self.repos, self.laeufe, HEUTE, "Lauf")
+        self.assertEqual(l["befunde"][0]["status"], "offen")
+        self.assertIn("M1", a["neu"])
+
+    def test_note(self):
+        bs = [{"art": "befund", "status": "offen", "schwere": "mittel"}] * 3
+        self.assertEqual(pruefen.note_kurz(bs)[0], "B")
+        self.assertEqual(pruefen.note_kurz(bs[:2])[0], "A")
+        self.assertEqual(pruefen.note_kurz([{"art": "befund", "status": "offen", "schwere": "kritisch"}])[0], "D")
+        self.assertEqual(pruefen.note_kurz([{"art": "befund", "status": "akzeptiert", "schwere": "kritisch"}])[0], "A")
+
+
+class AussenUndApp(unittest.TestCase):
+    """AP-SEC4b: Abgleich fuer Websites, Server und App (nur erfundene Ziele, RFC 2606)."""
+
+    def liste(self):
+        return {"befunde": [
+            {"id": "M3", "art": "befund", "schwere": "mittel", "status": "offen", "titel": "Mail",
+             "muster": [{"repo": "aussen:example.com", "werkzeug": "dns-dmarc"},
+                        {"repo": "aussen:example.org", "werkzeug": "dns-dmarc"}]},
+            {"id": "N5", "art": "befund", "schwere": "niedrig", "status": "offen", "titel": "CAA",
+             "muster": [{"repo": "aussen:example.com", "werkzeug": "dns-caa"}]},
+            {"id": "N7", "art": "befund", "schwere": "niedrig", "status": "offen", "titel": "Empfaenger",
+             "muster": [{"repo": "app:bundle", "werkzeug": "mobsf", "regel": "^manifest-", "datei": "*Empfaenger*"}]},
+            {"id": "M4", "art": "befund", "schwere": "mittel", "status": "offen", "titel": "Logik", "pruefung": "code-ki"},
+            {"id": "N6", "art": "befund", "schwere": "niedrig", "status": "offen", "titel": "Konto", "pruefung": "konto"},
+        ], "kein_befund": [
+            {"ort": "BREACH", "werkzeug": "testssl", "begruendung": "erfunden",
+             "muster": [{"repo": "aussen:example.com", "werkzeug": "testssl", "regel": "^tls-BREACH$"}]},
+        ]}
+
+    def af(self, ziel, werkzeug, regel, schwere="mittel"):
+        return fund(repo=f"aussen:{ziel}", werkzeug=werkzeug, regel=regel, datei=ziel, zeile=None, schwere=schwere, text="t")
+
+    def test_teilweise_behoben_bleibt_offen(self):
+        l = self.liste()
+        laeufe = {"aussen:example.com": {"status": {"dns-dmarc": "PASSED", "dns-caa": "PASSED", "testssl": "FAILED"}},
+                  "aussen:example.org": {"status": {"dns-dmarc": "FAILED"}}}
+        funde = [self.af("example.org", "dns-dmarc", "dmarc-p-none"), self.af("example.com", "testssl", "tls-BREACH")]
+        a = pruefen.abgleichen(l, funde, {}, laeufe, HEUTE, "Lauf")
+        st = {b["id"]: b["status"] for b in l["befunde"]}
+        self.assertEqual(st["M3"], "offen")
+        self.assertEqual(st["N5"], "behoben")
+        self.assertEqual(a["neu"], [])           # BREACH ist bekannter Fehlalarm
+        self.assertEqual(a["braucht_ki"], ["M4"])
+        self.assertEqual(a["braucht_konto"], ["N6"])
+        self.assertIn("N7", a["nicht_geprueft"])  # App nicht gelaufen
+
+    def test_fehler_heisst_nicht_behoben(self):
+        l = self.liste()
+        laeufe = {"aussen:example.com": {"status": {"dns-dmarc": "FEHLER", "dns-caa": "FEHLER"}},
+                  "aussen:example.org": {"status": {"dns-dmarc": "PASSED"}}}
+        a = pruefen.abgleichen(l, [], {}, laeufe, HEUTE, "Lauf")
+        st = {b["id"]: b["status"] for b in l["befunde"]}
+        self.assertEqual(st["M3"], "offen")
+        self.assertEqual(st["N5"], "offen")
+        self.assertEqual(a["behoben"], [])
+
+    def test_app_behoben_und_neu(self):
+        l = self.liste()
+        laeufe = {"app:bundle": {"status": {"mobsf": "FAILED", "betterleaks-bundle": "PASSED"}}}
+        funde = [fund(repo="app:bundle", werkzeug="mobsf", regel="manifest-app_is_debuggable", datei="AndroidManifest.xml",
+                      zeile=None, schwere="mittel", text="Debug an")]
+        a = pruefen.abgleichen(l, funde, {}, laeufe, HEUTE, "Lauf")
+        st = {b["id"]: b["status"] for b in l["befunde"]}
+        self.assertEqual(st["N7"], "behoben")
+        self.assertEqual(len(a["neu"]), 1)
+        neu = l["befunde"][-1]
+        self.assertTrue(neu["titel"].startswith("Android-App: "))
+        self.assertTrue(neu["ort"].startswith("Android-App (Release-Datei)"))
+
+    def test_gleicher_tag_heisst_weiter_offen(self):
+        l = {"befunde": [{"id": "M1", "status": "neu", "erstmals": HEUTE, "schwere": "mittel", "art": "befund",
+                          "muster": [{"repo": "app:bundle", "werkzeug": "mobsf", "regel": "^x$"}]},
+                         {"id": "M2", "status": "neu", "erstmals": "2000-01-01", "schwere": "mittel", "art": "befund",
+                          "muster": [{"repo": "app:bundle", "werkzeug": "mobsf", "regel": "^x$"}]}], "kein_befund": []}
+        laeufe = {"app:bundle": {"status": {"mobsf": "FAILED"}}}
+        funde = [fund(repo="app:bundle", werkzeug="mobsf", regel="x", datei="a", zeile=None, schwere="mittel", text="t")]
+        a = pruefen.abgleichen(l, funde, {}, laeufe, HEUTE, "Lauf")
+        st = {b["id"]: b["status"] for b in l["befunde"]}
+        self.assertEqual((st["M1"], st["M2"]), ("offen", "offen"))   # AP-SEC10a A1
+        self.assertEqual((a["neu"], a["weiter_offen"]), ([], ["M1", "M2"]))
+        self.assertIn("heute", pruefen.status_text("offen", HEUTE, HEUTE))
+        self.assertNotIn("heute", pruefen.status_text("offen", "2000-01-01", HEUTE))
+
+    def test_ios_funde_heissen_iphone(self):
+        l = self.liste()
+        laeufe = {"app:ios": {"status": {"mobsf-ios": "FAILED"}}}
+        funde = [fund(repo="app:ios", werkzeug="mobsf-ios", regel="ats-alles-erlaubt", datei="Info.plist",
+                      zeile=None, schwere="mittel", text="ATS aus")]
+        pruefen.abgleichen(l, funde, {}, laeufe, HEUTE, "Lauf")
+        neu = l["befunde"][-1]
+        self.assertTrue(neu["titel"].startswith("iPhone-App: "))
+        self.assertTrue(neu["ort"].startswith("iPhone-App (Release-Datei)"))
+        self.assertTrue(pruefen.abgedeckt(neu["muster"][0], {}, laeufe))
+
+    def test_code_repo_namens_app_bleibt_code(self):
+        repos = {"app": {"name": "app", "ok": True, "pfad": Path("/nicht/da")}}
+        laeufe = {"app": {"status": {w: "PASSED" for w in pruefen.SCANNER}}}
+        self.assertTrue(pruefen.abgedeckt({"repo": "app", "werkzeug": "zizmor"}, repos, laeufe))
+        self.assertFalse(pruefen.abgedeckt({"repo": "app:bundle", "werkzeug": "mobsf"}, repos, laeufe))
+
+
+class Dependabot(unittest.TestCase):
+    """AP-SEC9g2 Teil D1: zizmor zusätzlich auf .github/dependabot.yml (Wartezeit vor neuen Versionen)."""
+
+    OHNE_WARTEZEIT = "version: 2\nupdates:\n  - package-ecosystem: \"pip\"\n    directory: \"/\"\n    schedule:\n      interval: \"weekly\"\n"
+    MIT_WARTEZEIT = OHNE_WARTEZEIT + "    cooldown:\n      default-days: 7\n"
+
+    def ordner(self, inhalt):
+        tmp = Path(tempfile.mkdtemp())
+        if inhalt is not None:
+            (tmp / ".github").mkdir()
+            (tmp / ".github" / "dependabot.yml").write_text(inhalt, encoding="utf-8")
+        return {"name": "app", "ok": True, "pfad": tmp}
+
+    def test_ohne_datei_kein_lauf(self):
+        self.assertEqual(pruefen.dependabot_laufen(self.ordner(None), dict(os.environ)), (None, []))
+
+    @unittest.skipUnless((pruefen.BIN / "zizmor").exists(), "zizmor nicht eingerichtet")
+    def test_fehlende_wartezeit_wird_gemeldet(self):
+        st, funde = pruefen.dependabot_laufen(self.ordner(self.OHNE_WARTEZEIT), pruefen.umgebung())
+        self.assertEqual(st, "FAILED")
+        f = [x for x in funde if x["regel"] == "zizmor/dependabot-cooldown"]
+        self.assertEqual(len(f), 1)
+        self.assertEqual((f[0]["werkzeug"], f[0]["datei"], f[0]["schwere"]), ("zizmor", ".github/dependabot.yml", "mittel"))
+        self.assertEqual(f[0]["zeile"], 3)
+
+    @unittest.skipUnless((pruefen.BIN / "zizmor").exists(), "zizmor nicht eingerichtet")
+    def test_mit_wartezeit_ohne_fund(self):
+        st, funde = pruefen.dependabot_laufen(self.ordner(self.MIT_WARTEZEIT), pruefen.umgebung())
+        self.assertEqual([x for x in funde if x["regel"] == "zizmor/dependabot-cooldown"], [])
+        self.assertIn(st, ("PASSED", "FAILED"))
+
+    def test_ausfall_ist_fehler(self):
+        prog = Path(tempfile.mkdtemp()) / "zizmor"
+        prog.write_text("#!/bin/sh\necho kaputt >&2\nexit 2\n")
+        prog.chmod(0o700)
+        st, _ = pruefen.dependabot_laufen(self.ordner(self.OHNE_WARTEZEIT), dict(os.environ), programm=prog)
+        self.assertEqual(st, "FEHLER")
+
+    def test_alter_befund_kommt_wieder(self):
+        """Alter Befund (früher Opengrep, Semgrep-Regel) passt jetzt auch auf den zizmor-Fund."""
+        repo = self.ordner(self.OHNE_WARTEZEIT)
+        f = fund(regel="zizmor/dependabot-cooldown", datei=".github/dependabot.yml", zeile=3, schwere="mittel")
+        l = {"befunde": [{"id": "X1", "status": "offen", "schwere": "mittel", "art": "befund", "erstmals": "2000-01-01",
+                          "muster": [{"repo": "app", "werkzeug": "opengrep", "regel": "dependabot-missing-cooldown", "datei": ".github/dependabot.yml"},
+                                     {"repo": "app", "werkzeug": "zizmor", "regel": "^zizmor/dependabot-cooldown$", "datei": ".github/dependabot.yml"}]}],
+             "kein_befund": []}
+        laeufe = {"app": {"status": {w: "PASSED" for w in pruefen.SCANNER} | {"zizmor": "FAILED"}}}
+        a = pruefen.abgleichen(l, [f], {"app": repo}, laeufe, HEUTE, "Lauf")
+        self.assertEqual(l["befunde"][0]["status"], "offen")
+        self.assertEqual(a["weiter_offen"], ["X1"])
+        self.assertEqual(a["neu"], [])
+
+    def test_zizmor_ausgabe_lesen(self):
+        daten = [{"ident": "dependabot-cooldown", "desc": "insufficient cooldown", "determinations": {"severity": "Medium"},
+                  "locations": [{"symbolic": {"kind": "Primary"}, "concrete": {"location": {"start_point": {"row": 2}, "end_point": {"row": 5}}}}]}]
+        f = pruefen.zizmor_funde_lesen(daten, "app", ".github/dependabot.yml")[0]
+        self.assertEqual((f["regel"], f["zeile"], f["zeile_ende"], f["schwere"]), ("zizmor/dependabot-cooldown", 3, 6, "mittel"))
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

@@ -1,0 +1,32 @@
+Riegel
+Copyright 2026 Ali Tonc
+
+This product includes software developed by Ali Tonc (https://github.com/al62to/riegel),
+licensed under the PolyForm Noncommercial License 1.0.0 with the additional permission in
+LICENSE-ADDITIONAL.md (see LICENSE and LICENSING.md).
+
+Riegel does not contain or redistribute the code of third-party scanners. It downloads fixed,
+checksum-verified versions of them from their own projects at install time and runs them as
+separate programs. Those tools keep their own licenses and notices; they are listed in
+THIRD_PARTY.md. In particular, Opengrep (LGPL-2.1), testssl.sh (GPL-2.0), hadolint (GPL-3.0) and
+MobSF (GPL-3.0) are only called as stand-alone programs and are neither bundled nor modified here.
+The free Opengrep rule sets are not bundled either; installieren downloads fixed, checksum-verified
+versions of them from their own projects (see THIRD_PARTY.md).
+
+If you pass on this work, the license requires you to pass on its terms and the Required Notice
+line in LICENSE. Please pass on LICENSE-ADDITIONAL.md and this NOTICE file with it.
+
+The Riegel logo (the files in assets/ and the small sign in the badge that Riegel
+creates) is Ali Tonc's own mark. The license does not grant permission to use it
+as a trademark. This does not limit your rights to the code under the license.
+
+The badge: anyone may show the unchanged badge that Riegel creates (with the small
+sign) in their own project, to say that the project was checked with Riegel. Not
+allowed: using the logo for other tools or services, or giving the impression that
+Ali Tonc or the Riegel project reviewed, endorsed or certified a project.
+
+Die Plakette: Jeder darf die unveränderte Plakette, die Riegel erzeugt (mit dem
+kleinen Zeichen), in seinem Projekt zeigen, um zu sagen, dass es mit Riegel
+geprüft wurde. Nicht erlaubt: das Logo für andere Werkzeuge oder Dienste zu nutzen
+oder den Eindruck zu erwecken, Ali Tonc oder das Projekt Riegel hätten ein Projekt
+geprüft, empfohlen oder zertifiziert.

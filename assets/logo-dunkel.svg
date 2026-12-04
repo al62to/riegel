@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512" role="img" aria-label="Riegel: an A above a mirrored A, together a diamond, with a violet bolt in the middle (dark mode)">
+  <title>Riegel</title>
+  <polyline points="156,246 256,96 356,246" fill="none" stroke="#F4F5F7" stroke-width="36" stroke-linecap="round" stroke-linejoin="round"/>
+  <line x1="189.3" y1="196" x2="322.7" y2="196" stroke="#F4F5F7" stroke-width="30"/>
+  <polyline points="156,266 256,416 356,266" fill="none" stroke="#F4F5F7" stroke-width="36" stroke-linecap="round" stroke-linejoin="round"/>
+  <line x1="189.3" y1="316" x2="322.7" y2="316" stroke="#F4F5F7" stroke-width="30"/>
+  <rect x="203" y="243" width="106" height="26" rx="13" fill="#A48FF0"/>
+</svg>

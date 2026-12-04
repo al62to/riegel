@@ -1,0 +1,24 @@
+# Laufzeitdaten und Ergebnisse gehoeren nicht ins Repo
+roh/
+berichte/
+*.sarif
+*.raw.json
+*.raw.txt
+*.log
+*.pid
+__pycache__/
+*.pyc
+.DS_Store
+# von `werkzeuge/installieren` im Benutzerordner angelegt; nur bei einer Einrichtung von Hand im Repo
+werkzeuge/bin/
+werkzeuge/dl/
+werkzeuge/venv*/
+werkzeuge/ash-src/
+werkzeuge/testssl/
+werkzeuge/regeln/
+werkzeuge/.shas.txt
+# eigene Einstellungen (ausser dem Beispiel) bleiben privat
+konfig/*.yaml
+!konfig/beispiel-app.yaml
+!konfig/standard_einordnung.yaml
+!konfig/preise.yaml

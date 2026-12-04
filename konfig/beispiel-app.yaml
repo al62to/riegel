@@ -1,0 +1,47 @@
+# Beispiel-Einstellungsdatei fuer ein Projekt (erfundene Werte, keine Geheimnisse).
+# Kopieren nach konfig/<name>.yaml und anpassen. Der Name der Datei (ohne .yaml) ist das Projekt beim Aufruf:
+#   werkzeuge/pruefen <name>
+# Sicher ist nur, was hier steht: Das Werkzeug prueft nichts, was nicht eingetragen ist.
+projekt: Beispiel-App
+kurzname: BeispielApp                 # fuer Dateinamen der Berichte
+strenge: normal
+arten: [android, website, server, ki-schnittstelle]
+
+# Wo der Code liegt. `github` ist Eigentuemer/Repo. Alternativ ohne Konfiguration: --ordner <Pfad> oder --git <Adresse>.
+repos:
+  - name: beispiel-app
+    github: beispielnutzer/beispiel-app
+    inhalt: [app (Gradle), server (Python), github-workflows]
+opengrep_regeln: [auto]   # freie Regelsaetze mit festem Stand, nie mitgeliefert
+
+# Schutzschalter fuer Live-Pruefungen: nur eigene Systeme, nur passiv. Auf true setzen, wenn die Domain dir gehoert.
+eigene_domains_bestaetigt: false
+websites:
+  - beispiel.example
+server:
+  host_api: api.beispiel.example
+  modus: nur-passiv
+
+# KI-Stelle: nur lesen; Angriffstests nur gegen eine lokale Kopie und nur mit eigenem Budget.
+ki_angriff:
+  budget_usd: 0                      # 0 = keine Freigabe, nur Trockenlauf
+
+# Lokale Kopie des Servers fuer Angriffstests (Vorlage plugins/ki/lokal). Nur 127.0.0.1.
+lokal_kopie:
+  repo: beispiel-app
+  arbeitsordner: server
+  app_fabrik: "beispiel_server.app:erstellen"
+  host: 127.0.0.1
+  port: 8030
+  schluesselbund: {dienst: beispiel-test-claude, konto: beispiel}   # nur der Name des Eintrags, nie der Wert
+  geheimnisse: {funktion: "beispiel_server.einstellungen:Einstellungen.geheimnis", schluessel_name: claude, pfeffer_name: pfeffer}
+  einstellungen:
+    variable: BEISPIEL_EINSTELLUNGEN
+    vorlage: server/mandant.json
+    datenbank: pfade.datenbank
+    pfade_relativ: {inhalte: daten}
+    ueberschreiben: {pruefmodus: false}
+  erlaubte_ziele: [api.anthropic.com]
+
+einordnung:
+  statische_seiten: [beispiel.example]

@@ -1,0 +1,11 @@
+Sicherheit ASH-Plugins (Betterleaks, OSV-Scanner)
+Copyright 2026 Ali Tonc
+
+Teil von Riegel (https://github.com/al62to/riegel). Lizenz: PolyForm Noncommercial License 1.0.0
+mit Zusatzerlaubnis, siehe LICENSE, LICENSE-ADDITIONAL.md und LICENSING.md in der Wurzel von Riegel.
+
+Die Plugins rufen fremde Werkzeuge auf, die nicht mitgeliefert werden:
+- Betterleaks (MIT-Lizenz)
+- OSV-Scanner (Apache-2.0, Google LLC)
+Die Plugins bauen auf dem Automated Security Helper (ASH) von Amazon Web Services auf
+(Apache-2.0), der ebenfalls nicht mitgeliefert wird.

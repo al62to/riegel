@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<!--
+Copyright 2026 Ali Tonc. Riegel report template. License: see LICENSE and LICENSE-ADDITIONAL.md in the Riegel repository
+SPDX-License-Identifier: LicenseRef-Riegel
+-->
+<html lang="en" data-modus="html">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:">
+<meta name="color-scheme" content="light dark">
+<title>Security report for Beispiel-App</title>
+<style>
+/* Farben: hell als Grundwert, dunkel ueber prefers-color-scheme oder #dunkel in der Adresse. Flach: keine Verlaeufe, keine Schatten. */
+:root{color-scheme:light;
+--bg:#ffffff;--fg:#1c1b22;--muted:#5b5866;--line:#e3e1ea;--card:#f6f5f9;--link:#4f35a1;--kopf:#2b1a4a;--kopf-fg:#ffffff;--kopf-muted:#d6cdea;
+--krit:#b4123a;--krit-fg:#ffffff;--hoch:#a3122f;--hoch-bg:#fde8ec;--mittel:#7a4b00;--mittel-bg:#fdefcc;--niedrig:#1d4f99;--niedrig-bg:#e3edfb;
+--null:#5f5c6b;--null-bg:#efeef3;--ok:#1b6b3a;--ok-bg:#e2f3e8;--akz:#4d3d80;--akz-bg:#ece8f6;--neu:#4f35a1;--neu-fg:#ffffff;
+--r-krit:#b4123a;--r-hoch:#e0475f;--r-mittel:#d99a00;--r-niedrig:#3b78d8;--r-ok:#2f9e5a;--r-akz:#8a7cc0;--r-grau:#a19eab;
+--ring-gut:#2f9e5a;--ring-mittel:#d9a400;--ring-schlecht:#d23a54;--aktuell:#efeafb}
+@media screen and (prefers-color-scheme:dark){:root:not([data-theme=hell]){color-scheme:dark;
+--bg:#121117;--fg:#ecebf1;--muted:#aba8b8;--line:#2f2d3a;--card:#1c1b25;--link:#c0aef7;--kopf:#2e1d52;--kopf-fg:#ffffff;--kopf-muted:#cfc4ea;
+--krit:#ff6b86;--krit-fg:#1a070c;--hoch:#ffa3b3;--hoch-bg:#3d1720;--mittel:#f5c96a;--mittel-bg:#3a2c0c;--niedrig:#9cc2f7;--niedrig-bg:#142640;
+--null:#a7a4b3;--null-bg:#24232d;--ok:#86dca6;--ok-bg:#13301f;--akz:#c9bcf5;--akz-bg:#2a2440;--neu:#a48ef0;--neu-fg:#120d20;
+--r-krit:#ff6b86;--r-hoch:#ff8fa3;--r-mittel:#f2c14e;--r-niedrig:#6fa6f0;--r-ok:#5fd08a;--r-akz:#a597dc;--r-grau:#6d6a7a;
+--ring-gut:#5fd08a;--ring-mittel:#f2c94c;--ring-schlecht:#ff7d8f;--aktuell:#262036}}
+@media screen{html[data-theme=dunkel]{color-scheme:dark;
+--bg:#121117;--fg:#ecebf1;--muted:#aba8b8;--line:#2f2d3a;--card:#1c1b25;--link:#c0aef7;--kopf:#2e1d52;--kopf-fg:#ffffff;--kopf-muted:#cfc4ea;
+--krit:#ff6b86;--krit-fg:#1a070c;--hoch:#ffa3b3;--hoch-bg:#3d1720;--mittel:#f5c96a;--mittel-bg:#3a2c0c;--niedrig:#9cc2f7;--niedrig-bg:#142640;
+--null:#a7a4b3;--null-bg:#24232d;--ok:#86dca6;--ok-bg:#13301f;--akz:#c9bcf5;--akz-bg:#2a2440;--neu:#a48ef0;--neu-fg:#120d20;
+--r-krit:#ff6b86;--r-hoch:#ff8fa3;--r-mittel:#f2c14e;--r-niedrig:#6fa6f0;--r-ok:#5fd08a;--r-akz:#a597dc;--r-grau:#6d6a7a;
+--ring-gut:#5fd08a;--ring-mittel:#f2c94c;--ring-schlecht:#ff7d8f;--aktuell:#262036}}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;scroll-padding-top:1rem}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.55 system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}
+a{color:var(--link)}
+code{font:.9em ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;background:var(--card);border:1px solid var(--line);padding:0 .3em;border-radius:4px;overflow-wrap:anywhere}
+p{margin:.5rem 0}
+
+/* Seitenleiste (nur Bildschirm) */
+nav.seite{position:fixed;top:0;left:0;bottom:0;width:212px;padding:1.4rem 1rem;border-right:1px solid var(--line);background:var(--card);overflow-y:auto}
+nav.seite .marke{display:flex;align-items:center;gap:.6rem;margin:0 0 1.2rem .4rem}
+nav.seite .marke b{display:inline-grid;place-items:center;width:2rem;height:2rem;border-radius:50%;font-size:1rem;color:#fff}
+nav.seite .marke b.gut{background:#1f7a43}nav.seite .marke b.mittel{background:#8a6400}nav.seite .marke b.schlecht{background:#b4123a}
+nav.seite .marke span{font-size:.85rem;color:var(--muted);line-height:1.25}
+nav.seite a{display:block;padding:.45rem .6rem;border-radius:6px;color:var(--fg);text-decoration:none;font-weight:500}
+nav.seite a:hover,nav.seite a:focus-visible{background:var(--line)}
+nav.seite a:focus-visible{outline:2px solid var(--link);outline-offset:1px}
+nav.seite a small{color:var(--muted);font-weight:400}
+main{min-width:0;margin-left:212px;padding:1.6rem 2.2rem 4rem;max-width:calc(212px + 980px)}
+.inhalt{max-width:940px}
+
+/* Kopfleiste */
+.kopf{background:var(--kopf);color:var(--kopf-fg);border-radius:10px;padding:.75rem 1.1rem;display:flex;flex-wrap:wrap;align-items:center;gap:.4rem 1rem;justify-content:space-between;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.kopf .wer{font-weight:650;font-size:1.05rem}
+.kopf .wann{color:var(--kopf-muted);font-size:.92rem;margin-left:.5rem;display:inline-block}
+.kopf .plaks{display:flex;gap:.4rem;flex-wrap:wrap}
+h1{font-size:1.75rem;line-height:1.2;margin:1.4rem 0 1rem;font-weight:700;letter-spacing:-.01em}
+h2{font-size:1.3rem;margin:2.6rem 0 .9rem;padding-bottom:.35rem;border-bottom:1px solid var(--line);font-weight:650}
+h3{font-size:1.05rem;margin:1.4rem 0 .5rem;font-weight:650}
+
+/* Plaketten */
+.plak{display:inline-block;font-size:.8rem;font-weight:650;border-radius:999px;padding:.15rem .65rem;line-height:1.5;white-space:nowrap;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.plak.krit{background:var(--krit);color:var(--krit-fg)}
+.plak.hoch{background:var(--hoch-bg);color:var(--hoch)}
+.plak.mittel{background:var(--mittel-bg);color:var(--mittel)}
+.plak.niedrig{background:var(--niedrig-bg);color:var(--niedrig)}
+.plak.null,.plak.grau{background:var(--null-bg);color:var(--null)}
+.plak.ok{background:var(--ok-bg);color:var(--ok)}
+.plak.akz{background:var(--akz-bg);color:var(--akz)}
+.plak.neu{background:var(--neu);color:var(--neu-fg)}
+.kopf .plak.hell{background:rgba(255,255,255,.14);color:#fff}
+.kopf .plak.mittel{background:#fdefcc;color:#5e3a00}.kopf .plak.niedrig{background:#e3edfb;color:#1d4f99}.kopf .plak.hoch{background:#fde8ec;color:#8f0f29}.kopf .plak.krit{background:#ff6b86;color:#1a070c}
+
+/* Ring und Ergebnis */
+.held{display:grid;grid-template-columns:200px minmax(0,1fr);gap:1.6rem;align-items:center;margin:.4rem 0 1.4rem}
+.zusatz{display:flex;flex-direction:column;align-items:center;gap:.3rem;margin-top:.5rem}
+.zusatz .plak{font-size:.85rem}
+.plak.stufe-grund{background:var(--mittel-bg);color:var(--mittel);border:1px solid var(--mittel)}
+.plak.stufe-voll{background:var(--ok-bg);color:var(--ok);border:1px solid var(--ok)}
+.unvoll{border:2px solid var(--krit);border-radius:10px;padding:.7rem 1rem;margin:.2rem 0 1rem;break-inside:avoid;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.unvoll ul{margin:.3rem 0 0 1.1rem;padding:0}
+.stufentext{border-left:4px solid var(--mittel);padding:.2rem .9rem;margin:0 0 1rem;break-inside:avoid}
+.notebox{text-align:center}
+.ring{display:block;margin:0 auto}
+.ring .spur{stroke:var(--line)}
+.ring.gut .wert{stroke:var(--ring-gut)}.ring.mittel .wert{stroke:var(--ring-mittel)}.ring.schlecht .wert{stroke:var(--ring-schlecht)}
+.ring .buchst{font:700 56px system-ui,-apple-system,"Segoe UI",sans-serif;fill:var(--fg)}
+.ergebnis{font-size:1.2rem;font-weight:600;line-height:1.45;margin:0 0 .9rem}
+.schweren{display:flex;gap:.45rem;flex-wrap:wrap}
+.schweren .plak{font-size:.88rem;padding:.25rem .8rem}
+
+/* Kennzahlen */
+.kzreihe{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.8rem;margin:1rem 0 1rem}
+.kz{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:.8rem .95rem;min-width:0}
+.kz .l{font-size:.82rem;color:var(--muted);font-weight:600}
+.kz .n{font-size:1.7rem;font-weight:700;line-height:1.2;margin:.2rem 0 .15rem;overflow-wrap:anywhere}
+.kz .n.klein{font-size:1.1rem;line-height:1.5;color:var(--muted)}
+.kz .s{font-size:.8rem;color:var(--muted);line-height:1.35}
+.balken{display:flex;gap:2px;height:10px;border-radius:5px;overflow:hidden;background:var(--line);margin:.4rem 0 .5rem;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.leerbalken{background:var(--line)}
+.seg{display:block;height:100%}
+.seg.krit,.pkt.krit{background:var(--r-krit)}.seg.hoch,.pkt.hoch{background:var(--r-hoch)}.seg.mittel,.pkt.mittel{background:var(--r-mittel)}
+.seg.niedrig,.pkt.niedrig{background:var(--r-niedrig)}.seg.ok,.pkt.ok{background:var(--r-ok)}.seg.akz,.pkt.akz{background:var(--r-akz)}
+.legende{display:flex;flex-wrap:wrap;gap:.3rem 1.1rem;font-size:.82rem;color:var(--muted);margin:0}
+.legende span{display:inline-flex;align-items:center;gap:.35rem}
+.pkt{display:inline-block;width:.65rem;height:.65rem;border-radius:2px;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+
+/* Befund-Karten */
+details.befund{border:1px solid var(--line);border-left:5px solid var(--r-grau);border-radius:8px;margin:.55rem 0;background:var(--bg)}
+details.befund.krit{border-left-color:var(--r-krit)}details.befund.hoch{border-left-color:var(--r-hoch)}
+details.befund.mittel{border-left-color:var(--r-mittel)}details.befund.niedrig{border-left-color:var(--r-niedrig)}
+details.befund.ok{border-left-color:var(--r-ok)}details.befund.akz{border-left-color:var(--r-akz)}
+details.befund>summary{cursor:pointer;padding:.65rem .9rem;font-weight:600;list-style:none;display:flex;gap:.6rem;align-items:baseline;flex-wrap:wrap}
+details.befund>summary::-webkit-details-marker{display:none}
+details.befund>summary::before{content:"+";font-weight:700;width:.8rem;color:var(--muted)}
+details.befund[open]>summary::before{content:"\2212"}
+details.befund>summary:focus-visible{outline:2px solid var(--link);outline-offset:2px;border-radius:6px}
+details.befund .titel{flex:1 1 16rem;min-width:0}
+details.befund .plaks{display:flex;gap:.35rem;flex-wrap:wrap}
+.tag{font-size:.74rem;font-weight:700;border-radius:4px;padding:.05rem .45rem;text-transform:uppercase;letter-spacing:.04em;white-space:nowrap;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.tag.krit{background:var(--krit);color:var(--krit-fg)}.tag.hoch{background:var(--hoch-bg);color:var(--hoch)}
+.tag.mittel{background:var(--mittel-bg);color:var(--mittel)}.tag.niedrig{background:var(--niedrig-bg);color:var(--niedrig)}
+.tag.unbek,.tag.hinweis{background:var(--null-bg);color:var(--null)}
+.body{padding:0 1rem 1rem 2.2rem}
+dl{margin:.2rem 0;display:grid;grid-template-columns:11rem 1fr;gap:.35rem 1rem}
+dt{font-weight:600;color:var(--muted);font-size:.92rem}dd{margin:0;min-width:0}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:.6rem .7rem;margin:0 0 .4rem;font:.88rem/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+.fixkasten{margin:.7rem 0 .2rem;border:1px solid var(--link);border-radius:8px;padding:.6rem .7rem;break-inside:avoid}
+.fixkopf{font-weight:650;margin:0 0 .4rem}
+.fixkopf .leer{font-weight:400;font-size:.88rem}
+p.klein{font-size:.8rem;color:var(--muted);margin:.6rem 0 0}
+q{quotes:"„" "“"}
+details.befund.hinweis{border-left-color:var(--r-grau)}
+table.uebers td:nth-child(1){font-weight:600;white-space:nowrap}
+table.uebers td:nth-child(2){white-space:nowrap}
+button.kopieren{font:inherit;font-size:.9rem;font-weight:600;cursor:pointer;border:1px solid var(--link);color:var(--link);background:transparent;border-radius:6px;padding:.35rem .8rem}
+button.kopieren:hover,button.kopieren:focus-visible{background:var(--link);color:var(--bg)}
+button.kopieren:focus-visible{outline:3px solid var(--fg);outline-offset:2px}
+
+table{border-collapse:collapse;width:100%;margin:.6rem 0;font-size:.93rem}
+th,td{border-bottom:1px solid var(--line);padding:.45rem .6rem;text-align:left;vertical-align:top}
+th{font-weight:600;color:var(--muted);border-bottom-width:2px}
+tr.aktuell td{background:var(--aktuell)}
+.table-wrap{overflow-x:auto}
+.nurdruck{display:none}
+.leer{color:var(--muted)}
+ul{padding-left:1.3rem}li{margin:.25rem 0}
+footer{margin-top:3rem;color:var(--muted);font-size:.88rem;border-top:1px solid var(--line);padding-top:.8rem}
+
+@media (max-width:960px){
+ nav.seite{position:sticky;width:auto;bottom:auto;height:auto;z-index:2;border-right:none;border-bottom:1px solid var(--line);padding:.4rem .6rem;display:flex;flex-wrap:wrap;gap:.1rem;align-items:center}
+ nav.seite .marke{margin:0 .6rem 0 0}nav.seite .marke span{display:none}
+ nav.seite a{padding:.3rem .55rem}
+ main{margin-left:0;padding:1rem 1rem 3rem}
+ .kzreihe{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media (max-width:620px){
+ .held{grid-template-columns:minmax(0,1fr)}
+ .plak{white-space:normal}
+ .kopf .wann{margin-left:0;display:block}
+ dl{grid-template-columns:minmax(0,1fr)}dt{margin-top:.4rem}
+ .body{padding-left:1rem}
+}
+
+@page{size:A4;margin:16mm 16mm 20mm 16mm;@bottom-center{content:counter(page) " / " counter(pages);font:9pt system-ui,sans-serif;color:#555}}
+@media print{
+ :root{--fg:#000;--muted:#444;--line:#cfcdd6;--link:#000}
+ body{font-size:10.5pt;line-height:1.45}
+ nav.seite,button.kopieren,.nurscreen{display:none!important}
+ /* AP-SEC9d Teil B: im PDF nie abschneiden. Breite Tabellen stehen dort als Liste (.tabliste). Den Rollbereich nicht auf
+    „sichtbar“ stellen: dann verkleinert Chrome die ganze Seite. Die Testsuite prüft jedes Galerie-PDF mit pdf_rand.py. */
+ .nurdruck{display:block}
+ /* Der Fußtext steht nie allein auf der letzten Seite (Variante 5 hatte sonst eine Seite nur mit dem Fußtext) */
+ footer{margin-top:1rem;padding-top:.4rem;font-size:8.5pt;line-height:1.3;break-before:avoid;break-inside:avoid}
+ .tabzeile{display:flow-root;break-inside:avoid;border-top:1px solid var(--line);padding:.35rem 0 .15rem}
+ .tabzeile:last-child{border-bottom:1px solid var(--line)}
+ .tabtitel{margin:0 0 .2rem}
+ .tabliste dd{overflow-wrap:anywhere}
+ /* Merkmal und Stand fest nebeneinander: bricht ein langes Merkmal um, bleibt sein Stand in derselben Zeile (Raster statt
+    schwebender linker Spalte; eine Zeile ist klein und wird nicht über Seiten geteilt, darum hier kein Umbruchproblem) */
+ .tabliste dl{display:grid;grid-template-columns:11rem minmax(0,1fr);gap:.1rem .8rem;margin:0}
+ .tabliste dt{float:none;clear:none;width:auto;margin:0}
+ .tabliste dd{margin:0}
+ .fixkasten{border-width:1.5px}
+ table.uebers{font-size:9.5pt}
+ main{margin:0;padding:0;max-width:none}
+ .inhalt{max-width:none}
+ /* AP-SEC9c Teil E: kein erzwungener Umbruch nach der Übersicht; „Was geprüft wurde“ folgt direkt (keine fast leeren Seiten) */
+ h1{font-size:20pt;margin:1rem 0 .6rem}
+ h2{break-after:avoid;margin-top:1.6rem}h3{break-after:avoid}
+ .held{grid-template-columns:170px minmax(0,1fr);gap:1.2rem;margin-bottom:1rem}
+ .kzreihe{grid-template-columns:repeat(4,minmax(0,1fr))}
+ details.befund>summary{break-after:avoid;break-inside:avoid}
+ details.befund>summary::before,details.befund[open]>summary::before{display:none}
+ /* Chrome bricht ein Grid im Druck nicht um (ganze Karte rutscht auf die nächste Seite, AP-SEC9c Teil E): Liste als Block */
+ dl{display:block}
+ dt{float:left;clear:left;width:9.5rem;break-inside:avoid;break-after:avoid}
+ dd{margin:0 0 .3rem 10rem}
+ .body{padding-left:1rem}
+ a{text-decoration:none;color:inherit}
+ pre{font-size:8.6pt;line-height:1.4}
+}
+</style>
+</head>
+<body>
+<nav class="seite" aria-label="Sections">
+<div class="marke"><b class="schlecht" aria-hidden="true">D</b><span>Grade D<br>As of 2026-12-03</span></div>
+<a href="#uebersicht">Overview</a>
+<a href="#wasgeprueft">What was checked</a>
+<a href="#befunde">Findings</a>
+<a href="#kosten">Costs</a>
+<a href="#akzeptiert">Accepted <small>(0)</small></a>
+<a href="#behoben">Fixed <small>(0)</small></a>
+<a href="#anhang">How it was checked</a>
+</nav>
+<main><div class="inhalt">
+<section class="deck" id="uebersicht">
+<header class="kopf">
+<div><span class="wer">Beispiel-App (Example 1: local folder, with Docker)</span><span class="wann">Checked on 2026-12-03</span></div>
+<div class="plaks"><span class="plak hell">full level</span><span class="plak hell">No critical findings</span><span class="plak hoch">Highest open severity: high</span></div>
+</header>
+<h1>Security report for Beispiel-App</h1>
+
+<div class="held">
+<div class="notebox"><svg class="ring schlecht" viewBox="0 0 128 128" width="128" height="128" role="img" aria-label="Grade D. Grade D: no critical, but 4 high findings open."><circle class="spur" cx="64" cy="64" r="52" fill="none" stroke-width="12"/><circle class="wert" cx="64" cy="64" r="52" fill="none" stroke-width="12" stroke-linecap="butt" stroke-dasharray="114.4 326.7" transform="rotate(-90 64 64)"/><text x="64" y="64" text-anchor="middle" dominant-baseline="central" class="buchst">D</text></svg><div class="zusatz"><span class="plak stufe-voll">full level</span></div></div>
+<div><p class="ergebnis">Grade D. Open: 0 critical and 4 high findings.</p>
+<div class="schweren" role="list" aria-label="Open findings by severity"><span class="plak null">Critical 0</span><span class="plak hoch">High 4</span><span class="plak mittel">Medium 2</span><span class="plak niedrig">Low 1</span></div></div>
+</div>
+<div class="kzreihe"><div class="kz"><div class="l">Worst day</div><div class="n klein">no limit</div><div class="s">costs have no upper limit, no limit found</div></div><div class="kz"><div class="l">Open</div><div class="n">7</div><div class="s">status new or open</div></div><div class="kz"><div class="l">Fixed</div><div class="n">0</div><div class="s">none yet</div></div><div class="kz"><div class="l">Areas checked</div><div class="n">8 of 14</div><div class="s"><a href="#wasgeprueft">Overview &quot;What was checked&quot;</a></div></div></div>
+<div class="stufentext"><p><strong>full level.</strong> With Docker. Source: local folder. Checked: Code, Secrets, Dependencies, Suspicious packages, GitHub workflows, Dockerfiles, AI call sites, Costs. What was not checked, and why, is listed under “What was checked”.</p></div>
+<div class="balken" role="img" aria-label="Findings by status"><span class="seg hoch" style="width:57.14%" title="High: 4"></span><span class="seg mittel" style="width:28.57%" title="Medium: 2"></span><span class="seg niedrig" style="width:14.29%" title="Low: 1"></span></div><p class="legende"><span><i class="pkt hoch"></i>High 4</span><span><i class="pkt mittel"></i>Medium 2</span><span><i class="pkt niedrig"></i>Low 1</span></p>
+<h2 id="kurz">Summary</h2>
+<p>Open: 0 critical and 4 high findings. New: 7 findings (X1 to X6, X8) and 2 notes (X7, X9).</p>
+<p><strong>Open (7):</strong> X1 (high), X2 (medium), X3 (high), X4 (low), X5 (high), X6 (high), X8 (medium)</p>
+<p><strong>Code:</strong> dependencies, suspicious packages, secrets, GitHub workflows and Dockerfiles of the repo <code>app</code> (local folder).</p>
+<p><strong>Website and Server not checked:</strong> own domain not confirmed (<code>eigene_domains_bestaetigt: true</code> in your settings file or --eigene-domains; only your own systems are checked).</p>
+<p><strong>AI call sites:</strong> 1 location where your code calls a language model (AI map in the appendix). The detector only looks for patterns; 0 points need to be judged by a person or an AI.</p>
+<p><strong>Triaged automatically:</strong> 1 result filed as noise by fixed rules (build tools, informational rules, test data, documented false alarms). These results do not count toward the grade and are listed with rule and reason under &quot;Not a finding (triaged automatically)&quot;.</p>
+<p><strong>Costs have no upper limit.</strong> There is a paid AI call site, but no limit can be seen: no output limit, no input limit, no limit per day or device. An attacker can send as many long requests as they like.</p>
+</section>
+
+<h2 id="wasgeprueft">What was checked</h2>
+<div class="table-wrap"><table class="uebers"><thead><tr><th>Area</th><th>Status</th><th>What and why</th></tr></thead><tbody><tr><td>Code</td><td><span class="plak ok">checked</span></td><td></td></tr><tr><td>Secrets</td><td><span class="plak ok">checked</span></td><td></td></tr><tr><td>Dependencies</td><td><span class="plak ok">checked</span></td><td></td></tr><tr><td>Suspicious packages</td><td><span class="plak ok">checked</span></td><td></td></tr><tr><td>GitHub workflows</td><td><span class="plak ok">checked</span></td><td></td></tr><tr><td>Dockerfiles</td><td><span class="plak ok">checked</span></td><td>1 Dockerfile checked</td></tr><tr><td>GitHub settings</td><td><span class="plak mittel">not checked</span></td><td>local folder, no GitHub settings</td></tr><tr><td>Website</td><td><span class="plak mittel">not checked</span></td><td>own domain not confirmed (<code>eigene_domains_bestaetigt: true</code> in your settings file or --eigene-domains; only your own systems are checked)</td></tr><tr><td>Server</td><td><span class="plak mittel">not checked</span></td><td>own domain not confirmed (<code>eigene_domains_bestaetigt: true</code> in your settings file or --eigene-domains; only your own systems are checked)</td></tr><tr><td>Android app</td><td><span class="plak null">not present</span></td><td>no app specified and no app code found</td></tr><tr><td>iPhone app</td><td><span class="plak null">not present</span></td><td>no app specified and no app code found</td></tr><tr><td>AI call sites</td><td><span class="plak ok">checked</span></td><td>1 call site found</td></tr><tr><td>Costs</td><td><span class="plak ok">checked</span></td><td>Worst day: no limit (costs have no upper limit, no limit found)</td></tr><tr><td>App attestation check</td><td><span class="plak null">not present</span></td><td>no app code found</td></tr></tbody></table></div>
+
+<h2 id="befunde">Findings with fix prompts</h2>
+<p class="nurscreen leer">Sorted by severity. Click a card to open it.</p>
+<h3>Critical (0)</h3>
+<p class="leer">No findings with evidence.</p>
+<h3>High (4)</h3>
+<details class="befund hoch" id="b_X1"><summary><span class="tag hoch">High</span><span class="titel">X1: Key or password in the code</span><span class=plaks><span class="plak neu">new</span></span></summary><div class="body"><dl><dt>What can happen</dt><dd>The code contains something that looks like a key or password. Anyone who sees the code or the app can use it to access services in your name, read data or run up costs.</dd><dt>What to do</dt><dd>Revoke the key with the provider and create a new one (owner only). Never put the new one in the code; read it from an environment variable or a secrets store instead. If it is only a dummy or test value: accept it on purpose and give the reason.</dd><dt>Effort</dt><dd>medium</dd><dt>Where</dt><dd><code>app</code>: <code>server/config.py</code> line 3</dd><dt>Evidence</dt><dd>Betterleaks, rule <code>stripe-access-token</code>, 1 location. Possible secret of type stripe-access-token (value redacted, not in the report).</dd><dt>Source</dt><dd>Example run on 2026-12-03</dd><dt>First found</dt><dd>2026-12-03</dd><dt>Last seen</dt><dd>2026-12-03</dd></dl><div class="fixkasten"><div class="fixkopf">Fix prompt <span class="leer">(for Claude or another AI, ready to copy)</span></div><pre id="fix_X1">In the project `app`, these locations contain a possible key: `server/config.py` line 3 (type: `stripe-access-token`). Never print the value, not even part of it.
+1. Find out whether it is a real key or a test value, without showing the value.
+2. If it is real: write down for the owner how to revoke it with the provider and create a new one; the owner does this.
+3. Change the code so it reads the value from an environment variable, and add the variable without a value to an example file (for example `.env.example`).
+Then run `werkzeuge/pruefen beispiel-app`.
+
+Rules for this task: Make a restore point first (a commit or a copy). Show me every change before you apply it, and apply it only after I approve. Never print a key, password or access code, not even part of it. Only the owner replaces keys; write down the steps for them.</pre><button type="button" class="kopieren" data-ziel="fix_X1">Copy fix prompt</button></div><p class="klein">Severity: set by the tool, not checked by hand.</p></div></details><details class="befund hoch" id="b_X3"><summary><span class="tag hoch">High</span><span class="titel">X3: GitHub workflow uses third-party actions without a fixed version</span><span class=plaks><span class="plak neu">new</span></span></summary><div class="body"><dl><dt>What can happen</dt><dd>The workflow loads a third-party action by a name like <code>@main</code> or <code>@v4</code>. The publisher can point that name to different code at any time, and that code then runs with your repo&#x27;s permissions; real attacks happened this way in 2026.</dd><dt>What to do</dt><dd>Pin every action to the full commit hash (40 characters) and write the version as a comment after it. Then let Dependabot suggest updates.</dd><dt>Effort</dt><dd>small</dd><dt>Where</dt><dd><code>app</code>: <code>.github/workflows/ci.yml</code> line 9</dd><dt>Evidence</dt><dd>zizmor, rule <code>zizmor/unpinned-uses</code>, 1 location.</dd><dt>Source</dt><dd>Example run on 2026-12-03</dd><dt>First found</dt><dd>2026-12-03</dd><dt>Last seen</dt><dd>2026-12-03</dd><dt>Tool text</dt><dd><q lang="en" class="orig">unpinned action reference: action is not pinned to a hash (required by blanket policy)</q></dd></dl><div class="fixkasten"><div class="fixkopf">Fix prompt <span class="leer">(for Claude or another AI, ready to copy)</span></div><pre id="fix_X3">In the project `app`, `.github/workflows/ci.yml` line 9: replace every line `uses: &lt;name&gt;@&lt;tag&gt;` (a version like `@v4` or `@main`) with `uses: &lt;name&gt;@&lt;full 40-character commit hash of that tag&gt; # &lt;tag&gt;`. Get the hash from the action&#x27;s official page and double-check it. For `actions/checkout`, also add `persist-credentials: false`. Change nothing else. Then run `werkzeuge/pruefen beispiel-app` and confirm the report is gone.
+
+Rules for this task: Make a restore point first (a commit or a copy). Show me every change before you apply it, and apply it only after I approve. Never print a key, password or access code, not even part of it. Only the owner replaces keys; write down the steps for them.</pre><button type="button" class="kopieren" data-ziel="fix_X3">Copy fix prompt</button></div><p class="klein">Severity: set by the tool, not checked by hand.</p></div></details><details class="befund hoch" id="b_X5"><summary><span class="tag hoch">High</span><span class="titel">X5: Library jinja2 2.10 has known vulnerabilities</span><span class=plaks><span class="plak neu">new</span></span></summary><div class="body"><dl><dt>What can happen</dt><dd>Your project uses a library version with publicly known security holes. Attackers know these holes and look for apps that still contain them.</dd><dt>What to do</dt><dd>Upgrade to a version without known holes (fixed in: 2.10.1, 2.11.3, 3.1.3, 3.1.4, 3.1.5, 3.1.6), then run the tests.</dd><dt>Effort</dt><dd>small</dd><dt>Where</dt><dd><code>app</code>: <code>requirements.txt</code> line 4</dd><dt>Evidence</dt><dd>OSV-Scanner, 6 known vulnerabilities: GHSA-462w-v97r-4m45, GHSA-cpwx-vrp4-4pq7, GHSA-g3rq-g295-4j3m, GHSA-h5c8-rqwp-cp95, GHSA-h75v-3vvj-5mfj, GHSA-q2x7-8rv6-6q7h; fixed in 2.10.1, 2.11.3, 3.1.3, 3.1.4, 3.1.5, 3.1.6.</dd><dt>Source</dt><dd>Example run on 2026-12-03</dd><dt>First found</dt><dd>2026-12-03</dd><dt>Last seen</dt><dd>2026-12-03</dd></dl><div class="fixkasten"><div class="fixkopf">Fix prompt <span class="leer">(for Claude or another AI, ready to copy)</span></div><pre id="fix_X5">In the project `app`, file `requirements.txt` line 4: upgrade the library `jinja2` from 2.10 to the lowest version that fixes all reported holes (fixed in: 2.10.1, 2.11.3, 3.1.3, 3.1.4, 3.1.5, 3.1.6; for big jumps, read the library&#x27;s changelog first). Regenerate the lock file, run all tests and show me what changed. Then run `werkzeuge/pruefen beispiel-app`.
+
+Rules for this task: Make a restore point first (a commit or a copy). Show me every change before you apply it, and apply it only after I approve. Never print a key, password or access code, not even part of it. Only the owner replaces keys; write down the steps for them.</pre><button type="button" class="kopieren" data-ziel="fix_X5">Copy fix prompt</button></div><p class="klein">Severity: set by the tool, not checked by hand.</p></div></details><details class="befund hoch" id="b_X6"><summary><span class="tag hoch">High</span><span class="titel">X6: Library requests 2.19.1 has known vulnerabilities</span><span class=plaks><span class="plak neu">new</span></span></summary><div class="body"><dl><dt>What can happen</dt><dd>Your project uses a library version with publicly known security holes. Attackers know these holes and look for apps that still contain them.</dd><dt>What to do</dt><dd>Upgrade to a version without known holes (fixed in: 2.20.0, 2.31.0, 2.32.0, 2.32.4, 2.33.0), then run the tests.</dd><dt>Effort</dt><dd>small</dd><dt>Where</dt><dd><code>app</code>: <code>requirements.txt</code> line 3</dd><dt>Evidence</dt><dd>OSV-Scanner, 5 known vulnerabilities: GHSA-9hjg-9r4m-mvj7, GHSA-9wx4-h78v-vm56, GHSA-gc5v-m9x4-r6x2, GHSA-j8r2-6x86-q33q, GHSA-x84v-xcm2-53pg; fixed in 2.20.0, 2.31.0, 2.32.0, 2.32.4, 2.33.0.</dd><dt>Source</dt><dd>Example run on 2026-12-03</dd><dt>First found</dt><dd>2026-12-03</dd><dt>Last seen</dt><dd>2026-12-03</dd></dl><div class="fixkasten"><div class="fixkopf">Fix prompt <span class="leer">(for Claude or another AI, ready to copy)</span></div><pre id="fix_X6">In the project `app`, file `requirements.txt` line 3: upgrade the library `requests` from 2.19.1 to the lowest version that fixes all reported holes (fixed in: 2.20.0, 2.31.0, 2.32.0, 2.32.4, 2.33.0; for big jumps, read the library&#x27;s changelog first). Regenerate the lock file, run all tests and show me what changed. Then run `werkzeuge/pruefen beispiel-app`.
+
+Rules for this task: Make a restore point first (a commit or a copy). Show me every change before you apply it, and apply it only after I approve. Never print a key, password or access code, not even part of it. Only the owner replaces keys; write down the steps for them.</pre><button type="button" class="kopieren" data-ziel="fix_X6">Copy fix prompt</button></div><p class="klein">Severity: set by the tool, not checked by hand.</p></div></details>
+<h3>Medium (2)</h3>
+<details class="befund mittel" id="b_X2"><summary><span class="tag mittel">Medium</span><span class="titel">X2: GitHub workflow has more permissions than it needs</span><span class=plaks><span class="plak neu">new</span></span></summary><div class="body"><dl><dt>What can happen</dt><dd>Without its own permissions setting, a workflow often gets write access to the whole repo. If a step in it is misused, it can change code or trigger releases.</dd><dt>What to do</dt><dd>Set <code>permissions: contents: read</code> at the top of the workflow and allow more only where a step really needs it.</dd><dt>Effort</dt><dd>small</dd><dt>Where</dt><dd><code>app</code>: <code>.github/workflows/ci.yml</code> line 3, 6</dd><dt>Evidence</dt><dd>zizmor, rule <code>zizmor/excessive-permissions</code>, 2 locations.</dd><dt>Source</dt><dd>Example run on 2026-12-03</dd><dt>First found</dt><dd>2026-12-03</dd><dt>Last seen</dt><dd>2026-12-03</dd><dt>Tool text</dt><dd><q lang="en" class="orig">overly broad permissions: default permissions used due to no permissions: block</q></dd></dl><div class="fixkasten"><div class="fixkopf">Fix prompt <span class="leer">(for Claude or another AI, ready to copy)</span></div><pre id="fix_X2">In the project `app`, `.github/workflows/ci.yml` line 3, 6: add `permissions:` with `contents: read` at the very top of the workflow. For each job, check which permissions it really needs (for example `pages: write` only in the publish job), and allow only those in that job. Show the changes, then run `werkzeuge/pruefen beispiel-app`.
+
+Rules for this task: Make a restore point first (a commit or a copy). Show me every change before you apply it, and apply it only after I approve. Never print a key, password or access code, not even part of it. Only the owner replaces keys; write down the steps for them.</pre><button type="button" class="kopieren" data-ziel="fix_X2">Copy fix prompt</button></div><p class="klein">Severity: set by the tool, not checked by hand.</p></div></details><details class="befund mittel" id="b_X8"><summary><span class="tag mittel">Medium</span><span class="titel">X8: Container runs as root</span><span class=plaks><span class="plak neu">new</span></span></summary><div class="body"><dl><dt>What can happen</dt><dd>The Dockerfile switches to the user root at the end. The program in the container then has all rights. If it is attacked, the attacker can change anything in the container and break out of it more easily.</dd><dt>What to do</dt><dd>Create your own user without special rights at the end and switch to it with <code>USER</code>.</dd><dt>Effort</dt><dd>small</dd><dt>Where</dt><dd><code>app</code>: <code>Dockerfile</code> line 8</dd><dt>Evidence</dt><dd>hadolint, rule <code>hadolint/DL3002</code>, 1 location.</dd><dt>Source</dt><dd>Example run on 2026-12-03</dd><dt>First found</dt><dd>2026-12-03</dd><dt>Last seen</dt><dd>2026-12-03</dd><dt>Tool text</dt><dd><q lang="en" class="orig">Last USER should not be root</q></dd></dl><div class="fixkasten"><div class="fixkopf">Fix prompt <span class="leer">(for Claude or another AI, ready to copy)</span></div><pre id="fix_X8">In the project `app`, `Dockerfile` line 8: hadolint reports `hadolint/DL3002`. Create a user without special rights in the Dockerfile (for example `RUN adduser --system --uid 10001 app`) and make `USER 10001` the last `USER` line. Check that the program then only writes to folders owned by this user. Show me the change. Then run `werkzeuge/pruefen beispiel-app`.
+
+Rules for this task: Make a restore point first (a commit or a copy). Show me every change before you apply it, and apply it only after I approve. Never print a key, password or access code, not even part of it. Only the owner replaces keys; write down the steps for them.</pre><button type="button" class="kopieren" data-ziel="fix_X8">Copy fix prompt</button></div><p class="klein">Severity: set by the tool, not checked by hand.</p></div></details>
+<h3>Low (1)</h3>
+<details class="befund niedrig" id="b_X4"><summary><span class="tag niedrig">Low</span><span class="titel">X4: GitHub workflow can run several times at once</span><span class=plaks><span class="plak neu">new</span></span></summary><div class="body"><dl><dt>What can happen</dt><dd>Without a limit, several runs of the same workflow can run at the same time. That wastes compute time and can leave a release in a mixed-up state.</dd><dt>What to do</dt><dd>Add a <code>concurrency:</code> block so a new run replaces the old one.</dd><dt>Effort</dt><dd>small</dd><dt>Where</dt><dd><code>app</code>: <code>.github/workflows/ci.yml</code> line 4</dd><dt>Evidence</dt><dd>zizmor, rule <code>zizmor/concurrency-limits</code>, 1 location.</dd><dt>Source</dt><dd>Example run on 2026-12-03</dd><dt>First found</dt><dd>2026-12-03</dd><dt>Last seen</dt><dd>2026-12-03</dd><dt>Tool text</dt><dd><q lang="en" class="orig">insufficient job-level concurrency limits: workflow is missing concurrency setting</q></dd></dl><div class="fixkasten"><div class="fixkopf">Fix prompt <span class="leer">(for Claude or another AI, ready to copy)</span></div><pre id="fix_X4">In the project `app`, `.github/workflows/ci.yml` line 4: add `concurrency:` at the top of the workflow with `group: ${{ github.workflow }}-${{ github.ref }}` and `cancel-in-progress: true` (`false` for release workflows). Show the changes.
+
+Rules for this task: Make a restore point first (a commit or a copy). Show me every change before you apply it, and apply it only after I approve. Never print a key, password or access code, not even part of it. Only the owner replaces keys; write down the steps for them.</pre><button type="button" class="kopieren" data-ziel="fix_X4">Copy fix prompt</button></div><p class="klein">Severity: set by the tool, not checked by hand.</p></div></details>
+
+<h2 id="hinweise">Notes</h2>
+<details class="befund hinweis" id="b_X7"><summary><span class="tag hinweis">Note</span><span class="titel">X7: Package anthropic: only weak signals, no evidence of malware</span><span class=plaks><span class="plak neu">new</span></span></summary><div class="body"><dl><dt>What can happen</dt><dd>GuardDog only reports patterns for <code>anthropic</code> that many legitimate libraries have too (rule: <code>threat-runtime-system-info</code>), for example reading system info or environment variables. On its own that is no sign of malware; no strong signal such as sending data out or hidden code was found.</dd><dt>What to do</dt><dd>Quickly check that the package comes from the known publisher and that the name is right. If so: nothing to do. If you no longer want to see this note, accept it with a reason (<code>werkzeuge/pruefen beispiel-app --akzeptieren &lt;id&gt; &quot;reason&quot;</code>).</dd><dt>Effort</dt><dd>small</dd><dt>Where</dt><dd><code>app</code>: <code>requirements.txt</code></dd><dt>Evidence</dt><dd>GuardDog, anthropic 2.17.0: <code>threat-runtime-system-info</code> (weak signal).</dd><dt>Source</dt><dd>Example run on 2026-12-03</dd><dt>First found</dt><dd>2026-12-03</dd><dt>Last seen</dt><dd>2026-12-03</dd></dl><div class="fixkasten"><div class="fixkopf">Fix prompt <span class="leer">(for Claude or another AI, ready to copy)</span></div><pre id="fix_X7">In the project `app`, file `requirements.txt`: GuardDog only reports the rule `threat-runtime-system-info` for `anthropic` 2.17.0 (weak signal). Do not install or run anything. On the official package page, check the publisher and the source repo, and compare the name with the original. Tell me in two sentences whether the package is genuine; change nothing.
+
+Rules for this task: Make a restore point first (a commit or a copy). Show me every change before you apply it, and apply it only after I approve. Never print a key, password or access code, not even part of it. Only the owner replaces keys; write down the steps for them.</pre><button type="button" class="kopieren" data-ziel="fix_X7">Copy fix prompt</button></div><p class="klein">Severity: set by the tool, not checked by hand.</p></div></details><details class="befund hinweis" id="b_X9"><summary><span class="tag hinweis">Note</span><span class="titel">X9: Dockerfile departs from good practice</span><span class=plaks><span class="plak neu">new</span></span></summary><div class="body"><dl><dt>What can happen</dt><dd>hadolint finds a line in the Dockerfile that weakens security or traceability, for example a base image without a fixed version (<code>latest</code>), packages without fixed versions or commands that swallow errors. The next build can then pull different code into the container without anyone noticing.</dd><dt>What to do</dt><dd>Read hadolint&#x27;s message and change the line as the rule describes (ID DLnnnn or SCnnnn).</dd><dt>Effort</dt><dd>small</dd><dt>Where</dt><dd><code>app</code>: <code>Dockerfile</code> line 8</dd><dt>Evidence</dt><dd>hadolint, rule <code>hadolint/DL3066</code>, 1 location.</dd><dt>Source</dt><dd>Example run on 2026-12-03</dd><dt>First found</dt><dd>2026-12-03</dd><dt>Last seen</dt><dd>2026-12-03</dd><dt>Tool text</dt><dd><q lang="en" class="orig">Non-numeric user-id may not be resolvable by host system</q></dd></dl><div class="fixkasten"><div class="fixkopf">Fix prompt <span class="leer">(for Claude or another AI, ready to copy)</span></div><pre id="fix_X9">In the project `app`, `Dockerfile` line 8: hadolint reports `hadolint/DL3066`. Read the rule in hadolint&#x27;s wiki (https://github.com/hadolint/hadolint/wiki/&lt;ID&gt;) or at ShellCheck for SCnnnn, change only this line accordingly (for example a fixed version for `FROM` and for packages) and show me the change. Then run `werkzeuge/pruefen beispiel-app`.
+
+Rules for this task: Make a restore point first (a commit or a copy). Show me every change before you apply it, and apply it only after I approve. Never print a key, password or access code, not even part of it. Only the owner replaces keys; write down the steps for them.</pre><button type="button" class="kopieren" data-ziel="fix_X9">Copy fix prompt</button></div><p class="klein">Severity: set by the tool, not checked by hand.</p></div></details><details class="befund hinweis" id="b_K1"><summary><span class="tag hinweis">Note</span><span class="titel">K1: AI call site K1 (<code>server/assistent.py:12</code>) without limits</span></summary><div class="body"><dl><dt>What can happen</dt><dd>This code calls a paid language model, and not all limits are visible (Cost limit, Input length check, Output limit). An attacker can then send huge numbers of requests, or very long ones, run up high costs, or get the AI to give answers that do not fit your app.</dd><dt>What to do</dt><dd>Add the missing limits: an output limit in the call, a length limit for the input, a daily and monthly spending cap, and a limit per device. Template: <code>vorlagen/prompt_riegel/</code> (building blocks for the cost cap, length limit and output check).</dd><dt>Effort</dt><dd>medium</dd><dt>Where</dt><dd><code>app</code>: <code>server/assistent.py:12</code> (Anthropic, model <code>claude-haiku-5-5</code>)</dd><dt>Evidence</dt><dd>Output limit: not found (not in the call, at the client, in the function or in the file); Input length check: not found (no length limit in the function, nearby or in the file); Cost limit: not found (no counter, budget or limit in the function, nearby, in the file or in the project)</dd></dl><div class="fixkasten"><div class="fixkopf">Fix prompt <span class="leer">(for Claude or another AI, ready to copy)</span></div><pre id="fix_K1">In the project `app`, at `server/assistent.py` line 12: the language model call shows none of these limits: Cost limit, Input length check, Output limit. Read `vorlagen/prompt_riegel/LIES_MICH.md` for this.
+1. Set a fixed output limit in the call (for example `max_tokens`).
+2. Limit the input to a fixed length before the call.
+3. Add a daily and monthly spending cap in dollars and a limit per device, checked before the call. Agree on the values with me first.
+Show every change before you apply it. Then run `werkzeuge/pruefen beispiel-app`.
+
+Rules for this task: Make a restore point first (a commit or a copy). Show me every change before you apply it, and apply it only after I approve. Never print a key, password or access code, not even part of it. Only the owner replaces keys; write down the steps for them.</pre><button type="button" class="kopieren" data-ziel="fix_K1">Copy fix prompt</button></div><p class="klein">Only patterns in the source code (AI map in the appendix). &quot;not found&quot; does not necessarily mean &quot;missing&quot;; whether a limit applies somewhere else is for a person or an AI to judge.</p></div></details>
+
+<h2 id="keinbefund">Not a finding (with reason)</h2>
+<p class="leer">No entries.</p><h3>Not a finding (triaged automatically)</h3><p class="leer">Filed as noise by fixed rules; does not count toward the grade. Critical messages and secrets are never filed as noise unless the false alarm is proven.</p><div class="table-wrap"><table><thead><tr><th>Where</th><th>Tool and rule</th><th>Reason</th></tr></thead><tbody><tr><td>app: .github/workflows/ci.yml</td><td>zizmor, rule I02 (informational rules)</td><td>Style only in GitHub workflows (workflow without a display name, permissions without a comment). No effect on security.</td></tr></tbody></table></div>
+
+
+<h2 id="kosten">Costs</h2>
+<p><strong>Costs have no upper limit.</strong> There is a paid AI call site, but no limit can be seen: no output limit, no input limit, no limit per day or device. An attacker can send as many long requests as they like.</p>
+<p>What to do: add limits (see the note on the AI call site) and enter them in the profile (section <code>kosten:</code>).</p>
+<p>Prices: Anthropic, Claude API price list (standard tier, first party), as of 2026-11-03; taken from the Claude API reference in Claude Code.</p>
+
+<h2 id="akzeptiert">Accepted on purpose (0)</h2>
+<p class="leer">Nothing accepted on purpose.</p>
+
+<h2 id="behoben">Fixed (0)</h2>
+<p class="leer">No fixed findings yet.</p>
+
+<h2 id="anhang">Appendix: How it was checked</h2>
+<h3>Code version checked</h3><p><code>app</code> local folder <code>beispiel/app</code>, copied 2026-12-04 11:42 (version unknown, not fetched from a Git service)</p>
+<h3>Tool versions</h3>
+<div class="table-wrap"><table><thead><tr><th>Tool</th><th>Version</th></tr></thead><tbody><tr><td>ASH (framework)</td><td>3.8.0</td></tr><tr><td>Betterleaks (Riegel plugin)</td><td>1.10.1</td></tr><tr><td>OSV-Scanner (Riegel plugin)</td><td>2.7.1</td></tr><tr><td>zizmor</td><td>1.33.1</td></tr><tr><td>Opengrep</td><td>2.1.0</td></tr><tr><td>GuardDog (suspicious packages, separate step)</td><td>3.2.0</td></tr><tr><td>hadolint (Dockerfiles, separate step)</td><td>2.15.1</td></tr><tr><td>Opengrep rules patched-codes/semgrep-rules (MIT, Apache-2.0)</td><td>version 2024-07-05, commit 1118d79, SHA-256 1c07a1259e90…</td></tr><tr><td>Opengrep rules MobSF/mobsfscan (LGPL-3.0)</td><td>version 2026-12-01, commit 27ff864, SHA-256 ded7dfa973f7…</td></tr><tr><td>Opengrep rules ajinabraham/njsscan (LGPL-3.0)</td><td>version 2026-10-26, commit 7cf982f, SHA-256 1a2817bc6dc1…</td></tr><tr><td>AI call site detector (Riegel plugin, patterns only)</td><td>0.1.0</td></tr></tbody></table></div>
+<h3>Tools in this run (ran, skipped, failed)</h3><ul><li>Skipped: Website and server: own domain not confirmed (<code>eigene_domains_bestaetigt: true</code> in your settings file or --eigene-domains; only your own systems are checked)</li><li>Skipped: App: no app specified and no app code found</li><li>Ran: AI call site finder; Betterleaks; GuardDog; OSV-Scanner; Opengrep; hadolint; zizmor.</li></ul><h3>How it was checked (with the check command)</h3><ul><li>Example run on 2026-12-03: copy of a local folder (only the copy is checked). Nothing was fetched into or changed in the project folder.</li><li>ASH in local mode with an output folder outside the copy (otherwise ASH writes <code>.ash/ash_output</code> into the checked folder).</li><li>Betterleaks (Riegel plugin): directory mode, 100 percent redaction, no check against providers, the repo&#x27;s ignore files are not used; the report only shows file, line and kind.</li><li>OSV-Scanner (Riegel plugin): results from pinned lock files are findings; results from resolved, unpinned requirements are only notes (assumed version, not proven). Only package names and versions go to osv.dev and deps.dev.</li><li>zizmor in auditor mode, offline, without ignore comments. Opengrep with the free rule sets patched-codes/semgrep-rules, MobSF/mobsfscan, ajinabraham/njsscan (fixed version, checksum verified, not shipped).</li><li>GuardDog (suspicious packages): direct dependencies from <code>requirements.txt</code> and <code>package.json</code> are downloaded from PyPI or npm and only read, never installed or run; rules that only describe capabilities are off. Files with more than 40 direct packages are skipped (with a reason). Triage (rules with reasons in <code>konfig/standard_einordnung.yaml</code>): weak signals alone only lead to a note. Clear signals (for example data theft, remote control, crypto mining) are always a finding, even for well-known packages: a provenance attestation proves where a package comes from, not that it is harmless. Ambiguous signals (which reputable tools also have) are a finding, but only a note for a well-known package. Well-known means: in GuardDog&#x27;s list of the most downloaded packages, or at least 2 years old with at least 50 versions, source repo on github.com, gitlab.com, codeberg.org, bitbucket.org, and this version has a provenance attestation or is at least 7 days old (data from PyPI and npm only). Evidence such as a provenance attestation that does not match always stays a finding.</li><li>hadolint (Dockerfiles): every <code>Dockerfile</code>, <code>Dockerfile.*</code>, <code>*.Dockerfile</code> or <code>Containerfile</code>, without the repo&#x27;s settings and without ignore comments, offline. Severity: error medium, warning low, info and style note; exceptions with a reason in <code>konfig/standard_einordnung.yaml</code>. Without Dockerfiles the step does not apply.</li><li>Whether a tool ran, was skipped or failed is only stated in the list &quot;Tools in this run&quot; and in the overview &quot;What was checked&quot; (one source). A tool with results did run.</li><li>A finding only counts as fixed when the responsible tool ran on the repo and no longer finds it.</li><li>Local folder <code>beispiel/app</code> copied on 2026-12-04 11:42 (6 files); only the copy was checked, nothing in the folder was changed. It is not certain that this is the current state of the project.</li><li>AI call sites: Riegel&#x27;s detector (<code>plugins/ki</code>), only patterns in the source code of Python, Kotlin, Java, Swift, JavaScript and TypeScript; no network, no request to a model, no code run. What only a person or an AI can judge reliably is marked as &quot;to be judged by a person or an AI&quot; in the AI map.</li><li>Skipped folders per tool: Opengrep skips node_modules, build, dist, vendor, .env, .venv, .tox, .npm, .yarn, test, tests by itself (including <code>test</code> and <code>tests</code>). Betterleaks (secrets) reads all files, including those in <code>test</code> and <code>tests</code>; only node_modules, .gradle, .git are skipped (dependencies, caches, Git history). OSV-Scanner only reads lock and package files; zizmor only <code>.github/workflows</code>. For a local folder, the folders skipped in the copy are added (see above).</li><li>Triage (manual and automatic) only applies to the exact location: rule, file and fingerprint of the lines. If the location changes or moves, the result shows up as &quot;check again&quot;. Results without file and line (websites, servers, app parts) have no such location.</li><li>No AI review in this run. Server logic and prompt guards need a code review by a person or an AI.</li><li>Not applicable (not an error): GitHub settings: local folder, no GitHub settings.</li></ul><h3>Changes in this run</h3><ul><li>Detected as fixed: none</li><li>Still open (found again): none</li><li>New: X1, X2, X3, X4, X5, X6, X7, X8, X9</li><li>Check again (triage no longer applies to the location): none</li><li>Not checked in this run: none</li><li>Needs a code review by a person or an AI: none</li><li>Needs a check in the account settings: none</li><li>Known false alarms seen again: none</li><li>Triaged automatically (standard rules): I02 (1)</li></ul><h3>AI map: AI call sites</h3><div class="table-wrap nurscreen"><table><thead><tr><th>No.</th><th>Location</th><th>Provider</th><th>Model</th><th>Function</th><th>Type</th></tr></thead><tbody><tr><td>K1</td><td><code>app/server/assistent.py:12</code></td><td>Anthropic</td><td>claude-haiku-5-5</td><td><code>antworte</code></td><td>Call</td></tr></tbody></table></div><div class="tabliste nurdruck"><div class="tabzeile"><p class="tabtitel"><strong>K1</strong></p><dl><dt>Location</dt><dd><code>app/server/assistent.py:12</code></dd><dt>Provider</dt><dd>Anthropic</dd><dt>Model</dt><dd>claude-haiku-5-5</dd><dt>Function</dt><dd><code>antworte</code></dd><dt>Type</dt><dd>Call</dd></dl></div></div><p>Version: <code>app</code> @ local folder. 1 AI call site, read 2 source files.</p><h3>AI map: prompt guard checklist</h3><div class="table-wrap nurscreen"><table><thead><tr><th>No.</th><th>Tools given to the model</th><th>Output limit</th><th>Input length check</th><th>Fixed answer format</th><th>Canary</th><th>Pre-check</th><th>Cost limit</th><th>Report button</th></tr></thead><tbody><tr><td>K1</td><td>no</td><td>not found</td><td>not found</td><td>not found</td><td>not found</td><td>not found</td><td>not found</td><td>not found</td></tr></tbody></table></div><div class="tabliste nurdruck"><div class="tabzeile"><p class="tabtitel"><strong>K1</strong></p><dl><dt>Tools given to the model</dt><dd>no</dd><dt>Output limit</dt><dd>not found</dd><dt>Input length check</dt><dd>not found</dd><dt>Fixed answer format</dt><dd>not found</dd><dt>Canary</dt><dd>not found</dd><dt>Pre-check</dt><dd>not found</dd><dt>Cost limit</dt><dd>not found</dd><dt>Report button</dt><dd>not found</dd></dl></div></div><h3>AI map: notes and how to read it</h3><ul><li><strong>K1</strong> (<code>server/assistent.py:12</code>): not found: Output limit, Input length check, Fixed answer format, Canary, Pre-check, Cost limit, Report button</li><li>The detector only looks for patterns in the source code (Python, Kotlin, Java, Swift, JavaScript, TypeScript); it does not understand the code.</li><li><strong>present</strong> (for tools <strong>yes</strong>/<strong>no</strong>): a clear match in the call, at the client, in the function or nearby (30 lines); the evidence names file and line.</li><li><strong>not found</strong>: no match in the call, the function, nearby or in the file (for canary, pre-check, cost limit and input length check also not in the rest of the project). This does not prove that it is missing: the protection may sit somewhere else.</li><li><strong>for a person or an AI to judge</strong>: an uncertain match (for example further away, or only a name) or a call whose arguments the detector cannot read. Never guessed as present.</li><li>The report button is searched in the whole project, not per call; every AI call site shows the same value.</li></ul>
+<h3 id="note">How the grade is set</h3>
+<div class="table-wrap"><table><thead><tr><th>Grade</th><th>Rule (open findings)</th></tr></thead><tbody><tr><td><strong>A</strong></td><td>no critical, no high, at most 2 medium</td></tr><tr><td><strong>B</strong></td><td>no critical, no high, 3 or more medium</td></tr><tr><td><strong>C</strong></td><td>no critical, 1 to 2 high</td></tr><tr class=aktuell><td><strong>D</strong></td><td>1 critical, or 3 or more high</td></tr><tr><td><strong>E</strong></td><td>2 or more critical</td></tr></tbody></table></div>
+<p>Low-severity findings and notes do not change the grade. &quot;Open&quot; means status new or open; fixed findings and findings accepted on purpose do not count.</p>
+<p><strong>Accepted on purpose:</strong> You can accept a finding with a reason (<code>werkzeuge/pruefen &lt;project&gt; --akzeptieren &lt;ID&gt; &quot;reason&quot;</code>). It is then listed with the reason and date under &quot;Accepted on purpose&quot; and does not count toward the grade. This only holds for the code as it was: if that location changes, the finding is open again and marked &quot;check again&quot;.</p>
+<p><strong>Severity:</strong> For findings found automatically, the severity comes from the tool and was not checked by hand. If a tool failed, the grade is marked &quot;incomplete&quot;.</p>
+
+<footer>Example report from the Riegel gallery: made-up example app, Example 1: local folder, with Docker. Riegel 0.1.0. Basic check without guarantee. Only findings with evidence; the rest is listed as notes.</footer>
+</div></main>
+<script>
+(function(){
+ var T_KOPIERT="Copied", T_FEHLER="Please select the text and copy it";
+ var h=(location.hash||"").replace("#","").split("&");
+ if(h[0]==="hell"||h[0]==="dunkel"){document.documentElement.setAttribute("data-theme",h[0]);}
+ h.forEach(function(x){if(x.indexOf("auf=")===0){var d=document.getElementById("b_"+x.slice(4));if(d){d.open=true;}}});
+ document.querySelectorAll("button.kopieren").forEach(function(b){
+  b.addEventListener("click",function(){
+   var t=document.getElementById(b.getAttribute("data-ziel")).innerText;
+   function ok(){var o=b.textContent;b.textContent=T_KOPIERT;setTimeout(function(){b.textContent=o;},1800);}
+   function fallback(){var a=document.createElement("textarea");a.value=t;a.style.position="fixed";a.style.opacity="0";document.body.appendChild(a);a.select();try{document.execCommand("copy");ok();}catch(e){b.textContent=T_FEHLER;}document.body.removeChild(a);}
+   if(navigator.clipboard&&window.isSecureContext){navigator.clipboard.writeText(t).then(ok,fallback);}else{fallback();}
+  });
+ });
+})();
+</script>
+</body>
+</html>

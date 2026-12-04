@@ -1,0 +1,23 @@
+#!/bin/sh
+# Copyright 2026 Ali Tonc. License: see LICENSE and LICENSE-ADDITIONAL.md
+# SPDX-License-Identifier: LicenseRef-Riegel
+#
+# Laesst alle Testsuiten laufen und nennt je Suite das Ergebnis (AP-SEC8a). Aufruf: werkzeuge/alle_tests.sh
+# Braucht die Umgebung von `werkzeuge/installieren` (oder die alte in werkzeuge/venv-ash).
+HIER=$(cd "$(dirname "$0")" && pwd)
+BASIS=$(dirname "$HIER")
+if [ -n "$SICHERHEIT_HOME" ]; then W="$SICHERHEIT_HOME"; elif [ -x "$HOME/.sicherheit-werkzeug/venv-ash/bin/python" ]; then W="$HOME/.sicherheit-werkzeug"; else W="$HIER"; fi
+PY="$W/venv-ash/bin/python"
+[ -x "$PY" ] || { echo "Zuerst werkzeuge/installieren ausfuehren." >&2; exit 5; }
+FEHLER=0
+for T in plugins/app/test_app.py plugins/app/test_ios.py plugins/app/test_leicht.py plugins/aussen/test_aussen.py \
+         plugins/bericht_vorlage/test_bauen.py plugins/github/test_github.py plugins/ki/test_angriff_lauf.py \
+         plugins/ki/test_ki_stellen.py plugins/ki/test_kontrollen.py plugins/ki/test_lokal.py plugins/ki/test_steckbrief.py \
+         werkzeuge/test_einordnung.py werkzeuge/test_pruefen.py werkzeuge/test_quellen.py werkzeuge/test_stelle.py \
+         werkzeuge/test_wege.py werkzeuge/test_installieren.py werkzeuge/test_werkzeugstatus.py werkzeuge/test_bericht_teile.py werkzeuge/test_sprache.py werkzeuge/test_aufgaben.py werkzeuge/test_regelsaetze.py werkzeuge/test_dockerdateien.py verteilung/test_verteilung.py\
+         werkzeuge/test_oeffentlich.py; do
+  [ -f "$BASIS/$T" ] || continue
+  R=$(cd "$BASIS/$(dirname "$T")" && "$PY" -I "$(basename "$T")" 2>&1 | tail -3 | tr '\n' ' ')
+  case "$R" in *OK*) printf '%s: OK\n' "$T";; *) printf '%s: FEHLER %s\n' "$T" "$R"; FEHLER=1;; esac
+done
+exit $FEHLER

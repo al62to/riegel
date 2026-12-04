@@ -1,0 +1,175 @@
+# Copyright 2026 Ali Tonc. License: see LICENSE and LICENSE-ADDITIONAL.md
+# SPDX-License-Identifier: LicenseRef-Riegel
+"""Tests fuer Skill, Plugin und Gemini-Erweiterung . Nur Standardbibliothek; `claude plugin validate` nur, wenn claude da ist.
+
+Aufruf:  python3 -I verteilung/test_verteilung.py
+"""
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+HIER = Path(__file__).resolve().parent
+sys.path.insert(0, str(HIER))
+import erzeugen  # noqa: E402
+
+W = erzeugen.WURZEL          # dort liegen die erzeugten Dateien (privat: neben dem Skript, oeffentlich: Wurzel des Repos)
+
+E = erzeugen.einstellung_lesen()
+N = E["name"]
+
+
+def frontmatter(text: str) -> dict:
+    m = re.match(r"---\n(.*?)\n---\n", text, re.S)
+    assert m, "kein Frontmatter"
+    d, schluessel = {}, None
+    for z in m.group(1).split("\n"):
+        if re.match(r"^[a-z-]+:", z):
+            schluessel, _, w = z.partition(":")
+            d[schluessel] = w.strip().lstrip(">-").strip()
+        elif schluessel and z.startswith("  "):
+            d[schluessel] = (d[schluessel] + " " + z.strip()).strip()
+    return d
+
+
+class Konsistenz(unittest.TestCase):
+    def test_dateien_passen_zur_einstellung(self):
+        self.assertEqual(erzeugen.main(["--pruefen"]), 0)
+
+    def test_name_ist_nur_an_einer_stelle(self):
+        """Der Name darf nirgends sonst fest stehen: Vorlagen benutzen nur Platzhalter."""
+        for v in (HIER / "vorlagen").iterdir():
+            t = v.read_text(encoding="utf-8")
+            self.assertNotIn(N + "-tools", t)
+            self.assertNotRegex(t, rf"skills/{re.escape(N)}\b", v.name)
+        self.assertNotIn(N, (HIER / "erzeugen.py").read_text(encoding="utf-8"), "Name im Generator")
+
+    def test_versionen_gleich(self):
+        p = json.loads((W / ".claude-plugin/plugin.json").read_text())
+        m = json.loads((W / ".claude-plugin/marketplace.json").read_text())
+        g = json.loads((W / "gemini-extension.json").read_text())
+        s = frontmatter((W / "skills" / N / "SKILL.md").read_text(encoding="utf-8"))
+        self.assertEqual({p["version"], m["plugins"][0]["version"], g["version"]}, {E["version"]})
+        self.assertIn(E["version"], s["metadata"] if "metadata" in s else (W / "skills" / N / "SKILL.md").read_text())
+        self.assertEqual({p["name"], m["plugins"][0]["name"], g["name"]}, {N})
+
+
+class SkillNachStandard(unittest.TestCase):
+    def setUp(self):
+        self.pfad = W / "skills" / N / "SKILL.md"
+        self.text = self.pfad.read_text(encoding="utf-8")
+        self.fm = frontmatter(self.text)
+
+    def test_pflichtfelder_und_grenzen(self):
+        self.assertRegex(self.fm["name"], r"^[a-z0-9]+(-[a-z0-9]+)*$")
+        self.assertLessEqual(len(self.fm["name"]), 64)
+        self.assertEqual(self.fm["name"], self.pfad.parent.name)   # Name = Ordnername
+        self.assertTrue(0 < len(self.fm["description"]) <= 1024, len(self.fm["description"]))
+        self.assertTrue(0 < len(self.fm["compatibility"]) <= 500)
+        self.assertLess(len(self.text.splitlines()), 500)
+
+    def test_sprache_wird_mitgegeben(self):
+        """AP-SEC9e Teil B2: Die KI ruft einrichten und pruefen mit --sprache in der Sprache des Nutzers auf (sonst Englisch)."""
+        t = self.text
+        self.assertIn("werkzeuge/einrichten my-app --lokal . --ja --sprache en", t)
+        self.assertIn("werkzeuge/pruefen my-app --ordner . --sprache en", t)
+        self.assertIn("`--sprache de` if the user writes German", t)
+        self.assertIn("`--sprache en` for any other language", t)
+        self.assertIn("--sprache", (W / "GEMINI.md").read_text(encoding="utf-8"))
+
+    def test_beschreibung_zweisprachig(self):
+        d = self.fm["description"]
+        self.assertIn("Use when", d)
+        self.assertIn("Deutsch", d)
+
+    def test_reihenfolge_und_regeln(self):
+        t = self.text
+        schritte = [t.index(f"## Step {i}") for i in range(1, 7)]
+        self.assertEqual(schritte, sorted(schritte))
+        # Installation nur nach Erlaubnis: Frage steht vor dem Installationsbefehl
+        self.assertLess(t.index("**Ask for permission.**"), t.index("Only after a yes: `" + E["name"].upper() + "_DIR/werkzeuge/installieren`"))
+        self.assertIn("What:", t); self.assertIn("Where:", t); self.assertIn("How big:", t)
+        for muss in ("einrichten", "--eigene-domains", "werkzeuge/pruefen my-app --ordner .", "one at a time", "follow-up check",
+                     "unvollständig", "Grundstufe", "Never send the user's code", "Never show secret values", "explicit budget limit",
+                     "No active tests against live systems", "Change nothing without a clear yes"):
+            self.assertIn(muss, t)
+        # Websites erst nach Bestaetigung: der Schalter steht nur im Abschnitt mit der Frage
+        self.assertIn("Only on a clear yes", t)
+        self.assertEqual(len(re.findall(r"--eigene-domains", t)), 1)   # nur in Schritt 3, hinter der Frage
+
+    def test_keine_geheimnisse_oder_fremde_adressen(self):
+        for url in re.findall(r"https?://[^\s)`>]+", self.text):
+            self.assertTrue(url.startswith(("https://github.com/" + E["repo"], "https://github.com/")), url)
+        self.assertNotRegex(self.text, r"(?i)api[_-]?key\s*[:=]\s*\S{12,}")
+
+
+class Manifeste(unittest.TestCase):
+    def test_plugin_und_marktplatz(self):
+        p = json.loads((W / ".claude-plugin/plugin.json").read_text())
+        m = json.loads((W / ".claude-plugin/marketplace.json").read_text())
+        self.assertFalse(p["name"].startswith(erzeugen.RESERVIERT_PRAEFIX))
+        self.assertNotIn(m["name"], erzeugen.RESERVIERT_NAMEN)
+        self.assertFalse(m["name"].startswith(erzeugen.RESERVIERT_PRAEFIX))
+        self.assertTrue(m["owner"]["name"])
+        self.assertEqual(m["plugins"][0]["source"], "./")
+        # AP-SEC9f Teil A5: Symbol nur in plugin.json, als relativer Pfad im Plugin; im öffentlichen Repo muss die Datei da sein
+        self.assertRegex(p.get("icon", ""), r"^\./assets/[a-z0-9-]+\.png$")
+        self.assertNotIn("icon", m["plugins"][0])
+        if (W / "assets").is_dir():
+            self.assertTrue((W / p["icon"]).is_file(), p["icon"])
+
+    def test_gemini(self):
+        g = json.loads((W / "gemini-extension.json").read_text())
+        self.assertRegex(g["name"], r"^[a-z0-9-]+$")          # Kleinbuchstaben, Ziffern, Bindestriche
+        self.assertEqual(g["contextFileName"], "GEMINI.md")
+        self.assertTrue((W / g["contextFileName"]).is_file())
+        self.assertTrue((W / "skills" / g["name"] / "SKILL.md").is_file())   # Gemini findet skills/<name>/SKILL.md selbst
+
+
+class Umbenennen(unittest.TestCase):
+    def test_neuer_name_ersetzt_alles(self):
+        with tempfile.TemporaryDirectory() as t:
+            ziel = Path(t) / "verteilung"
+            shutil.copytree(HIER, ziel, ignore=shutil.ignore_patterns("__pycache__"))
+            e = json.loads((ziel / "einstellung.json").read_text())
+            e.update(name="schloss", anzeige="Schloss", marktplatz="schloss-tools", repo="beispielnutzer/schloss",
+                     lizenz="LicenseRef-Schloss", lizenz_text="LicenseRef-Schloss (see LICENSE)")
+            (ziel / "einstellung.json").write_text(json.dumps(e))
+            r = subprocess.run([sys.executable, "-I", str(ziel / "erzeugen.py")], capture_output=True, text=True)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertTrue((ziel / "skills/schloss/SKILL.md").is_file())
+            self.assertFalse((ziel / f"skills/{N}").exists())      # alter, erzeugter Skill-Ordner ist weg
+            for rel in (".claude-plugin/plugin.json", ".claude-plugin/marketplace.json", "gemini-extension.json", "GEMINI.md",
+                        "skills/schloss/SKILL.md"):
+                text = (ziel / rel).read_text(encoding="utf-8")
+                self.assertIn("schloss", text.lower())
+                self.assertFalse(N in text.lower(), "alter Name noch in " + rel)
+            self.assertEqual(subprocess.run([sys.executable, "-I", str(ziel / "erzeugen.py"), "--pruefen"], capture_output=True).returncode, 0)
+
+    def test_reservierter_name_wird_abgelehnt(self):
+        with tempfile.TemporaryDirectory() as t:
+            p = Path(t) / "e.json"
+            for schlecht in ("claude-riegel", "anthropic-x", "Gross", "a--b", "agent-skills"):
+                e = dict(E, name=schlecht)
+                p.write_text(json.dumps(e))
+                with self.assertRaises(ValueError, msg=schlecht):
+                    erzeugen.einstellung_lesen(p)
+
+
+@unittest.skipUnless(shutil.which("claude"), "claude nicht da")
+class ClaudeValidate(unittest.TestCase):
+    def test_validate(self):
+        with tempfile.TemporaryDirectory() as cfg:   # Wegwerf-Einstellungsordner, nie die echte Einrichtung
+            env = dict(os.environ, CLAUDE_CONFIG_DIR=cfg)
+            r = subprocess.run(["claude", "plugin", "validate", str(W)], capture_output=True, text=True, env=env, timeout=120)
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+            self.assertIn("Validation passed", r.stdout + r.stderr)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

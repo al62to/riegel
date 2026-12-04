@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security problem in Riegel itself / Lücke in Riegel selbst
+    url: https://github.com/al62to/riegel/security/advisories/new
+    about: Please report privately, not as a public issue (see SECURITY.md). / Bitte privat melden, nicht als Issue.

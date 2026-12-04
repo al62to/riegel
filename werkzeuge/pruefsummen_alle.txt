@@ -1,0 +1,50 @@
+# Feste Pruefsummen aller Werkzeuge, die werkzeuge/installieren laedt (AP-SEC8a, 03.12.2026).
+# Format: <SHA-256 bzw. Git-Commit bzw. Digest> | <Name> | <Version> | <Plattform> | <Art> | <Quelle> | <Ziel oder Hinweis>
+# Plattformen: darwin-arm64, darwin-x86_64, linux-x86_64, linux-arm64 (Windows nur ueber WSL2 = Linux).
+# Arten: archiv (Download, Summe des Archivs), binaer (Summe der entpackten Datei), datei (Download einer Einzeldatei),
+#        git (Commit, wird mit git rev-parse geprueft), git-datei (Datei im Git-Stand), abbild (Docker-Digest).
+# Quellen: nur github.com (Releases und Git) der Projekte. Archiv- und Dateisummen stimmen mit den offiziellen
+# Listen (Betterleaks checksums.txt, OSV-Scanner SHA256SUMS, hadolint checksums.sha256) bzw. dem GitHub-Digest ueberein (siehe versionen.md).
+# Stimmt eine Summe nicht, bricht installieren ab.
+ca91eb3b006f15478411f235b5e2712fb15cea74f6701ebadc2364efe0af1403 | betterleaks | 1.10.1 | darwin-arm64 | archiv | https://github.com/betterleaks/betterleaks/releases/download/v1.10.1/betterleaks_1.10.1_darwin_arm64.tar.gz | betterleaks
+13ac5109fa85a590c7ba6e7f130311e0c60a2bf582c3aac073176c93b46621a8 | betterleaks | 1.10.1 | darwin-arm64 | binaer | betterleaks | aus dem geprueften Archiv entpackt
+1ae2e3885d161918d8ad2e911e205e73f0d9ffba52c85b38126586c52d355ef4 | betterleaks | 1.10.1 | darwin-x86_64 | archiv | https://github.com/betterleaks/betterleaks/releases/download/v1.10.1/betterleaks_1.10.1_darwin_x64.tar.gz | betterleaks
+d09400141ae0a155666f22ab974cff27c409c2c968445f7f0fc5958c4c5de62b | betterleaks | 1.10.1 | darwin-x86_64 | binaer | betterleaks | aus dem geprueften Archiv entpackt
+c174b42d7aa60caf58c0c3e555c0e4bed01fe6b0d99a412bce777b5af4ce913e | betterleaks | 1.10.1 | linux-x86_64 | archiv | https://github.com/betterleaks/betterleaks/releases/download/v1.10.1/betterleaks_1.10.1_linux_x64.tar.gz | betterleaks
+506082605cad984abd6ecf979a5f00fd6d701bc3ab2104a6029b1d068b3e320c | betterleaks | 1.10.1 | linux-x86_64 | binaer | betterleaks | aus dem geprueften Archiv entpackt
+62a63199f9f61a6b5e5a6f58f048493db20fbc8c770014f4d903a4d97886e1bf | betterleaks | 1.10.1 | linux-arm64 | archiv | https://github.com/betterleaks/betterleaks/releases/download/v1.10.1/betterleaks_1.10.1_linux_arm64.tar.gz | betterleaks
+a83657a5747c35ed35e0ef9a8a3d60ded4b29713e27856c2fbe7c63a1b972cb0 | betterleaks | 1.10.1 | linux-arm64 | binaer | betterleaks | aus dem geprueften Archiv entpackt
+b22c02877a811c8f78956e8643efa554932b7378f590d13f8e97d4e9448a29f3 | osv-scanner | 2.7.1 | darwin-arm64 | datei | https://github.com/google/osv-scanner/releases/download/v2.7.1/osv-scanner_darwin_arm64 | osv-scanner
+b8420d5485ba792626315f1bf9a5a2046e971d38eea75bf9090c38852dbc3b1b | osv-scanner | 2.7.1 | darwin-x86_64 | datei | https://github.com/google/osv-scanner/releases/download/v2.7.1/osv-scanner_darwin_amd64 | osv-scanner
+fb7dab19a8bd9bbe5c3189f09d4b7ee1820c9553a23bac202648a56efd2f6ee8 | osv-scanner | 2.7.1 | linux-x86_64 | datei | https://github.com/google/osv-scanner/releases/download/v2.7.1/osv-scanner_linux_amd64 | osv-scanner
+983d22fbad9724514e3fcc6acc83b5fa64c5ffa6b0d9f510028f22c1b223ff81 | osv-scanner | 2.7.1 | linux-arm64 | datei | https://github.com/google/osv-scanner/releases/download/v2.7.1/osv-scanner_linux_arm64 | osv-scanner
+68516d45723aac36e9c87c47d56e8418009fcb919c6ceb44514d85b9d0c1c011 | zizmor | 1.33.1 | darwin-arm64 | archiv | https://github.com/zizmorcore/zizmor/releases/download/v1.33.1/zizmor-aarch64-apple-darwin.tar.gz | zizmor
+04a7c30003b740ec295fe81cbd1b2f0c6fa02839f10fa715ad64c70e930ae471 | zizmor | 1.33.1 | darwin-arm64 | binaer | zizmor | aus dem geprueften Archiv entpackt
+8b609d38243c6dd6ddd29bf93d02d886eb507383fe4735b1cde73e66e4de4f29 | zizmor | 1.33.1 | darwin-x86_64 | archiv | https://github.com/zizmorcore/zizmor/releases/download/v1.33.1/zizmor-x86_64-apple-darwin.tar.gz | zizmor
+0f44d0338b15a8052ab231492189c5590fa60adc1e0af0e877c3fcaabd3567df | zizmor | 1.33.1 | darwin-x86_64 | binaer | zizmor | aus dem geprueften Archiv entpackt
+3e6a301c7a820a2501915f5a9de8c0486da82bdec7965f068477538a98743d43 | zizmor | 1.33.1 | linux-x86_64 | archiv | https://github.com/zizmorcore/zizmor/releases/download/v1.33.1/zizmor-x86_64-unknown-linux-gnu.tar.gz | zizmor
+14970ef52920b926a53cd858ca98dced1c85c5b06415cc8a9298a641a41cb772 | zizmor | 1.33.1 | linux-x86_64 | binaer | zizmor | aus dem geprueften Archiv entpackt
+aa487c792a7cbbe86e4f8dccd3b66de33b3b51813c090aaa0842d7ea08a3fc35 | zizmor | 1.33.1 | linux-arm64 | archiv | https://github.com/zizmorcore/zizmor/releases/download/v1.33.1/zizmor-aarch64-unknown-linux-gnu.tar.gz | zizmor
+9e28bef1be594d183839b699524fbc77ecf7fc743dbcccd7f98d0b7a33b2674f | zizmor | 1.33.1 | linux-arm64 | binaer | zizmor | aus dem geprueften Archiv entpackt
+0beb60121c3f1702c0aee34c0a7ca02599902f16676f54e4a95f317838f19bdd | opengrep | 2.1.0 | darwin-arm64 | datei | https://github.com/opengrep/opengrep/releases/download/v2.1.0/opengrep_osx_arm64 | opengrep
+4009b6fa5c45e027835b54837eedf7aa5ea7d778c77a9f98f27cfbc463b2a0da | opengrep | 2.1.0 | darwin-x86_64 | datei | https://github.com/opengrep/opengrep/releases/download/v2.1.0/opengrep_osx_x86 | opengrep
+d6a68a84c01a3d8ee933f60847decf1b4d0fd7791a26833b32b95922baf28974 | opengrep | 2.1.0 | linux-x86_64 | datei | https://github.com/opengrep/opengrep/releases/download/v2.1.0/opengrep_linux_x86 | opengrep
+3abfc87d66f208efd143a1b408d489af934cea7d9968ab1f37dca001f9886092 | opengrep | 2.1.0 | linux-arm64 | datei | https://github.com/opengrep/opengrep/releases/download/v2.1.0/opengrep_linux_aarch64 | opengrep
+5c09f3213f8e40406abe048233d985eebef336d4a6a20021be47fadb6cf480a2 | hadolint | 2.15.1 | darwin-arm64 | datei | https://github.com/hadolint/hadolint/releases/download/v2.15.1/hadolint-macos-arm64 | hadolint
+ffe9bb18b23d5ed1eae50237aecdbb523d016e96da0bd4e7aa432040acfc3fde | hadolint | 2.15.1 | darwin-x86_64 | datei | https://github.com/hadolint/hadolint/releases/download/v2.15.1/hadolint-macos-x86_64 | hadolint
+c7187db94eeeeca956519a6af171adc31453941a1e777961f6e680f697c8c507 | hadolint | 2.15.1 | linux-x86_64 | datei | https://github.com/hadolint/hadolint/releases/download/v2.15.1/hadolint-linux-x86_64 | hadolint
+f6198ef8090f404dbb771abfee086eb8c48ac177f30da7fd3510aca35b344b5d | hadolint | 2.15.1 | linux-arm64 | datei | https://github.com/hadolint/hadolint/releases/download/v2.15.1/hadolint-linux-arm64 | hadolint
+a099cfa1543f55593bc2ed16a70a7c67fe54b1747bb7301f37fdfd6d91028e29 | bundletool | 1.18.3 | alle | datei | https://github.com/google/bundletool/releases/download/1.18.3/bundletool-all-1.18.3.jar | bundletool-all.jar
+f356ca77388a4c58bcf25d904a21121ab8872a66 | ash | 3.8.0 | alle | git | https://github.com/awslabs/automated-security-helper | ash-src
+3ff86c43f94cb7c9364be7f89249eb6bbac32d254ab4dc19fd496c32a4cd65f6 | ash-uv.lock | 3.8.0 | alle | git-datei | uv.lock | ash-src/uv.lock
+4f17be931a9d60f3f987975aea8221f1a8eaf7aa | testssl | 3.2.5 | alle | git | https://github.com/testssl/testssl.sh | testssl
+cf49497b6c43bd3b906a017a91ea87a8ca73d0f8682bf947f802f4df04acecb3 | testssl.sh | 3.2.5 | alle | git-datei | testssl.sh | testssl/testssl.sh
+sha256:14646df326970ba21558c3c67e0a4ab9e9d92f7938ecb7b1a780c8cc536e16b0 | mobsf | 4.6.9 | alle | abbild | opensecurity/mobile-security-framework-mobsf | nur Stufe mit Docker (wird von pruefen mit docker image inspect geprueft)
+# Freie Regelsaetze fuer Opengrep (AP-SEC9g): fester Commit (git) und SHA-256 ueber den Inhalt (regeln, siehe werkzeuge/regelsaetze.py).
+# Nicht mitgeliefert; installieren holt sie von GitHub. Lizenzen: patched MIT und Apache-2.0, mobsfscan und njsscan LGPL-3.0.
+1118d79823ae756534678378a4aac0cbfa5d3041 | regeln-patched | 2024-07-05 | alle | git | https://github.com/patched-codes/semgrep-rules | regeln/patched
+1c07a1259e9066f2ea3e0a7ff21f9efbcb4fcd8836b6b773e1a81096e6e9e818 | regeln-patched | 2024-07-05 | alle | regeln | python,java,javascript,go,csharp,scala | Summe ueber den Inhalt (269 Dateien)
+27ff864318c5e3bf122295ad2553b441a948a3e3 | regeln-mobsfscan | 2026-12-01 | alle | git | https://github.com/MobSF/mobsfscan | regeln/mobsfscan
+ded7dfa973f7f724d3d96ba96c2107142f7d9f2006170b5e87a073b811e05c4a | regeln-mobsfscan | 2026-12-01 | alle | regeln | mobsfscan/rules/semgrep | Summe ueber den Inhalt (75 Dateien)
+7cf982f07d1b04f32951b532e296b705ba370a46 | regeln-njsscan | 2026-10-26 | alle | git | https://github.com/ajinabraham/njsscan | regeln/njsscan
+1a2817bc6dc17ed2e55903bba37f3e0b65e6262a1e710a2573e8fa2ee6a874e4 | regeln-njsscan | 2026-10-26 | alle | regeln | njsscan/rules/semantic_grep | Summe ueber den Inhalt (68 Dateien)

@@ -1,0 +1,246 @@
+CGesamtnote C
+Stand <DATUM>
+Übersicht
+Was geprüft wurde
+Befunde
+Kosten
+Akzeptiert (0)
+Behoben (0)
+Wie geprüft
+Beispiel-App (Variante 5: nur App (erfundenes iPhone-Archiv))Geprüft am <DATUM>
+GrundstufeKeine kritischen BefundeHöchste offene Schwere: hoch
+Sicherheitsbericht Beispiel-App
+C
+Grundstufe
+Note C (Code nicht geprüft). Offen: 0 kritische und 1 hoher Befund.
+Kritisch 0Hoch 1Mittel 3Niedrig 0
+Schlimmster Tag
+nicht geprüft
+kein Code angegeben
+Offen
+4
+Status neu oder offen
+Behoben
+0
+noch keine
+Geprüfte Bereiche
+1 von 14
+Übersicht „Was geprüft wurde“
+Grundstufe. Ohne Docker (auf Wunsch abgeschaltet mit --ohne-docker). Quelle: nur iPhone-App, ohne Code. Geprüft: iPhone-App. Was nicht geprüft wurde und warum, steht in der Übersicht „Was geprüft wurde“. Die App bekam nur die leichte Prüfung; die tiefe Prüfung mit MobSF braucht Docker (am Mac auch colima).
+Hoch 1Mittel 3
+Kurzfassung
+Code nicht geprüft. Es wurde keine Code-Quelle angegeben; der Bericht gilt nur für die iPhone-App.
+Offen: 0 kritische und 1 hoher Befund. Neu: 4 Befunde (X1 bis X4).
+Offen (4): X1 (mittel), X2 (mittel), X3 (hoch), X4 (mittel)
+Stufe: Grundstufe, ohne MobSF (auf Wunsch abgeschaltet mit --ohne-docker). Die App wurde leicht geprüft (iPhone: Info.plist, Entitlements, Datenschutz-Manifest, Geheimnisse). Mit Docker (am Mac auch colima) käme die tiefe Prüfung mit MobSF dazu.
+App: iPhone-Archiv (erste Prüfung) in der Grundstufe (ohne MobSF) mit Betterleaks geprüft.
+Was geprüft wurde
+Bereich
+Stand
+Was und warum
+Code
+nicht geprüft
+kein Code angegeben (nur iPhone-App)
+Geheimnisse
+nicht geprüft
+kein Code angegeben (nur iPhone-App)
+Abhängigkeiten
+nicht geprüft
+kein Code angegeben (nur iPhone-App)
+Verdächtige Pakete
+nicht geprüft
+kein Code angegeben (nur iPhone-App)
+GitHub-Abläufe
+nicht geprüft
+kein Code angegeben (nur iPhone-App)
+Dockerfiles
+nicht geprüft
+kein Code angegeben (nur iPhone-App)
+GitHub-Einstellungen
+nicht geprüft
+Teil github nicht gewählt (Option --teile)
+Website
+nicht geprüft
+keine Website angegeben
+Server
+nicht geprüft
+keine Server-Adresse angegeben
+Android-App
+nicht vorhanden
+keine App angegeben
+iPhone-App
+geprüft
+leichte Prüfung (Grundstufe, ohne MobSF)
+KI-Stellen
+nicht geprüft
+kein Code angegeben
+Kosten
+nicht geprüft
+kein Code angegeben
+Echtheitsprüfung der App
+nicht geprüft
+kein Code angegeben
+Befunde mit Fix-Aufträgen
+Nach Schwere sortiert. Ein Klick auf eine Karte klappt sie auf.
+Kritisch (0)
+Keine belegbaren Befunde.
+Hoch (1)
+HochX3: iPhone-App: App ist als Testfassung gebautneu
+Was kann passieren
+Die Release-Datei ist für die Fehlersuche eingestellt. Damit kann man sich auf jedem Gerät an die laufende App hängen, Daten auslesen und den Ablauf ändern.
+Was tun
+Die Release-Fassung mit dem Verteilungs-Profil archivieren.
+Aufwand
+klein
+Ort
+iPhone-App (Release-Datei): Entitlements
+Beleg
+iPhone-Prüfung, Regel ios-entitlement-get-task-allow, 1 Stelle. get-task-allow ist gesetzt: Die Release-Fassung lässt sich von außen anhängen und auslesen (Debug-Fassung).
+Quelle
+Beispiel-Lauf vom <DATUM>
+Erstmals gefunden
+<DATUM>
+Zuletzt gesehen
+<DATUM>
+Fix-Auftrag (für Claude oder eine andere KI, zum Kopieren)
+Im Build der App (`Entitlements`): mit dem Verteilungs-Profil archivieren (kein `get-task-allow`, `aps-environment` = production). Nichts selbst hochladen. Änderungen zeigen.
+Regeln für diesen Auftrag: Vorher einen Sicherungspunkt setzen (Commit oder Kopie). Jede Änderung vor dem Einbau zeigen und erst nach Freigabe einbauen. Nie einen Schlüssel, ein Passwort oder einen Zugangscode ausgeben, auch nicht teilweise. Schlüssel tauscht nur der Besitzer selbst; schreib ihm dafür die Schritte auf.
+Fix-Auftrag kopieren
+Schwere: vom Werkzeug, nicht von Hand geprüft.
+Mittel (3)
+MittelX1: iPhone-App: Profil oder Zertifikat der iPhone-App läuft abneu
+Was kann passieren
+Läuft das Bereitstellungsprofil oder das Signaturzertifikat ab, lässt sich die App nicht mehr neu signieren oder verteilen; Testfassungen starten dann nicht mehr.
+Was tun
+Rechtzeitig im Apple-Entwicklerkonto erneuern (das macht der Besitzer) und das Archiv neu erstellen.
+Aufwand
+klein
+Ort
+iPhone-App (Release-Datei): embedded.mobileprovision
+Beleg
+Ablauf Profil und Zertifikat (iPhone), Regel profil-laeuft-ab, 1 Stelle. Das Bereitstellungsprofil läuft am <DATUM> ab (in 17 Tagen).
+Quelle
+Beispiel-Lauf vom <DATUM>
+Erstmals gefunden
+<DATUM>
+Zuletzt gesehen
+<DATUM>
+Fix-Auftrag (für Claude oder eine andere KI, zum Kopieren)
+Für die iPhone-App (`embedded.mobileprovision`): dem Besitzer aufschreiben, welches Profil bzw. Zertifikat wann abläuft und wie er es im Apple-Entwicklerkonto erneuert. Selbst nichts am Konto ändern. Danach das Archiv mit dem neuen Profil erstellen.
+Regeln für diesen Auftrag: Vorher einen Sicherungspunkt setzen (Commit oder Kopie). Jede Änderung vor dem Einbau zeigen und erst nach Freigabe einbauen. Nie einen Schlüssel, ein Passwort oder einen Zugangscode ausgeben, auch nicht teilweise. Schlüssel tauscht nur der Besitzer selbst; schreib ihm dafür die Schritte auf.
+Fix-Auftrag kopieren
+Schwere: vom Werkzeug, nicht von Hand geprüft.
+MittelX2: iPhone-App: App erlaubt unverschlüsselte Verbindungenneu
+Was kann passieren
+Die App darf Daten ohne Verschlüsselung senden. Im selben WLAN kann jemand mitlesen oder Antworten fälschen.
+Was tun
+Unverschlüsselten Verkehr abschalten (keine ATS-Ausnahme).
+Aufwand
+klein
+Ort
+iPhone-App (Release-Datei): Info.plist
+Beleg
+iPhone-Prüfung, Regel ios-ats-alles-erlaubt, 1 Stelle. App Transport Security ist ausgeschaltet (NSAllowsArbitraryLoads): unverschlüsselte Verbindungen sind erlaubt.
+Quelle
+Beispiel-Lauf vom <DATUM>
+Erstmals gefunden
+<DATUM>
+Zuletzt gesehen
+<DATUM>
+Fix-Auftrag (für Claude oder eine andere KI, zum Kopieren)
+In der App (`Info.plist`): die ATS-Ausnahmen (`NSAllowsArbitraryLoads`, `NSExceptionAllowsInsecureHTTPLoads`) aus der `Info.plist` entfernen. Alle Server-Adressen auf `https://` prüfen. Änderungen zeigen.
+Regeln für diesen Auftrag: Vorher einen Sicherungspunkt setzen (Commit oder Kopie). Jede Änderung vor dem Einbau zeigen und erst nach Freigabe einbauen. Nie einen Schlüssel, ein Passwort oder einen Zugangscode ausgeben, auch nicht teilweise. Schlüssel tauscht nur der Besitzer selbst; schreib ihm dafür die Schritte auf.
+Fix-Auftrag kopieren
+Schwere: vom Werkzeug, nicht von Hand geprüft.
+MittelX4: iPhone-App: Datenschutz-Angaben der App fehlen oder passen nichtneu
+Was kann passieren
+Das Datenschutz-Manifest der iPhone-App fehlt oder ist unvollständig. Apple lehnt solche Apps ab, und Nutzer erfahren nicht, welche Daten gesammelt werden.
+Was tun
+PrivacyInfo.xcprivacy anlegen bzw. vervollständigen (Gründe für benutzte Schnittstellen, Tracking-Angaben).
+Aufwand
+mittel
+Ort
+iPhone-App (Release-Datei): PrivacyInfo.xcprivacy
+Beleg
+iPhone-Prüfung, Regel ios-datenschutz-manifest-fehlt, 1 Stelle. Die App enthält kein Datenschutz-Manifest (PrivacyInfo.xcprivacy); Apple verlangt es für Apps, die bestimmte Systemabfragen nutzen.
+Quelle
+Beispiel-Lauf vom <DATUM>
+Erstmals gefunden
+<DATUM>
+Zuletzt gesehen
+<DATUM>
+Fix-Auftrag (für Claude oder eine andere KI, zum Kopieren)
+In der iPhone-App: `PrivacyInfo.xcprivacy` anlegen oder ergänzen (`ios-datenschutz-manifest-fehlt`); für jede benutzte Schnittstelle mit Begründungspflicht den passenden Grund-Code eintragen und die Angaben mit der Datenschutzerklärung abgleichen. Änderungen zeigen.
+Regeln für diesen Auftrag: Vorher einen Sicherungspunkt setzen (Commit oder Kopie). Jede Änderung vor dem Einbau zeigen und erst nach Freigabe einbauen. Nie einen Schlüssel, ein Passwort oder einen Zugangscode ausgeben, auch nicht teilweise. Schlüssel tauscht nur der Besitzer selbst; schreib ihm dafür die Schritte auf.
+Fix-Auftrag kopieren
+Schwere: vom Werkzeug, nicht von Hand geprüft.
+Niedrig (0)
+Keine belegbaren Befunde.
+Hinweise
+Keine Hinweise.
+Kein Befund (mit Begründung)
+Keine Einträge.
+Kosten
+Kosten nicht geprüft: es gibt keine Code-Quelle.
+Bewusst akzeptiert (0)
+Nichts bewusst akzeptiert.
+Behoben (0)
+Noch keine behobenen Befunde.
+Anhang: Wie geprüft
+Prüfstand
+Code nicht geprüft (keine Code-Quelle; geprüft wurde nur die iPhone-App).
+Werkzeug-Versionen
+Werkzeug
+Version
+Betterleaks über die iPhone-App (eigenes Plugin)
+1.10.1
+Werkzeuge in diesem Lauf (gelaufen, übersprungen, ausgefallen)
+Übersprungen: App: MobSF, Grundstufe ohne Docker: auf Wunsch abgeschaltet mit --ohne-docker
+Gelaufen: Ablauf Profil und Zertifikat (iPhone); Betterleaks (iPhone); iPhone-Prüfung.
+Wie geprüft (Lauf mit werkzeuge/pruefen)
+Beispiel-Lauf vom <DATUM>: Code nicht geprüft (keine Code-Quelle angegeben).
+App (Grundstufe, ohne MobSF): iPhone: vorhandenes Xcode-Archiv nur gelesen und als Kopie geprüft (nichts gebaut, nichts signiert): Info.plist, Entitlements, Datenschutz-Manifest und Betterleaks über die .app. Werte von Schlüsseln werden nicht übernommen.
+Keine KI-Prüfung in diesem Lauf. Server-Logik und Prompt-Riegel braucht eine Code-Prüfung durch einen Menschen oder eine KI.
+Änderungen in diesem Lauf
+Behoben erkannt: keine
+Weiter offen (wieder gefunden): keine
+Neu: X1, X2, X3, X4
+Neu prüfen (Einordnung gilt nicht mehr für die Stelle): keine
+Nicht in diesem Lauf geprüft: keine
+Braucht Code-Prüfung durch einen Menschen oder eine KI: keine
+Braucht einen Blick ins Konto: keine
+Bekannte Fehlalarme wieder gesehen: keine
+Automatisch eingeordnet (Standard-Regeln): keine
+App: Ergebnisse dieses Laufs
+Archiv: Version 1.0 (Build 1), Fingerabdruck <COMMIT>…
+Ablauf Bereitstellungsprofil: läuft am <DATUM> ab, in 17 Tagen
+Ablauf Signaturzertifikat: kein Zertifikat im Profil
+App Transport Security: Ausnahmen gesetzt: alles erlaubt
+URL-Schemata der App: keine eigenen
+Abfragbare fremde Schemata: keine
+Berechtigungstexte: 1: NSCameraUsageDescription
+Hintergrundmodi: keine
+Mindest-iOS: 17.0
+Entitlements: 2: application-identifier, get-task-allow
+Zugeordnete Domains (Universal Links): keine
+Datenschutz-Manifest: nicht vorhanden
+Eingebettete Bibliotheken (Frameworks in der App): keine (alles statisch gebunden; Lücken in Lockfiles prüft der Code-Teil mit OSV-Scanner)
+Betterleaks über die .app: 0 Treffer
+Stufe: Grundstufe, ohne MobSF (kein Docker): Info.plist, Entitlements, Datenschutz-Manifest, Betterleaks
+Wie die Note entsteht
+Note
+Regel (offene Befunde)
+A
+keine kritischen, keine hohen, höchstens 2 mittlere
+B
+keine kritischen, keine hohen, 3 oder mehr mittlere
+C
+keine kritischen, 1 bis 2 hohe
+D
+1 kritischer oder 3 und mehr hohe
+E
+2 oder mehr kritische
+Niedrige Befunde und Hinweise ändern die Note nicht. „Offen“ heißt Status neu oder offen; behobene und bewusst akzeptierte Befunde zählen nicht.
+Bewusst akzeptiert: Der Besitzer kann einen Befund mit Begründung annehmen (werkzeuge/pruefen <projekt> --akzeptieren <Kennung> "Begründung"). Er steht dann mit Begründung und Datum unter „Bewusst akzeptiert“ und zählt nicht zur Note. Das gilt nur für die Stelle von damals: Ändert sie sich, wird der Befund wieder offen und als „neu prüfen“ gekennzeichnet.
+Schwere: Bei automatisch gefundenen Befunden stammt die Schwere vom Werkzeug und ist nicht von Hand geprüft. Ist ein Werkzeug ausgefallen, steht neben der Note „unvollständig“.
+Beispielbericht der Galerie von Riegel: erfundene Beispiel-App, Variante 5: nur App (erfundenes iPhone-Archiv). Riegel 0.1.0. Grundprüfung ohne Garantie. Nur belegbare Befunde; der Rest steht als Hinweis.

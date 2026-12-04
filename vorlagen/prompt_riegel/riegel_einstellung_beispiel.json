@@ -1,0 +1,22 @@
+{
+  "_hinweis": "Beispiel fuer eine Traum- und Kartendeutung. Werte an das eigene Projekt anpassen; Schluessel wie im Steckbrief. Kein Geheimnis in dieser Datei.",
+  "erwartete_form": {
+    "felder": ["art", "text"],
+    "art_werte": ["deutung", "krise", "hinweis", "ersatz", "limit", "nicht_verfuegbar"],
+    "zusaetzlich_erlaubt": ["verbraucht"],
+    "text_feld": "text"
+  },
+  "ausgang": {
+    "max_zeichen_je_feld": {"text": 1200},
+    "verboten": {
+      "zahlenreihen": true,
+      "links": true,
+      "mailadressen": true,
+      "telefonnummern": true,
+      "programmcode": true,
+      "anweisungstext_ab_woertern": 12
+    },
+    "hilfetext_arten": ["krise"],
+    "sprache_pruefen": true
+  }
+}
