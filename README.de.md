@@ -96,10 +96,10 @@ gibt es eine freiwillige Plakette; was sie sagt und was nicht: [PLAKETTE.md](PLA
 
 ## Einrichten und starten
 
-Braucht Python 3.10 bis 3.14 (mit venv) und Git. macOS und Linux (arm64, x86_64); unter Windows über WSL2.
-Getestet mit Python 3.13 und 3.14. Ist nur Python 3.14 da, lädt der Installer ein festes Python 3.13
+Braucht Python 3.10 oder neuer (mit venv) und Git. macOS und Linux (arm64, x86_64); unter Windows über WSL2.
+Getestet mit Python 3.13, 3.14 und 3.15. Ist kein Python 3.10 bis 3.13 da, lädt der Installer ein festes Python 3.13
 (python-build-standalone, mit SHA-256 geprüft, etwa 25 MB Download) in seinen eigenen Ordner, nur für die Prüfprogramme,
-weil es GuardDog für 3.14 noch nicht als fertiges Paket gibt. Systemweit wird nichts installiert.
+weil es GuardDog für 3.14 und neuer noch nicht als fertiges Paket gibt. Systemweit wird nichts installiert.
 
     git clone https://github.com/al62to/riegel
     cd riegel

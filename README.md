@@ -96,10 +96,10 @@ badge; what it means and what it does not: [PLAKETTE.md](PLAKETTE.md).
 
 ## Install and run
 
-Needs Python 3.10 to 3.14 (with venv) and Git. macOS and Linux (arm64, x86_64); on Windows use WSL2.
-Tested with Python 3.13 and 3.14. If only Python 3.14 is installed, the installer downloads a fixed Python 3.13
+Needs Python 3.10 or newer (with venv) and Git. macOS and Linux (arm64, x86_64); on Windows use WSL2.
+Tested with Python 3.13, 3.14 and 3.15. If no Python 3.10 to 3.13 is installed, the installer downloads a fixed Python 3.13
 (python-build-standalone, checked by SHA-256, about 25 MB download) into its own folder, only for the checking programs,
-because GuardDog has no ready-made packages for 3.14 yet. Nothing is installed system-wide.
+because GuardDog has no ready-made packages for 3.14 and newer yet. Nothing is installed system-wide.
 
     git clone https://github.com/al62to/riegel
     cd riegel

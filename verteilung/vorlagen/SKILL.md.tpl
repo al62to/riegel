@@ -9,7 +9,7 @@ description: >-
   "pruef meine App auf Sicherheit", "ist mein Repo sicher?", "Sicherheitscheck".
 license: @@LIZENZ_TEXT@@
 compatibility: >-
-  macOS or Linux (Windows only through WSL2), Python 3.10 to 3.14 with venv and pip, git, about 3 GB free disk, network
+  macOS or Linux (Windows only through WSL2), Python 3.10 or newer with venv and pip, git, about 3 GB free disk, network
   access to github.com for the one-time install. Docker is optional (adds the deep app check). Chrome is optional (adds a PDF).
 metadata:
   author: @@AUTOR@@

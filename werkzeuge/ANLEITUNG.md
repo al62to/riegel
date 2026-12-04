@@ -13,7 +13,7 @@ Danach kann man sofort prüfen, zum Beispiel den Ordner, in dem man gerade arbei
     werkzeuge/pruefen meine-app --ordner .
     werkzeuge/pruefen meine-app --git https://github.com/BESITZER/NAME
 
-**Was `installieren` tut.** Es prüft zuerst, ob Python (3.10 bis 3.14, mit dem Zusatzpaket `venv`), `git` und etwa 3 GB freier Platz da sind,
+**Was `installieren` tut.** Es prüft zuerst, ob Python (3.10 oder neuer, mit dem Zusatzpaket `venv`), `git` und etwa 3 GB freier Platz da sind,
 und sagt in einfachen Worten, was fehlt und wie man es bekommt (macOS: `brew install python@3.13`; Linux: `sudo apt install python3 python3-venv git`).
 Dann erkennt es Betriebssystem und Prozessor, lädt die passenden Programme der festen Versionen (Betterleaks, OSV-Scanner, zizmor, Opengrep, hadolint) und holt ASH
 und testssl.sh von GitHub über feste Commits. Jede Datei wird gegen die Prüfsumme in `werkzeuge/pruefsummen_alle.txt` geprüft; stimmt eine nicht,

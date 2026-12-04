@@ -9,7 +9,7 @@ Run this once in the project folder:
 
     werkzeuge/installieren
 
-It checks that Python (3.10 to 3.14, with `venv`), `git` and about 3 GB of free space are available, and tells you what is missing.
+It checks that Python (3.10 or newer, with `venv`), `git` and about 3 GB of free space are available, and tells you what is missing.
 Then it downloads the checking tools in fixed versions and verifies every file against a checksum. No `sudo`, nothing in system
 folders: everything goes into `~/.sicherheit-werkzeug` (about 850 MB). To remove it: `werkzeuge/deinstallieren`.
 macOS and Linux; on Windows use WSL2.

@@ -183,7 +183,7 @@ class Einrichten(unittest.TestCase):
 
 class Voraussetzungen(unittest.TestCase):
     def test_git_und_python_fehlen(self):
-        with tempfile.TemporaryDirectory() as t, mock.patch.object(ins, "python_finden", return_value=(None, "Es fehlt Python in der Version 3.10 bis 3.14.")), \
+        with tempfile.TemporaryDirectory() as t, mock.patch.object(ins, "python_finden", return_value=(None, "Es fehlt Python ab Version 3.10.")), \
                 mock.patch("shutil.which", return_value=None):
             with self.assertRaises(ins.Abbruch) as c:
                 ins.voraussetzungen(Path(t) / "ziel")
@@ -335,6 +335,51 @@ class WerkzeugPython(unittest.TestCase):
     def test_reihenfolge_314_zuletzt(self):
         self.assertEqual(ins.PYTHON_REIHENFOLGE[-1], "3.14")
         self.assertEqual(ins.PYTHON_REIHENFOLGE[0], "3.13")
+
+
+class PythonVersionen(unittest.TestCase):
+    """AP-SEC11c: jedes Python ab 3.10 wird angenommen, ohne obere Grenze (Attrappen im PATH)."""
+    def _suche(self, namen_und_versionen):
+        with tempfile.TemporaryDirectory() as t:
+            for name, v in namen_und_versionen:
+                f = Path(t) / name
+                f.write_text(f"#!/bin/sh\necho {v}\n")
+                f.chmod(0o755)
+            with mock.patch.dict(os.environ, {"PATH": t}), mock.patch.object(sys, "executable", ""):
+                return ins.python_finden()
+
+    def test_nur_315_wird_angenommen(self):
+        py, v = self._suche([("python3.15", "3.15")])
+        self.assertTrue(py and py.endswith("python3.15"))
+        self.assertEqual(v, "3.15")
+
+    def test_kuenftige_version_wird_nicht_abgewiesen(self):
+        py, v = self._suche([("python3", "3.16")])
+        self.assertTrue(py and py.endswith("python3"))
+        self.assertEqual(v, "3.16")
+
+    def test_neueres_python_nur_unter_dem_versionsnamen_wird_gefunden(self):
+        py, v = self._suche([("python3", "3.9"), ("python3.15", "3.15")])
+        self.assertTrue(py and py.endswith("python3.15"))
+
+    def test_313_wird_vorgezogen(self):
+        py, v = self._suche([("python3", "3.15"), ("python3.13", "3.13")])
+        self.assertEqual(v, "3.13")
+
+    def test_zu_altes_wird_abgewiesen(self):
+        py, hinweis = self._suche([("python3", "3.9")])
+        self.assertIsNone(py)
+        self.assertIn("3.10", hinweis)
+
+    def test_315_und_316_bekommen_das_feste_313(self):
+        for v in ((3, 15, 2), (3, 16, 0)):
+            with tempfile.TemporaryDirectory() as t:
+                t = Path(t)
+                (t / "home" / ins.PYTHON_ORDNER).mkdir(parents=True)
+                with mock.patch.object(ins, "python_version", return_value=v), \
+                        mock.patch.object(ins, "finden", side_effect=KeyError("fest")):
+                    with self.assertRaises(KeyError):   # geht den Weg über das feste Python (nicht das gefundene)
+                        ins.werkzeug_python(t / "home", [], "darwin-arm64", "/x/python3.15", {})
 
 
 if __name__ == "__main__":

@@ -6,13 +6,13 @@ Aufruf:  werkzeuge/installieren            (einrichten oder Vorhandenes prüfen)
          werkzeuge/deinstallieren          (nur den eigenen Benutzerordner entfernen)
 
 Was passiert:
- 1. Voraussetzungen prüfen (Python 3.10 bis 3.14 mit venv, git, freier Platz) und in einfacher Sprache sagen,
+ 1. Voraussetzungen prüfen (Python 3.10 oder neuer mit venv, git, freier Platz) und in einfacher Sprache sagen,
     was fehlt und wie man es bekommt.
  2. Betriebssystem und Prozessor erkennen (macOS und Linux, arm64 und x86_64) und die passenden Dateien der
     festen Versionen aus werkzeuge/pruefsummen_alle.txt laden. Jede Datei wird gegen ihre Prüfsumme geprüft;
     bei Abweichung Abbruch, die Datei wird gelöscht und nicht benutzt.
  3. ASH und GuardDog in eigenen Python-Umgebungen einrichten (alle Abhängigkeiten mit Hash gesperrt,
-    nur fertige Pakete, keine Bau-Skripte fremder Pakete). Ist nur Python 3.14 da, wird dafür ein festes
+    nur fertige Pakete, keine Bau-Skripte fremder Pakete). Ist nur ein Python über 3.13 da, wird dafür ein festes
     Python 3.13 von GitHub geladen (python-build-standalone, Prüfsumme), nur in den eigenen Benutzerordner.
  4. Alles liegt in einem eigenen Benutzerordner (Standard ~/.sicherheit-werkzeug, oder $SICHERHEIT_HOME).
     Kein sudo, nichts in Systemordnern, nichts an vorhandenen Programmen geändert.
@@ -29,6 +29,7 @@ import hashlib
 import json
 import os
 import platform
+import re
 import shutil
 import stat
 import subprocess
@@ -44,8 +45,8 @@ import regelsaetze  # noqa: E402  (freie Regelsätze für Opengrep, AP-SEC9g)
 LISTE = HIER / "pruefsummen_alle.txt"
 ANFORDERUNGEN = HIER / "anforderungen"
 ERLAUBTE_QUELLE = "https://github.com/"
-PYTHON_MIN, PYTHON_MAX = (3, 10), (3, 14)
-PYTHON_REIHENFOLGE = ["3.13", "3.12", "3.11", "3.10", "3.14"]   # 3.13 ist getestet; 3.14 zuletzt (AP-SEC11b)
+PYTHON_MIN = (3, 10)   # keine obere Grenze (AP-SEC11c): der Installer braucht nur die Standardbibliothek
+PYTHON_REIHENFOLGE = ["3.13", "3.12", "3.11", "3.10", "3.14"]   # bevorzugt: 3.13 (getestet), dann 3.12 bis 3.10, dann 3.14; neuere zuletzt
 # Höchste Version, für die alle gesperrten Pakete der Werkzeug-Umgebungen fertig gibt (GuardDog: pygit2, yara-python).
 # Ist nur ein neueres Python da, lädt installieren ein festes Python 3.13 (Liste: Name python) nur für diese Umgebungen.
 WERKZEUG_PYTHON_MAX = (3, 13)
@@ -129,6 +130,17 @@ def python_finden() -> tuple:
         p = shutil.which(k)
         if p and p not in kandidaten_pfade:
             kandidaten_pfade.append(p)
+    # Alle python3.N im PATH, auch neuere Versionen (ohne feste Liste, AP-SEC11c)
+    for ordner in os.environ.get("PATH", "").split(os.pathsep):
+        try:
+            namen = sorted(os.listdir(ordner or "."))
+        except OSError:
+            continue
+        for n in namen:
+            if re.fullmatch(r"python3\.\d+", n):
+                p = shutil.which(n, path=ordner or ".")
+                if p and p not in kandidaten_pfade:
+                    kandidaten_pfade.append(p)
     if sys.executable and sys.executable not in kandidaten_pfade:
         kandidaten_pfade.append(sys.executable)
     zu_alt = []
@@ -139,7 +151,7 @@ def python_finden() -> tuple:
         if r.returncode != 0:
             continue
         v = tuple(int(x) for x in r.stdout.strip().split("."))
-        if not (PYTHON_MIN <= v <= PYTHON_MAX):
+        if v < PYTHON_MIN:
             zu_alt.append(f"{p} ist Version {v[0]}.{v[1]}")
             continue
         if subprocess.run([p, "-c", "import venv, ensurepip"], capture_output=True).returncode != 0:
@@ -153,7 +165,7 @@ def python_finden() -> tuple:
     if ohne_venv:
         return None, (f"Python ist da ({ohne_venv[0]}), aber ohne das Zusatzpaket „venv“.\n"
                       "  Linux (Ubuntu, Debian): `sudo apt install python3-venv` (ein Administrator muss das einmal tun).")
-    return None, ("Es fehlt Python in der Version 3.10 bis 3.14" + (f" (gefunden: {'; '.join(zu_alt)})" if zu_alt else "") + ".\n"
+    return None, ("Es fehlt Python ab Version 3.10" + (f" (gefunden: {'; '.join(zu_alt)})" if zu_alt else "") + ".\n"
                   "  macOS: `brew install python@3.13` (Homebrew, https://brew.sh) oder der Installer von https://www.python.org/downloads/.\n"
                   "  Linux (Ubuntu, Debian): `sudo apt install python3 python3-venv`.")
 

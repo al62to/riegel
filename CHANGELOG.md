@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.3 (December 2026)
+
+- 0.1.3: Installation with Python 3.15 and newer. The installer now accepts any Python 3.10 or newer (no upper limit).
+  The checking programs still use a system Python 3.10 to 3.13 if there is one, otherwise the fixed Python 3.13.18 from 0.1.2.
+
 ## 0.1.2 (December 2026)
 
 - 0.1.2: Installation with Python 3.14. GuardDog needs packages (pygit2, yara-python) that have no ready-made builds for
