@@ -7,9 +7,9 @@
 </h1>
 
 **A security check for your own app or repo, in one command.** Built for my own apps and shared as it is: a basic check, no guarantee,
-only for systems you own. Version 0.1.0, see [CHANGELOG.md](CHANGELOG.md). German version: [README.de.md](README.de.md).
+only for systems you own. Version 0.1.1, see [CHANGELOG.md](CHANGELOG.md). German version: [README.de.md](README.de.md).
 
-[![First page of the example report](beispiel/bericht/Beispielbericht_Seite1.en.png)](beispiel/bericht/Beispielbericht.en.pdf)
+<a href="beispiel/bericht/Beispielbericht.en.pdf"><img src="beispiel/bericht/Beispielbericht_Seite1.en.png" width="760" alt="First page of the example report"></a>
 
 *The example report (made-up app, see `beispiel/`; [PDF](beispiel/bericht/Beispielbericht.en.pdf), [HTML](beispiel/bericht/Beispielbericht.en.html)).
 The report comes in English and German (`--sprache en` or `--sprache de`).*

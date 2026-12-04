@@ -1,0 +1,25 @@
+# Dependabot for Riegel.
+# beispiel/ holds an intentionally vulnerable example app (the source of the example report). It must not be "fixed",
+# so it is excluded here. Security updates for the rest of the repo stay on (repository setting).
+# New versions only after 7 days (cooldown). Version updates stay off (open-pull-requests-limit: 0): Riegel pins its own tools with checksums and updates them by hand.
+version: 2
+updates:
+  - package-ecosystem: "pip"
+    directories:
+      - "/**"
+    exclude-paths:
+      - "beispiel/**"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 0
+    cooldown:
+      default-days: 7
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    exclude-paths:
+      - "beispiel/**"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 0
+    cooldown:
+      default-days: 7

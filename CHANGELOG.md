@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.1 (December 2026)
+
+- 0.1.1: README image, name of the example app in English. The README now shows the whole first page of the example
+  report as a sheet; in the English report the made-up app is called "Example App".
+- Dependabot: the intentionally vulnerable example app in `beispiel/` is excluded (`.github/dependabot.yml`).
+
 ## 0.1.0 (December 2026): first release
 
 - One command (`werkzeuge/pruefen`) checks your own project: code (Opengrep with free rule sets, Betterleaks for leaked

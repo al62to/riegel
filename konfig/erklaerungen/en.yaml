@@ -806,8 +806,8 @@ texte:
     druck_nummer: "No."
     kein_chrome: "No Chrome or Chromium found: no PDF, the HTML file is ready."
   galerie:
-    bericht_titel: Security report for Beispiel-App
-    projekt: Beispiel-App ({titel})
+    bericht_titel: Security report for Example App
+    projekt: Example App ({titel})
     fuss: "Example report from the Riegel gallery: made-up example app, {titel}."
     lauf_name: Example run on {datum}
     ohne_grund: no reason given

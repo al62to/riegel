@@ -1,4 +1,4 @@
-# Security tasks: Beispiel-App (Example 1: local folder, with Docker)
+# Security tasks: Example App (Example 1: local folder, with Docker)
 
 From the check on 2026-12-03. Grade D. Open: 0 critical and 4 high findings.
 

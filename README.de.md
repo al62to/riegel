@@ -7,9 +7,9 @@
 </h1>
 
 **Eine Sicherheitsprüfung für die eigene App oder das eigene Repo, mit einem Befehl.** Für meine eigenen Apps gebaut und so geteilt,
-wie es ist: eine Grundprüfung, ohne Garantie, nur für eigene Systeme. Version 0.1.0, siehe [CHANGELOG.md](CHANGELOG.md). English: [README.md](README.md).
+wie es ist: eine Grundprüfung, ohne Garantie, nur für eigene Systeme. Version 0.1.1, siehe [CHANGELOG.md](CHANGELOG.md). English: [README.md](README.md).
 
-[![Erste Seite des Beispielberichts](beispiel/bericht/Beispielbericht_Seite1.png)](beispiel/bericht/Beispielbericht.pdf)
+<a href="beispiel/bericht/Beispielbericht.pdf"><img src="beispiel/bericht/Beispielbericht_Seite1.png" width="760" alt="Erste Seite des Beispielberichts"></a>
 
 *Der Beispielbericht (erfundene App, siehe `beispiel/`; [PDF](beispiel/bericht/Beispielbericht.pdf), [HTML](beispiel/bericht/Beispielbericht.html)).
 Den Bericht gibt es auf Deutsch und Englisch (`--sprache de` oder `--sprache en`).*
