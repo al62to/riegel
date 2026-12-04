@@ -1,5 +1,5 @@
 # ABSICHTLICH UNSICHER, nur zum Ausprobieren des Pruefwerkzeugs. Nie installieren, nie ausfuehren.
 # INTENTIONALLY INSECURE (old versions with known vulnerabilities). Never install, never run.
 requests==2.19.1
-Jinja2==2.10
+Jinja2==3.1.6
 anthropic>=0.40
