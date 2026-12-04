@@ -6,8 +6,7 @@
   Riegel
 </h1>
 
-**Eine Sicherheitsprüfung für die eigene App oder das eigene Repo, mit einem Befehl.** Für meine eigenen Apps gebaut und so geteilt,
-wie es ist: eine Grundprüfung, ohne Garantie, nur für eigene Systeme. Version 0.1.1, siehe [CHANGELOG.md](CHANGELOG.md). English: [README.md](README.md).
+**Eine Sicherheitsprüfung für deine eigene App oder dein Repo, mit einem Befehl.** Gebaut für meine eigenen Apps und geteilt für alle, die mit KI-Programmierhelfern bauen. Nur für eigene Systeme verwenden. Version 0.1.1, siehe [CHANGELOG.md](CHANGELOG.md). English version: [README.md](README.md).
 
 <a href="beispiel/bericht/Beispielbericht.pdf"><img src="beispiel/bericht/Beispielbericht_Seite1.png" width="760" alt="Erste Seite des Beispielberichts"></a>
 
@@ -69,7 +68,7 @@ Versionen, Prüfsummen und Einzelheiten: [THIRD_PARTY.md](THIRD_PARTY.md).
 
 - Es findet nur, wofür seine Werkzeuge Regeln haben. Logikfehler und fehlende Rechteprüfungen auf deinem Server sieht es nicht.
 - Es ist kein echter Angriffstest: keine Exploits, kein Portscan, keine Anmeldeversuche.
-- Es gibt keine Garantie und kein Zertifikat. Eine gute Note heißt nicht, dass deine App sicher ist.
+- Es ist eine Grundprüfung ohne Garantie. Es gibt kein Zertifikat, und eine gute Note heißt nicht, dass deine App sicher ist.
 - Es prüft keine fremden Systeme. Nutze es nur für das, was dir gehört.
 - Der KI-Teil sucht nur Muster. Ob ein Prompt hält, muss ein Mensch oder eine KI im Code nachlesen.
 - Für Dart und Flutter gibt es keinen freien Regelsatz; der Dart-Code wird nur auf Geheimnisse und Abhängigkeiten geprüft (`pubspec.lock`).

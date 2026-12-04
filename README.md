@@ -6,8 +6,7 @@
   Riegel
 </h1>
 
-**A security check for your own app or repo, in one command.** Built for my own apps and shared as it is: a basic check, no guarantee,
-only for systems you own. Version 0.1.1, see [CHANGELOG.md](CHANGELOG.md). German version: [README.de.md](README.de.md).
+**A security check for your own app or repo, in one command.** Built for my own apps and shared for anyone who builds with AI coding agents. Use it only on systems you own. Version 0.1.1, see [CHANGELOG.md](CHANGELOG.md). German version: [README.de.md](README.de.md).
 
 <a href="beispiel/bericht/Beispielbericht.en.pdf"><img src="beispiel/bericht/Beispielbericht_Seite1.en.png" width="760" alt="First page of the example report"></a>
 
@@ -69,7 +68,7 @@ Versions, checksums and details: [THIRD_PARTY.md](THIRD_PARTY.md).
 
 - It finds only what its tools have rules for. Logic errors and missing permission checks on your server stay invisible.
 - It is not a real attack test (penetration test): no exploits, no port scans, no login attempts.
-- It gives no guarantee and no certificate. A good grade does not mean your app is secure.
+- It is a basic check with no guarantee. It gives no certificate, and a good grade does not mean your app is secure.
 - It does not check other people's systems. Use it only on what you own.
 - The AI part only looks for patterns. Only a person or an AI reading the code can judge whether a prompt holds up.
 - There is no free rule set for Dart and Flutter, so Dart code is only checked for secrets and dependencies (`pubspec.lock`).
