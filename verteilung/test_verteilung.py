@@ -59,6 +59,67 @@ class Konsistenz(unittest.TestCase):
         self.assertEqual({p["name"], m["plugins"][0]["name"], g["name"]}, {N})
 
 
+# AP-SEC12a Teil G: alle Versionsangaben im Repo stimmen mit verteilung/einstellung.json überein (README, README.de, Plugin,
+# Marktplatz, Gemini, Skill, Bericht-Fußzeile in Beispielbericht und Galerie, CHANGELOG oben). Der CHANGELOG darf ältere nennen.
+VERSION_MUSTER = (re.compile(r"\bVersion (\d+\.\d+\.\d+)\b"), re.compile(r"\bRiegel (\d+\.\d+\.\d+)\b"),
+                  re.compile(r'"version"\s*:\s*"(\d+\.\d+\.\d+)"'))
+VERSION_SKILL = re.compile(r'^\s*version:\s*"?(\d+\.\d+\.\d+)"?\s*$', re.M)   # nur im Kopf von SKILL.md
+VERSION_ENDUNGEN = (".md", ".json", ".html", ".txt", ".yaml", ".yml", ".toml", ".py")
+VERSION_AUSLASSEN = {".git", "__pycache__", "berichte", "roh", "node_modules", "app"}   # app: erfundene Beispiel-App mit eigenen Paketversionen
+VERSION_FREMD = {"pyproject.toml", "_gemeinsam.py", "versionen.md", "CHANGELOG.md", "package.json", "package-lock.json"}
+
+
+def versions_wurzeln() -> list:
+    """Öffentliches Repo: die Wurzel. Privat: die Ordner, aus denen das öffentliche Repo gebaut wird."""
+    if (W / "README.md").exists():
+        return [W]
+    b = W.parent
+    return [b / "oeffentlich_quelle", W, b / "plugins" / "bericht_vorlage", b / "plugins" / "app"]
+
+
+def versionen_finden(wurzeln: list) -> dict:
+    """{Datei: {gefundene Versionen}} für Riegel-eigene Versionsangaben."""
+    out = {}
+    for w in wurzeln:
+        for wurzel, ordner, dateien in os.walk(w):
+            ordner[:] = [o for o in ordner if o not in VERSION_AUSLASSEN and not o.startswith("venv")]
+            for d in dateien:
+                if not d.endswith(VERSION_ENDUNGEN) or d in VERSION_FREMD or d.startswith("test_"):   # Tests: erfundene Versionen
+                    continue
+                p = Path(wurzel) / d
+                try:
+                    t = p.read_text(encoding="utf-8")
+                except (UnicodeDecodeError, OSError):
+                    continue
+                gef = {m for rx in VERSION_MUSTER for m in rx.findall(t)}
+                if d == "SKILL.md":
+                    gef |= set(VERSION_SKILL.findall(t))
+                if gef:
+                    out[str(p)] = gef
+    return out
+
+
+class VersionenUeberall(unittest.TestCase):
+    def test_alle_gleich(self):
+        abweichend = {d: v for d, v in versionen_finden(versions_wurzeln()).items() if v != {E["version"]}}
+        self.assertEqual(abweichend, {}, f"Version laut einstellung.json: {E['version']}")
+
+    def test_readme_und_changelog(self):
+        b = W if (W / "README.md").exists() else W.parent / "oeffentlich_quelle"
+        for r in ("README.md", "README.de.md"):
+            self.assertIn(f"Version {E['version']}", (b / r).read_text(encoding="utf-8"), r)
+        oben = re.search(r"^## (\d+\.\d+\.\d+)", (b / "CHANGELOG.md").read_text(encoding="utf-8"), re.M)
+        self.assertEqual(oben.group(1), E["version"], "CHANGELOG: oberster Eintrag")
+
+    def test_abweichung_wird_gefunden(self):
+        with tempfile.TemporaryDirectory() as t:
+            (Path(t) / "README.md").write_text(f"Version {E['version']}\n", encoding="utf-8")
+            (Path(t) / "x.html").write_text("<p>Riegel 9.9.9. Grundprüfung</p>", encoding="utf-8")
+            gef = versionen_finden([Path(t)])
+            self.assertEqual(gef[str(Path(t) / "x.html")], {"9.9.9"})
+            self.assertEqual(gef[str(Path(t) / "README.md")], {E["version"]})
+
+
 class SkillNachStandard(unittest.TestCase):
     def setUp(self):
         self.pfad = W / "skills" / N / "SKILL.md"

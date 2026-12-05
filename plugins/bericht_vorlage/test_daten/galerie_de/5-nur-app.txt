@@ -58,7 +58,7 @@ nicht geprüft
 kein Code angegeben (nur iPhone-App)
 GitHub-Einstellungen
 nicht geprüft
-Teil github nicht gewählt (Option --teile)
+kein Repo angegeben
 Website
 nicht geprüft
 keine Website angegeben
@@ -195,12 +195,14 @@ Version
 Betterleaks über die iPhone-App (eigenes Plugin)
 1.10.1
 Werkzeuge in diesem Lauf (gelaufen, übersprungen, ausgefallen)
+Übersprungen: Website und Server: keine Website und keine Server-Adresse angegeben
 Übersprungen: App: MobSF, Grundstufe ohne Docker: auf Wunsch abgeschaltet mit --ohne-docker
 Gelaufen: Ablauf Profil und Zertifikat (iPhone); Betterleaks (iPhone); iPhone-Prüfung.
 Wie geprüft (Lauf mit werkzeuge/pruefen)
 Beispiel-Lauf vom <DATUM>: Code nicht geprüft (keine Code-Quelle angegeben).
 App (Grundstufe, ohne MobSF): iPhone: vorhandenes Xcode-Archiv nur gelesen und als Kopie geprüft (nichts gebaut, nichts signiert): Info.plist, Entitlements, Datenschutz-Manifest und Betterleaks über die .app. Werte von Schlüsseln werden nicht übernommen.
 Keine KI-Prüfung in diesem Lauf. Server-Logik und Prompt-Riegel braucht eine Code-Prüfung durch einen Menschen oder eine KI.
+Entfallen (kein Fehler): Code (Geheimnisse, Abhängigkeiten, GitHub-Abläufe, Code-Muster) und KI-Stellen: entfallen, es gibt keine Code-Quelle (--ordner, --git oder repos in der Einstellungsdatei). GitHub-Einstellungen: kein Repo angegeben.
 Änderungen in diesem Lauf
 Behoben erkannt: keine
 Weiter offen (wieder gefunden): keine
@@ -243,4 +245,4 @@ E
 Niedrige Befunde und Hinweise ändern die Note nicht. „Offen“ heißt Status neu oder offen; behobene und bewusst akzeptierte Befunde zählen nicht.
 Bewusst akzeptiert: Der Besitzer kann einen Befund mit Begründung annehmen (werkzeuge/pruefen <projekt> --akzeptieren <Kennung> "Begründung"). Er steht dann mit Begründung und Datum unter „Bewusst akzeptiert“ und zählt nicht zur Note. Das gilt nur für die Stelle von damals: Ändert sie sich, wird der Befund wieder offen und als „neu prüfen“ gekennzeichnet.
 Schwere: Bei automatisch gefundenen Befunden stammt die Schwere vom Werkzeug und ist nicht von Hand geprüft. Ist ein Werkzeug ausgefallen, steht neben der Note „unvollständig“.
-Beispielbericht der Galerie von Riegel: erfundene Beispiel-App, Variante 5: nur App (erfundenes iPhone-Archiv). Riegel 0.1.3. Grundprüfung ohne Garantie. Nur belegbare Befunde; der Rest steht als Hinweis.
+Beispielbericht der Galerie von Riegel: erfundene Beispiel-App, Variante 5: nur App (erfundenes iPhone-Archiv). Riegel 0.2.0. Grundprüfung ohne Garantie. Nur belegbare Befunde; der Rest steht als Hinweis.

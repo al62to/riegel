@@ -250,11 +250,48 @@ class StufenHinweis(unittest.TestCase):
             self.assertIn("brew install colima docker", "\n".join(ins.stufen_hinweis("darwin-arm64")))
             self.assertIn("docs.docker.com", "\n".join(ins.stufen_hinweis("linux-arm64")))
 
-    def test_mit_docker(self):
-        with mock.patch.object(ins.shutil, "which", side_effect=lambda n: "/usr/bin/docker" if n == "docker" else None):
-            text = "\n".join(ins.stufen_hinweis("darwin-arm64"))
-            self.assertIn("volle Stufe", text)
-            self.assertNotIn("nicht gefunden", text)
+    def attrappen(self, docker_code=None, colima=False):
+        """Erfundene Programme in einem eigenen Ordner (AP-SEC12a Teil D): `docker` mit festem Exitcode für `docker info`."""
+        t = Path(tempfile.mkdtemp())
+        if docker_code is not None:
+            (t / "docker").write_text(f"#!/bin/sh\n[ \"$1\" = info ] && exit {docker_code}\nexit 0\n")
+            (t / "docker").chmod(0o755)
+        if colima:
+            (t / "colima").write_text("#!/bin/sh\nexit 0\n")
+            (t / "colima").chmod(0o755)
+        return str(t)
+
+    def test_docker_laeuft(self):
+        pfad = self.attrappen(0)
+        self.assertEqual(ins.docker_zustand(pfad), ("laeuft", False))
+        text = "\n".join(ins.stufen_hinweis("darwin-arm64", ins.docker_zustand(pfad)))
+        self.assertIn("volle Stufe", text)
+        self.assertIn("Dienst läuft", text)
+        self.assertNotIn("nicht gefunden", text)
+
+    def test_docker_aus_mit_colima(self):
+        pfad = self.attrappen(1, colima=True)
+        self.assertEqual(ins.docker_zustand(pfad), ("aus", True))
+        text = "\n".join(ins.stufen_hinweis("darwin-arm64", ins.docker_zustand(pfad)))
+        self.assertIn("läuft gerade nicht", text)
+        self.assertIn("Riegel startet colima beim App-Lauf selbst", text)
+        self.assertIn("`colima start`", text)
+
+    def test_docker_aus_ohne_colima(self):
+        pfad = self.attrappen(1)
+        self.assertEqual(ins.docker_zustand(pfad), ("aus", False))
+        mac = "\n".join(ins.stufen_hinweis("darwin-arm64", ins.docker_zustand(pfad)))
+        self.assertIn("Grundstufe", mac)
+        self.assertIn("open -a Docker", mac)
+        self.assertNotIn("volle Stufe möglich", mac)
+        linux = "\n".join(ins.stufen_hinweis("linux-x86_64", ins.docker_zustand(pfad)))
+        self.assertIn("sudo systemctl start docker", linux)
+
+    def test_docker_fehlt(self):
+        pfad = self.attrappen(None, colima=True)   # colima allein ist kein Docker
+        self.assertEqual(ins.docker_zustand(pfad)[0], "fehlt")
+        text = "\n".join(ins.stufen_hinweis("darwin-arm64", ins.docker_zustand(pfad)))
+        self.assertIn("Docker nicht gefunden", text)
 
     def test_nicht_doppelt_in_den_zusatzhinweisen(self):
         with mock.patch.object(ins.shutil, "which", return_value=None):

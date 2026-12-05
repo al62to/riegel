@@ -9,8 +9,9 @@ Prompt-Riegel aus, soweit ohne Verstehen des Codes moeglich; nur Muster, kein Ne
 .json und beruehrt weder Befundliste noch Gesamtbericht.
 
 Ablauf:
- 1. Belegt-Zettel und Warteliste lesen (gemeinsam genutzter Rechner). Belegt: in die
-    Warteliste eintragen und abbrechen.
+ 1. Nur wenn eingeschaltet (--belegt-ordner oder `belegt_ordner` in der lokalen Einstellung konfig/lokal.yaml):
+    Belegt-Zettel und Warteliste lesen (gemeinsam genutzter Rechner). Belegt: in die Warteliste eintragen und
+    abbrechen. Standard: aus, ohne Meldung (AP-SEC12a).
  2. Einstellungsdatei konfig/<projekt>.yaml lesen.
  3. Je Repo eine frische flache Kopie des Hauptzweigs von GitHub nach roh/<projekt>/
     holen, Commit-Kennungen merken.
@@ -20,7 +21,7 @@ Ablauf:
  5. Ergebnisse zusammenfuehren, Doppelungen entfernen, mit berichte/<projekt>/befunde.json
     abgleichen (behoben / weiter offen / neu).
  6. Bericht als Markdown, HTML und PDF (Vorlage plugins/bericht_vorlage) und Weitergabe-Datei.
- 7. Aufraeumen: roh/<projekt>/ loeschen, eigene Zeile im Belegt-Zettel entfernen.
+ 7. Aufraeumen: roh/<projekt>/ loeschen, eigene Zeile im Belegt-Zettel entfernen (falls eingeschaltet).
 
 Keine KI-Pruefung, kein Wochenlimit. Werte von Schluesseln erscheinen nirgends: die
 Plugins geben sie nicht weiter, und Code-Ausschnitte von ASH werden nicht gelesen.
@@ -117,10 +118,12 @@ WERKZEUG_ANZEIGE = {"betterleaks": "Betterleaks", "osv-scanner": "OSV-Scanner", 
                     "dns-spf": "DNS (SPF)", "dns-dmarc": "DNS (DMARC)", "dns-caa": "DNS (CAA)", "rdap": "RDAP",
                     "mobsf": "MobSF", "betterleaks-bundle": "Betterleaks (App-Paket)", "guarddog": "GuardDog",
                     "manifest-pruefung": "Manifest-Prüfung (App)", "ios-pruefung": "iPhone-Prüfung", "betterleaks-ios": "Betterleaks (iPhone)",
-                    "mobsf-ios": "MobSF (iPhone)", "ios-ablauf": "Ablauf Profil und Zertifikat (iPhone)"}
+                    "mobsf-ios": "MobSF (iPhone)", "ios-ablauf": "Ablauf Profil und Zertifikat (iPhone)",
+                    "schluesseldatei": "Riegel (Schlüsselspeicher)"}
 # Werkzeuge mit eigenen, deutschen Texten (die anderen liefern englische Werkzeugtexte, im Bericht gekennzeichnet)
 EIGENE_WERKZEUGE = {"betterleaks", "betterleaks-bundle", "betterleaks-ios", "header", "sri", "umleitung", "zertifikat", "dns-cname",
-                    "dns-spf", "dns-dmarc", "dns-caa", "rdap", "manifest-pruefung", "ios-pruefung", "ios-ablauf", "guarddog"}
+                    "dns-spf", "dns-dmarc", "dns-caa", "rdap", "manifest-pruefung", "ios-pruefung", "ios-ablauf", "guarddog",
+                    "schluesseldatei"}
 # Ordner, die die Werkzeuge von selbst auslassen (Anhang "Wie geprüft"). Opengrep: SEMGREP_DEFAULT_IGNORES von ASH; Betterleaks: konfig/betterleaks_lauf.toml.
 AUSGELASSEN_OPENGREP = ["node_modules", "build", "dist", "vendor", ".env", ".venv", ".tox", ".npm", ".yarn", "test", "tests"]
 AUSGELASSEN_BETTERLEAKS = ["node_modules", ".gradle", ".git"]
@@ -185,8 +188,13 @@ class Belegt:
         self.zeile = None
 
     @property
+    def eingeschaltet(self) -> bool:
+        """Nur mit ausdrücklicher Einstellung (AP-SEC12a): --belegt-ordner oder `belegt_ordner` in konfig/lokal.yaml."""
+        return self.ordner is not None
+
+    @property
     def aktiv(self) -> bool:
-        return self.ordner is not None and (self.ordner / "mac_belegt.txt").exists()
+        return self.eingeschaltet and (self.ordner / "mac_belegt.txt").exists()
 
     @staticmethod
     def _lebt(pid: int) -> bool:
@@ -239,8 +247,10 @@ class Belegt:
         os.replace(tmp, pfad)
 
     def belegen(self) -> None:
+        if not self.eingeschaltet:
+            return   # Standard: kein gemeinsamer Rechner, keine Datei, keine Meldung (AP-SEC12a)
         if not self.aktiv:
-            meldung(T("konsole.belegt_fehlt"))
+            meldung(T("konsole.belegt_fehlt", pfad=self.ordner / "mac_belegt.txt"))
             return
         belegt = self.ordner / "mac_belegt.txt"
         warte = self.ordner / "mac_warteliste.txt"
@@ -265,6 +275,31 @@ class Belegt:
         if self.aktiv and self.zeile:
             self._entfernen(self.ordner / "mac_belegt.txt", self.zeile)
             self.zeile = None
+
+
+LOKAL_EINSTELLUNG = BASIS / "konfig" / "lokal.yaml"   # nur auf dem eigenen Rechner, nie im Repo (.gitignore), AP-SEC12a
+
+
+def lokale_einstellung(pfad: Path | None = None) -> dict:
+    """Lokale, nicht veröffentlichte Einstellung (konfig/lokal.yaml). Fehlt sie: leer. Ungültig: Abbruch mit klarer Meldung."""
+    pfad = pfad or LOKAL_EINSTELLUNG
+    if not pfad.is_file():
+        return {}
+    try:
+        d = yaml.safe_load(pfad.read_text(encoding="utf-8")) or {}
+    except (OSError, yaml.YAMLError) as e:
+        raise SystemExit(T("konsole.lokal_fehler", datei=pfad.name, fehler=type(e).__name__))
+    if not isinstance(d, dict):
+        raise SystemExit(T("konsole.lokal_fehler", datei=pfad.name, fehler="kein Abschnitt"))
+    return d
+
+
+def belegt_ordner_waehlen(cli: Path | None, lokal: dict | None = None) -> Path | None:
+    """Ordner des Belegt-Zettels: Option --belegt-ordner, sonst `belegt_ordner` der lokalen Einstellung, sonst None (aus)."""
+    if cli is not None:
+        return Path(cli).expanduser()
+    wert = (lokal if lokal is not None else lokale_einstellung()).get("belegt_ordner")
+    return Path(str(wert)).expanduser() if wert else None
 
 
 # ---------------------------------------------------------------- Hilfen
@@ -350,8 +385,18 @@ def kopien_holen(konfig: dict, ziel: Path, env: dict) -> list:
         zweig = r.get("zweig") or ("main" if art == "github" else None)
         ordner = ziel / "repos" / name
         if art == "ordner":
+            ausschluss = r.get("ausschluss") or []
+            if isinstance(ausschluss, str):
+                ausschluss = [ausschluss]
             try:
-                kopie = quellen.ordner_kopieren(Path(str(r["ordner"])).expanduser(), ordner)
+                # AP-SEC12a Teil B: erst planen und melden (Anzahl, Größe), über der Grenze anhalten, dann kopieren
+                plan = quellen.ordner_plan(Path(str(r["ordner"])).expanduser(), [str(x) for x in ausschluss])
+                meldung(T("konsole.ordner_plan", name=name, dateien=ANZ("konsole.dateien", len(plan["dateien"])),
+                          groesse=quellen.groesse_text(plan["bytes"]),
+                          git=ANZ("konsole.ordner_git_ignoriert", plan["ignoriert"]) if plan["git"] else T("konsole.ordner_kein_git")))
+                kopie = quellen.ordner_kopieren(plan["quelle"], ordner, plan=plan)
+            except quellen.ZuGross as e:
+                raise SystemExit(str(e))
             except ValueError as e:
                 meldung(T("konsole.kopie_fehlgeschlagen", name=name, fehler=e))
                 repos.append({"name": name, "ordner": str(r["ordner"]), "quelle": "ordner", "ok": False})
@@ -363,10 +408,15 @@ def kopien_holen(konfig: dict, ziel: Path, env: dict) -> list:
                 ausfuehren(cmd, env=env, cwd=str(ordner), timeout=300)
             eintrag = {"name": name, "ordner": str(Path(str(r["ordner"])).expanduser().resolve()), "quelle": "ordner", "zweig": None,
                        "ok": True, "pfad": ordner, "commit": "", "commit_kurz": T("bericht.commit_lokal"), "commit_zeit": kopie["zeit"],
-                       "kopie": kopie, "eigene_ash_konfig": any((ordner / x).exists() for x in (".ash", ".ash.yaml", ".ash.yml", "ash.yaml"))}
+                       "kopie": kopie, "eigene_ash_konfig": any((ordner / x).exists() for x in (".ash", ".ash.yaml", ".ash.yml", "ash.yaml")),
+                       "schluessel_versioniert": kopie["schluessel_versioniert"], "schluessel_lokal": kopie["schluessel_lokal"]}
             repos.append(eintrag)
             meldung(ANZ("konsole.ordner_kopiert", kopie["dateien"], name=name, ausgelassen=(
                 T("konsole.ausgelassen", liste=", ".join(sorted(kopie["ausgelassen_ordner"]))) if kopie["ausgelassen_ordner"] else "")))
+            if kopie["schluessel_versioniert"]:
+                meldung(ANZ("konsole.schluessel_versioniert", len(kopie["schluessel_versioniert"])))
+            if kopie["schluessel_lokal"]:
+                meldung(ANZ("konsole.schluessel_lokal", len(kopie["schluessel_lokal"])))
             continue
         if art == "github":
             gh = r["github"]
@@ -394,8 +444,11 @@ def kopien_holen(konfig: dict, ziel: Path, env: dict) -> list:
         commit = ausfuehren(["git", "-C", str(ordner), "rev-parse", "HEAD"], env=env).stdout.strip()
         zeit = ausfuehren(["git", "-C", str(ordner), "log", "-1", "--format=%cI"], env=env).stdout.strip()
         eigene_ash = any((ordner / p).exists() for p in (".ash", ".ash.yaml", ".ash.yml", "ash.yaml"))
+        # AP-SEC12a Teil C: Schlüsselspeicher in der frischen Kopie sind versioniert; aus der Kopie nehmen (nie lesen), Befund wie im Ordner-Weg
+        schluessel = quellen.schluessel_aus_kopie(ordner)
         eintrag = {"name": name, "zweig": zweig, "ok": True, "pfad": ordner, "quelle": art,
-                   "commit": commit, "commit_kurz": commit[:7], "commit_zeit": zeit, "eigene_ash_konfig": eigene_ash}
+                   "commit": commit, "commit_kurz": commit[:7], "commit_zeit": zeit, "eigene_ash_konfig": eigene_ash,
+                   "schluessel_versioniert": schluessel, "schluessel_lokal": []}
         eintrag[art] = r[art]
         repos.append(eintrag)
         meldung(f"  {name}: {zweig} @ {commit[:7]}")
@@ -1529,6 +1582,12 @@ def code_teil(konfig: dict, projekt: str, roh: Path, tmp_konfig: Path, env: dict
     funde += dk["funde"]
     if any(s in GELAUFEN for s in dk["status"].values()):
         versionen["hadolint"] = werkzeug_version("hadolint", env)
+    # AP-SEC12a Teil C: versionierte Schlüsselspeicher, gleiche Regel in allen Wegen (nur Name und Pfad)
+    for r in repos:
+        if r.get("ok") and r["name"] in laeufe:
+            sf = schluessel_funde(r)
+            laeufe[r["name"]]["status"]["schluesseldatei"] = "FAILED" if sf else "PASSED"
+            funde += sf
     funde = doppelungen_entfernen(funde)
     fehler = [f"{n}: {werkzeug_name(w)} {werkzeugstatus.status_deutsch(s)}" for n, l in laeufe.items() for w, s in l["status"].items()
               if s not in GELAUFEN and s != "SKIPPED"]
@@ -1537,6 +1596,34 @@ def code_teil(konfig: dict, projekt: str, roh: Path, tmp_konfig: Path, env: dict
 
     return repos, regeln, versionen, laeufe, funde
 
+
+
+def schluessel_funde(r: dict) -> list:
+    """Befund „hoch“ je versionierter Schlüsselspeicher-Datei (AP-SEC12a Teil C). Inhalt wird nie gelesen."""
+    return [{"repo": r["name"], "werkzeug": "schluesseldatei", "regel": "schluesselspeicher-im-repo", "datei": d, "zeile": None,
+             "zeile_ende": None, "schwere": "hoch", "text": T("bericht.schluessel_text"), "paket": None, "version": None,
+             "festgelegt": None, "behoben_ab": None} for d in r.get("schluessel_versioniert") or []]
+
+
+def schluessel_hinweise(repos: list) -> list:
+    """Hinweis (ohne Einfluss auf die Note) für Schlüssel- oder Zertifikatsdateien, die nur lokal liegen (AP-SEC12a Teil C)."""
+    lokal = [(r["name"], d) for r in repos if r.get("ok") for d in r.get("schluessel_lokal") or []]
+    if not lokal:
+        return []
+    liste = ", ".join(f"`{n}`: `{d}`" for n, d in lokal[:10]) + (" …" if len(lokal) > 10 else "")
+    return [{"id": "L1", "titel": ANZ("bericht.schluessel_lokal_titel", len(lokal)),
+             "text": [T("bericht.schluessel_lokal_text", liste=liste)]}]
+
+
+def teil_lauf_daten(daten: dict, teile: list, unvollstaendig: bool) -> str:
+    """Teil-Lauf (AP-SEC12a Teil F): keine Gesamtnote. Oben im Bericht deutlich „Teil-Lauf: nur … geprüft, keine Note“;
+    die Warnung „unvollständig“ bleibt, wenn ein Werkzeug ausgefallen ist. Gibt den Satz zurück."""
+    namen = aufzaehlen([T(f"status.teile.{t}") for t in teile])
+    text = T("bericht.teil_lauf", teile=namen)
+    daten["teil_lauf"] = {"teile": list(teile), "text": text}
+    daten["ergebnis"] = text + (" " + T("bericht.teil_lauf_unvollstaendig") if unvollstaendig else "") + " " + T("bericht.teil_lauf_hinweis")
+    daten["kurzfassung"] = [text] + list(daten.get("kurzfassung") or [])
+    return text
 
 
 def entfallene_teile(repos: list, laeufe: dict) -> list:
@@ -1857,10 +1944,12 @@ def main(argv=None) -> int:
     ap.add_argument("--behalten", action="store_true", help=H("behalten"))
     ap.add_argument("--akzeptieren", nargs=2, metavar=(H("akzeptieren_kennung"), H("akzeptieren_begruendung")), help=H("akzeptieren"))
     ap.add_argument("--plakette", action="store_true", help=H("plakette"))
-    ap.add_argument("--mac-ordner", type=Path, default=Path.home() / "Projekte", help=H("mac_ordner"))
-    ap.add_argument("--mac-name", default=BASIS.name, help=H("mac_name"))
+    ap.add_argument("--belegt-ordner", "--mac-ordner", dest="belegt_ordner", type=Path, default=None, metavar=H("ordner_meta"),
+                    help=H("belegt_ordner"))
+    ap.add_argument("--belegt-name", "--mac-name", dest="belegt_name", default=None, help=H("belegt_name"))
     w = ap.add_argument_group(H("wege"))
     w.add_argument("--ordner", type=Path, metavar=H("pfad_meta"), help=H("ordner"))
+    w.add_argument("--ausschluss", action="append", default=[], metavar=H("muster_meta"), help=H("ausschluss"))
     w.add_argument("--git", metavar=H("adresse_meta"), help=H("git"))
     w.add_argument("--zweig", help=H("zweig"))
     w.add_argument("--website", action="append", default=[], metavar="HOST", help=H("website"))
@@ -1892,6 +1981,9 @@ def main(argv=None) -> int:
     if not teile_lauf or teile_lauf - set(TEILE):
         print(T("konsole.teile", teile=", ".join(TEILE)), file=sys.stderr)
         return 5
+    # AP-SEC12a Teil F: Teil-Lauf (--teile mit nur einem Teil der Teile): eigener Bericht, keine Gesamtnote, keine Plakette;
+    # der letzte volle Bericht bleibt unverändert.
+    teil_lauf = sorted(teile_lauf, key=TEILE.index) if teile_lauf != set(TEILE) else None
     try:
         quellen.projekt_name_pruefen(a.projekt)
     except ValueError as e:
@@ -1903,6 +1995,9 @@ def main(argv=None) -> int:
     if a.zweig and not a.git:
         print(T("konsole.zweig"), file=sys.stderr)
         return 5
+    if a.ausschluss and not a.ordner:
+        print(T("konsole.ausschluss_ohne_ordner"), file=sys.stderr)
+        return 5
     try:
         cli_repo = None
         if a.ordner:
@@ -1910,6 +2005,8 @@ def main(argv=None) -> int:
                 print(T("konsole.ordner_fehlt", pfad=a.ordner), file=sys.stderr)
                 return 5
             cli_repo = {"name": quellen.name_aus_ordner(a.ordner), "ordner": str(a.ordner.expanduser().resolve())}
+            if a.ausschluss:
+                cli_repo["ausschluss"] = list(a.ausschluss)
         elif a.git:
             cli_repo = {"name": quellen.name_aus_adresse(a.git), "git": quellen.adresse_pruefen(a.git)}
             if a.zweig:
@@ -1961,7 +2058,9 @@ def main(argv=None) -> int:
     berichte.mkdir(parents=True, exist_ok=True)
     liste_pfad = berichte / "befunde.json"
     lauf_name = a.lauf_name or T("bericht.lauf_name", datum=datum_anzeige(heute))
-    belegt = Belegt(a.mac_ordner, a.mac_name, f"pruefen {a.projekt}", 60 if "app" in teile_lauf else 30)
+    lokal = lokale_einstellung()
+    belegt = Belegt(belegt_ordner_waehlen(a.belegt_ordner, lokal), a.belegt_name or str(lokal.get("belegt_name") or BASIS.name),
+                    f"pruefen {a.projekt}", 60 if "app" in teile_lauf else 30)
     belegt.belegen()
     tmp_konfig = Path(tempfile.mkdtemp(prefix="pruefen_ash_"))  # außerhalb jedes git-Ordners
     try:
@@ -2105,7 +2204,8 @@ def main(argv=None) -> int:
         uebers = werkzeugstatus.uebersicht(wstatus, lage)
         werkzeugstatus.gruende_angleichen(wstatus, uebers)   # eine Quelle für den Grund (AP-SEC9c Teil C1)
         stufe_t = werkzeugstatus.stufe_text(lage, uebers)
-        zusatz = (ki_hinweise(ki["karte"], a.projekt, preise) if ki is not None else []) + echtheit_hinweis(e_erg, repos, a.projekt)
+        zusatz = (ki_hinweise(ki["karte"], a.projekt, preise) if ki is not None else []) + echtheit_hinweis(e_erg, repos, a.projekt) \
+            + (schluessel_hinweise(repos) if "code" in teile_lauf else [])
         if a.hand_umstellen:
             for ort, n in aend["hand_umgestellt"]:
                 meldung(T("konsole.umgestellt", stellen=ANZ("konsole.stellen", n), ort=ort))
@@ -2117,7 +2217,7 @@ def main(argv=None) -> int:
             for b in liste["befunde"]:
                 if b["id"] in aend["app_unveraendert"]:
                     b["lauf_hinweis"] = T("bericht.lauf_hinweis.app_unveraendert", datum=datum_anzeige(app["unveraendert_seit"]))
-        liste["letzter_lauf"] = {"datum": heute, "name": lauf_name, "teile": sorted(teile_lauf),
+        liste["letzter_lauf"] = {"datum": heute, "name": lauf_name, "teile": sorted(teile_lauf), "teil_lauf": bool(teil_lauf),
                                  "auto_eingeordnet": dict(sorted(__import__("collections").Counter(
                                      e["regel_id"] for e in aend.get("auto_eingeordnet", [])).items())),
                                  "neu_pruefen": aend.get("neu_pruefen", []),
@@ -2147,14 +2247,19 @@ def main(argv=None) -> int:
         daten = bericht_daten(liste, konfig, repos, laeufe, aend, regeln, versionen, heute, lauf_name, extra)
         kurz = kurzname(konfig, a.projekt)
         art = "Gesamtlauf" if teile_lauf == set(TEILE) else "Nachkontrolle"
-        daten_pfad = berichte / f"bericht_daten_{heute}_pruefen.json"
+        zusatz_name = ""
+        if teil_lauf:
+            teil_text = teil_lauf_daten(daten, teil_lauf, wstatus["unvollstaendig"])
+            art = "Teil-Lauf"
+            zusatz_name = "_teil-" + "-".join(teil_lauf)
+        daten_pfad = berichte / f"bericht_daten_{heute}{zusatz_name}_pruefen.json"
         daten_pfad.write_text(json.dumps(daten, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
-        md = berichte / f"{heute}_pruefen.md"
+        md = berichte / f"{heute}{zusatz_name}_pruefen.md"
         md.write_text(markdown(daten, aend, liste, repos), encoding="utf-8")
-        wg = berichte / f"Befunde_{kurz}_{art}_{heute}.md"
+        wg = berichte / f"Befunde_{kurz}_{art}_{heute}{zusatz_name}.md"
         wg.write_text(weitergabe(daten, aend, liste, konfig, heute, art), encoding="utf-8")
-        html_aus = berichte / f"Sicherheitsbericht_{kurz}_{heute}.html"
-        pdf_aus = berichte / f"Sicherheitsbericht_{kurz}_{heute}.pdf"
+        html_aus = berichte / f"Sicherheitsbericht_{kurz}{zusatz_name}_{heute}.html"
+        pdf_aus = berichte / f"Sicherheitsbericht_{kurz}{zusatz_name}_{heute}.pdf"
         # Die Vorlage braucht nur die Standardbibliothek.
         py = "/usr/bin/python3" if Path("/usr/bin/python3").exists() else sys.executable
         cmd = [py, "-I", str(VORLAGE), str(daten_pfad), "--html", str(html_aus)]
@@ -2163,14 +2268,24 @@ def main(argv=None) -> int:
         bau = ausfuehren(cmd, env=env, timeout=300)
         if bau.returncode != 0:
             meldung(T("konsole.bauen_fehler", text=(bau.stderr or bau.stdout)[-500:]))
-        aufg = aufgaben.schreiben(daten, a.projekt, berichte)   # AP-SEC9f Teil C: Liste zum Abhaken für Nutzer ohne KI
-        ausgaben = [md, wg, html_aus] + ([pdf_aus] if not a.kein_pdf and pdf_aus.exists() else []) + [aufg]
+        # AP-SEC9f Teil C: Liste zum Abhaken für Nutzer ohne KI; nur aus vollen Läufen (ein Teil-Lauf lässt sie unverändert)
+        aufg = aufgaben.schreiben(daten, a.projekt, berichte) if not teil_lauf else None
+        ausgaben = [md, wg, html_aus] + ([pdf_aus] if not a.kein_pdf and pdf_aus.exists() else []) + ([aufg] if aufg else [])
         if a.downloads:
             a.downloads.mkdir(parents=True, exist_ok=True)
             for p in (html_aus, pdf_aus, wg, aufg):
-                if p.exists():
+                if p and p.exists():
                     shutil.copy2(p, a.downloads / p.name)
         note, _ = note_kurz(liste["befunde"])
+        if teil_lauf:
+            if a.plakette:
+                meldung(T("plakette.teil_lauf"))
+            meldung("")
+            meldung(T("konsole.fertig_teil", text=teil_text, behoben=", ".join(aend["behoben"]) or "-", neu=", ".join(aend["neu"]) or "-",
+                      offen=", ".join(aend["weiter_offen"]) or "-"))
+            for p in ausgaben:
+                meldung(f"  {p.relative_to(BASIS) if p.is_relative_to(BASIS) else p}")
+            return 0
         if a.plakette:
             if wstatus["unvollstaendig"]:
                 meldung(T("plakette.keine"))

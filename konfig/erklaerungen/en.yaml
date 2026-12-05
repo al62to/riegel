@@ -78,6 +78,25 @@ arten:
       3. Change the code so it reads the value from an environment variable, and add the variable without a value to an example file (for example `.env.example`).
       Then run `werkzeuge/pruefen {projekt}`.
 
+  schluesselspeicher:
+    treffer:
+      - {werkzeug: schluesseldatei}
+    titel: Keystore file in the repo
+    risiko: >-
+      The repo contains a keystore file (for example .p12, .jks or .keystore). It can be used to sign apps or sign in to
+      services in your name. Anyone who can copy the repo has the file; a weak or well-known password hardly protects it.
+    vorschlag: >-
+      Remove the file from the repo and keep it outside the project folder (for example in the keychain or in a CI
+      secrets store). If it is a real key, replace it. If it is only a throwaway test certificate: accept it on purpose
+      and give the reason.
+    aufwand: medium
+    fix: |-
+      In the project `{repo}`, a keystore file is under version control: {orte}. Never open, read or print its content; only the name and path matter.
+      1. Ask the owner whether it is a real key (signing, sign-in) or a throwaway test certificate.
+      2. If it is real: write down for the owner how to replace it (new key, revoke the old one); the owner does this.
+      3. Remove the file from the repo (`git rm --cached`), add the extension to `.gitignore` and explain where it lives instead (outside the project folder, CI secret). Do not rewrite the history yourself.
+      Then run `werkzeuge/pruefen {projekt}`.
+
   # ------------------------------------------------------------ Dependencies
   abhaengigkeit_fest:
     treffer:
@@ -757,6 +776,7 @@ texte:
     unvollstaendig_klein: incomplete
     unvollstaendig_gross: Incomplete
     unvollstaendig_kasten: "Incomplete:"
+    teil_lauf_kasten: "This report only shows the parts that were checked. The overall grade only comes from a full run; the last full report stays as it is."
     unvollstaendig_standard: A tool failed.
     kz_tag: Worst day
     kz_tag_satz: highest cost in one day
@@ -866,6 +886,7 @@ texte:
       Domains und Mail: Domains and mail
       App: App
     werkzeugname:
+      schluesseldatei: Riegel (keystore files)
       betterleaks: Betterleaks
       osv-scanner: OSV-Scanner
       zizmor: zizmor
@@ -917,6 +938,11 @@ texte:
     neu_pruefen_akzeptiert: 'Check again: the location has changed since it was accepted; the reason no longer applies to it.'
     neu_pruefen_neu: 'Check again: {gruende}. The location has changed, moved or is new; the earlier triage no longer applies to it.'
     behoben_beleg: No longer found in {lauf}
+    schluessel_text: "Keystore file is under version control in the repo (content not read)."
+    schluessel_lokal_titel:
+      eins: "{n} key or certificate file is only on your computer"
+      mehr: "{n} key or certificate files are only on your computer"
+    schluessel_lokal_text: "Only on your computer, not in the repo; best kept outside the project folder. Not copied and not read, no effect on the grade: {liste}."
     beleg_osv:
       eins: 'OSV-Scanner, {n} known vulnerability: {kennungen}; fixed in {ab}.'
       mehr: 'OSV-Scanner, {n} known vulnerabilities: {kennungen}; fixed in {ab}.'
@@ -1120,6 +1146,9 @@ texte:
     titel: Security report for {projekt}
     ergebnis: Grade {note}{zusatz}. {satz}
     ergebnis_ohne_code: ' (code not checked)'
+    teil_lauf: 'Partial run: only {teile} checked, no grade.'
+    teil_lauf_unvollstaendig: 'Also incomplete: a tool failed.'
+    teil_lauf_hinweis: 'The overall grade only comes from a full run (without --teile); its report stays as it is.'
     unvollstaendig_satz: These tools failed even though they should have run at this level. The grade may look better than it is; none of these tools' findings count as fixed.
     fuss: Riegel {version}. Basic check without guarantee. Only findings with evidence; the rest is listed as notes.
     lauf_name: Run of werkzeuge/pruefen on {datum}
@@ -1251,6 +1280,7 @@ texte:
     umfang_von: '{n} of {gesamt} areas'
     png_fehlt: '  Badge: PNG not created ({fehler}); SVG and text are ready.'
     keine: 'No badge: the run is incomplete (a tool failed).'
+    teil_lauf: 'No badge: a partial run (--teile) has no grade. The badge is only available after a full run.'
     stufe:
       Grundstufe: basic level
       volle Stufe: full level
@@ -1273,7 +1303,8 @@ texte:
     geprueft: 'Checked: {gueltig} valid, {abgelehnt} rejected, {freigegeben} approved, {harmlos} harmless texts. Only approved cases run.'
     keine_repos: 'No repos: konfig/{projekt}.yaml is missing or has no repos; otherwise use --repo OWNER/NAME.'
   konsole:
-    belegt_fehlt: 'Busy note not found: no shared computer set up, continuing.'
+    belegt_fehlt: 'Busy note {pfad} not found: no entry, continuing.'
+    lokal_fehler: 'Local setting konfig/{datei} is not readable ({fehler}). Please check or delete the file.'
     belegt_abbruch: "Stopped: the Mac is busy or someone else is already in the queue.\n  Entry: {wer}\n  Added to the waiting list: {zeile}\n  Please start again later (and then remove your own waiting list line)."
     belegt_gleichzeitig: 'Stopped: another project took the Mac at the same time: {zeile}'
     belegt_ok: 'Busy note: entry added.'
@@ -1282,6 +1313,22 @@ texte:
       eins: '  {name}: local folder, {n} file copied{ausgelassen}'
       mehr: '  {name}: local folder, {n} files copied{ausgelassen}'
     ausgelassen: ', skipped: {liste}'
+    ordner_plan: '  {name}: {dateien} to copy, {groesse} in total ({git})'
+    dateien:
+      eins: '{n} file'
+      mehr: '{n} files'
+    ordner_git_ignoriert:
+      null: 'Git repo, only files Git knows or does not ignore'
+      eins: 'Git repo, only files Git knows or does not ignore; {n} ignored file stays out'
+      mehr: 'Git repo, only files Git knows or does not ignore; {n} ignored files stay out'
+    ordner_kein_git: 'not a Git repo; large generated folders such as node_modules or build stay out'
+    ausschluss_ohne_ordner: '--ausschluss only works with --ordner.'
+    schluessel_versioniert:
+      eins: '  {n} keystore file is in the repo (under version control): finding "high", content not read.'
+      mehr: '  {n} keystore files are in the repo (under version control): finding "high", content not read.'
+    schluessel_lokal:
+      eins: '  {n} key or certificate file is only on this computer (not in the repo): a note only, not copied.'
+      mehr: '  {n} key or certificate files are only on this computer (not in the repo): a note only, not copied.'
     konfig_quelle: 'Settings: repo without a valid name or without exactly one source (github, git or ordner): {r}'
     konfig_github: 'Settings: repo without a valid name or github entry: {r}'
     konfig_fehler: 'Settings: {fehler}'
@@ -1329,6 +1376,7 @@ texte:
       mehr: '{n} locations'
     bauen_fehler: 'Building the report failed: {text}'
     fertig: 'Done. Grade {note} ({stufe}). Fixed: {behoben}; new: {neu}; still open: {offen}.'
+    fertig_teil: 'Done. {text} Fixed: {behoben}; new: {neu}; still open: {offen}. The last full report stays as it is.'
   hilfe:
     beschreibung: 'Checks a project based on konfig/<projekt>.yaml (without AI): code, websites and servers (passive only), app (MobSF only when the release changed).'
     projekt: name of the settings file without .yaml, e.g. beispiel-app
@@ -1345,10 +1393,13 @@ texte:
     akzeptieren_kennung: ID
     akzeptieren_begruendung: REASON
     plakette: create an optional badge after the run (SVG, PNG, text) in berichte/<projekt>/plakette/; not when "incomplete"
-    mac_ordner: 'folder with mac_belegt.txt and mac_warteliste.txt (if the file is missing: no busy note)'
-    mac_name: name in the busy note line
+    belegt_ordner: 'only for a shared computer: folder with mac_belegt.txt and mac_warteliste.txt (default: off; permanently via belegt_ordner in konfig/lokal.yaml, see GUIDE "Shared computer")'
+    belegt_name: "name in the busy note line (default: name of the Riegel folder)"
+    ordner_meta: FOLDER
     wege: 'Three ways in (AP-SEC7a): without --ordner, --git and --website/--app the settings file applies'
-    ordner: check a local folder (it is copied; large generated folders are skipped)
+    ordner: 'check a local folder (it is copied; in a Git repo only what Git knows or does not ignore; large generated folders stay out; Riegel stops above 2 GB or 100,000 files)'
+    ausschluss: 'with --ordner: do not copy files or folders matching the pattern (for example work_* or docs/*.pdf; can be given more than once)'
+    muster_meta: PATTERN
     git: check a repo on any Git service (https, ssh); fresh shallow copy
     zweig: 'with --git: branch (default: the default branch of the service)'
     website: check a website or server passively only (repeatable); without a code source the report says "code not checked"
@@ -1383,6 +1434,7 @@ texte:
     nicht_gelaufen: "did not run"
     unbekannt: "did not run (unknown state)"
     namen:
+      schluesseldatei: "Riegel (keystore files)"
       betterleaks: "Betterleaks"
       osv-scanner: "OSV-Scanner"
       zizmor: "zizmor"
@@ -1424,6 +1476,7 @@ texte:
       eins: "{n} file Opengrep could not read (syntax error)"
       mehr: "{n} files Opengrep could not read (syntax errors)"
     teilweise: "only partly ran: {grund}"
+    nicht_moeglich: "not possible (not a failure): {grund}"
     fehler_im_werkzeug: "error in the tool"
     exitcode: ", exit code {code}"
     keine_abhaengigkeitsdatei: "no dependency file"
@@ -1528,9 +1581,21 @@ texte:
     gross:
       eins: "Not copied (over 25 MB): {n} file, for example {liste}."
       mehr: "Not copied (over 25 MB): {n} files, for example {liste}."
-    schluessel:
-      eins: "Not copied and not checked: {n} keystore file (.jks, .keystore, .p12, .pfx). Such a file in the project folder is worth a note on its own."
-      mehr: "Not copied and not checked: {n} keystore files (.jks, .keystore, .p12, .pfx). Such files in the project folder are worth a note on their own."
+    schluessel_versioniert:
+      eins: "Not copied and not read: {n} keystore file that is in the repo (under version control). It is listed as a finding in the report (name and path only)."
+      mehr: "Not copied and not read: {n} keystore files that are in the repo (under version control). They are listed as a finding in the report (name and path only)."
+    schluessel_lokal:
+      eins: "Not copied and not read: {n} key or certificate file that is only on this computer (not in the repo). It is listed as a note in the report, with no effect on the grade."
+      mehr: "Not copied and not read: {n} key or certificate files that are only on this computer (not in the repo). They are listed as a note in the report, with no effect on the grade."
+    git_auswahl:
+      null: "The folder is a Git repo: only files that Git knows or that are not ignored were copied (like `git ls-files -co --exclude-standard`). Ignored files: none."
+      eins: "The folder is a Git repo: only files that Git knows or that are not ignored were copied (like `git ls-files -co --exclude-standard`). Not copied: {n} ignored file (per .gitignore)."
+      mehr: "The folder is a Git repo: only files that Git knows or that are not ignored were copied (like `git ls-files -co --exclude-standard`). Not copied: {n} ignored files (per .gitignore)."
+    ausschluss:
+      eins: "Not copied (--ausschluss {muster}): {n} file or folder."
+      mehr: "Not copied (--ausschluss {muster}): {n} files or folders."
+    git_fehler: "Git could not read the file list: {fehler}"
+    zu_gross: "Stopped: the folder {ordner} would mean copying {n} files, {groesse} in total. Limit: {grenze_dateien} files or {grenze}. Nothing was copied.\n  Suggestion: check the repo with --git <URL> (only the committed state), or leave out large work folders, for example --ausschluss 'work_*' (can be given more than once)."
     verknuepfungen:
       eins: "Not followed: {n} link or special file."
       mehr: "Not followed: {n} links and special files."
@@ -1955,6 +2020,12 @@ texte:
     mx_da: present
     mx_keiner: none (the domain receives no mail)
     rdap_kein_dienst: no RDAP service for this top-level domain
+    rdap_nicht_moeglich: There is no public lookup of the expiry date for .{tld}. Please check with your registrar.
+    fehler_http: 'The service answered with error {code}'
+    fehler_zeit: Timeout, the service did not answer in time
+    fehler_netz: Service not reachable (network or name)
+    fehler_antwort: Answer of the service not readable
+    fehler_sonst: 'unexpected error ({typ})'
     rdap_kein_ablauf: no expiry date in the RDAP response
     domain_fund:
       eins: Domain expires on {datum} (in 1 day)

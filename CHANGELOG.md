@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.2.0 (December 2026)
+
+Most of these changes come from what we learned, thanks to a real-world test run.
+
+- Shared computer note: the "busy" note for a shared computer is now off by default and gives no message. There is no
+  built-in folder any more. You switch it on with `--belegt-ordner` or in `konfig/lokal.yaml` (never committed).
+- Folder check (`--ordner`): in a Git repository Riegel copies only the files Git knows (tracked and new, not ignored)
+  and names the number of ignored files in the report. Without Git it skips known folders such as `node_modules` and
+  names them. Before copying it shows the number and size of the files and stops above 2 GB or 100,000 files with a
+  hint to `--git` or the new option `--ausschluss` (can be given more than once).
+- Key stores (`.jks`, `.keystore`, `.p12`, `.pfx`): one that is in the repository is a "high" finding, the same with
+  `--ordner` and `--git`. One that is only on your disk (ignored by Git) is a note and does not change the grade. Riegel
+  never copies, reads or shows its content.
+- Docker: the installer now checks whether Docker really runs (`docker info`) and says what to do if it is installed but
+  stopped, or missing.
+- Domain expiry: if there is no public RDAP service for a domain ending (for example `.at`), the report says so in plain
+  words ("check with your registrar"), marks the check as "not possible" and the run stays complete. Real errors still
+  count as a failure, with an understandable message.
+- Partial runs (`--teile`): a partial run writes its own report with `_teil-...` in the name, shows no grade and says at
+  the top which parts were checked. The full report is not touched. The badge and the gallery come only from full runs.
+
 ## 0.1.3 (December 2026)
 
 - 0.1.3: Installation with Python 3.15 and newer. The installer now accepts any Python 3.10 or newer (no upper limit).

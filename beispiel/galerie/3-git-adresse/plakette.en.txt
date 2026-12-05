@@ -1,7 +1,7 @@
-Checked with Riegel on 2026-12-04 (basic level, 9 of 14 areas, grade D). What this means and what it does not: https://github.com/al62to/riegel/blob/main/PLAKETTE.md
+Checked with Riegel on 2026-12-05 (basic level, 9 of 14 areas, grade D). What this means and what it does not: https://github.com/al62to/riegel/blob/main/PLAKETTE.md
 
 Markdown for a README:
-[![Checked with Riegel on 2026-12-04: basic level, 9 of 14 areas, grade D](plakette.svg)](https://github.com/al62to/riegel/blob/main/PLAKETTE.md)
+[![Checked with Riegel on 2026-12-05: basic level, 9 of 14 areas, grade D](plakette.svg)](https://github.com/al62to/riegel/blob/main/PLAKETTE.md)
 
 The badge is optional. It only says that a check was done on this day with this tool at this level, and gives the grade. The badge does not say that the app is safe, and it is not a certificate.
 

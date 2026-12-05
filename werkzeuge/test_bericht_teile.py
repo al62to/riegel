@@ -811,7 +811,7 @@ class Englisch(unittest.TestCase):
         self.assertIn("**Offen (3):** X1 (hoch), X2 (kritisch), X4 (mittel)", d["kurzfassung"])
         self.assertIn("**Code:** Abhängigkeiten, verdächtige Pakete, Geheimnisse, GitHub-Abläufe und Dockerfiles des Repos `app` (abc1234).", d["kurzfassung"])
         self.assertEqual(d["anhang"][2]["punkte"][0], "Behoben erkannt: X5")
-        self.assertEqual(d["fuss"], "Riegel 0.1.3. Grundprüfung ohne Garantie. Nur belegbare Befunde; der Rest steht als Hinweis.")
+        self.assertEqual(d["fuss"], f"Riegel {pruefen.riegel_version()}. Grundprüfung ohne Garantie. Nur belegbare Befunde; der Rest steht als Hinweis.")
         md = pruefen.markdown(d, self.AEND, l, repos)
         self.assertIn("- **X1** (hoch, neu) (nicht in diesem Lauf geprüft): Title one", md)
         self.assertIn("## Kurzfassung", md)

@@ -3,7 +3,7 @@
 """Lauftest fuer den App-Teil mit einer ERFUNDENEN Mini-App (kein Projekt, kein echter Schluessel).
 
 Baut mit dem Android-SDK ein kleines AAB (Paket com.example.pruefung, eine exportierte Empfaenger-Klasse,
-ein Doku-Beispielwert in einer Asset-Datei) in roh/_lauftest_app/, traegt sich in den Belegt-Zettel ein
+ein Doku-Beispielwert in einer Asset-Datei) in roh/_lauftest_app/, traegt sich in den Belegt-Zettel ein (wenn eingeschaltet)
 und laesst pruefung_app.pruefen() wirklich laufen: Betterleaks, bundletool mit Wegwerf-Schluessel,
 MobSF im Container ohne Netz, Uebersetzung, Aufraeumen. Danach wird geprueft:
   - Betterleaks findet den Beispielwert, der Wert steht in keinem Ergebnis,
@@ -100,7 +100,7 @@ def main() -> int:
         shutil.rmtree(ordner)
     ordner.mkdir(parents=True)
     os.chmod(ordner, 0o700)
-    belegt = pruefen.Belegt(Path.home() / "Projekte", BASIS.name, "AP-SEC4b Lauftest MobSF (erfundene App)", 40)
+    belegt = pruefen.Belegt(pruefen.belegt_ordner_waehlen(None), BASIS.name, "AP-SEC4b Lauftest MobSF (erfundene App)", 40)
     colima_vorher = subprocess.run(["colima", "status"], capture_output=True).returncode == 0
     try:
         bau = ordner / "bau"

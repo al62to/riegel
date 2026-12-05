@@ -17,6 +17,7 @@ import re
 import sprache
 
 GELAUFEN_STATUS = {"PASSED", "FAILED"}
+NICHT_MOEGLICH_STATUS = "NICHT_MOEGLICH"   # AP-SEC12a: Prüfung gibt es für dieses Ziel nicht (zum Beispiel kein RDAP für .at); kein Ausfall
 ANZEIGE = {"betterleaks": "Betterleaks", "osv-scanner": "OSV-Scanner", "zizmor": "zizmor", "opengrep": "Opengrep",
            "betterleaks-bundle": "Betterleaks (App-Paket)", "manifest-pruefung": "Manifest-Prüfung (App)",
            "mobsf": "MobSF", "ios-pruefung": "iPhone-Prüfung", "betterleaks-ios": "Betterleaks (iPhone)", "mobsf-ios": "MobSF (iPhone)", "ios-ablauf": "Ablauf Profil und Zertifikat (iPhone)",
@@ -139,6 +140,9 @@ def sammeln(teile: set, repos: list, laeufe: dict, aussen: dict | None, app: dic
                 for w, s in sorted(wst.items()):
                     if s in GELAUFEN_STATUS:
                         z.append(_zeile("Website und Server", w, ziel.replace("aussen:", ""), GELAUFEN))
+            for x in aussen.get("nicht_moeglich") or []:
+                z.append(_zeile("Website und Server", x["werkzeug"], x["ziel"], UEBERSPRUNGEN,
+                                sprache.t("status.nicht_moeglich", grund=x["grund"])))
             for f in aussen.get("fehler") or []:
                 z.append(_zeile("Website und Server", "Außen-Prüfung", "–", AUSGEFALLEN, str(f)))
     if "app" in teile and app is not None:
@@ -394,7 +398,7 @@ def uebersicht(zs: dict, lage: dict) -> list:
             zeile(b, NICHT_GEPRUEFT, (a or {}).get("uebersprungen") or tx("nicht_gelaufen"))
         else:
             st = {k.replace("aussen:", ""): v for k, v in (a.get("status") or {}).items()}
-            kaputt = [z for z in ziele if any(s not in GELAUFEN_STATUS for s in (st.get(z) or {}).values())]
+            kaputt = [z for z in ziele if any(s not in GELAUFEN_STATUS and s != NICHT_MOEGLICH_STATUS for s in (st.get(z) or {}).values())]
             lokal = [z for z in ziele if z in (a.get("lokal") or [])]
             text = ", ".join(f"`{z}`" for z in ziele)
             if lokal:

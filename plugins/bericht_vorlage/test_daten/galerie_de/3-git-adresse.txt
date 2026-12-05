@@ -512,4 +512,4 @@ E
 Niedrige Befunde und Hinweise ändern die Note nicht. „Offen“ heißt Status neu oder offen; behobene und bewusst akzeptierte Befunde zählen nicht.
 Bewusst akzeptiert: Der Besitzer kann einen Befund mit Begründung annehmen (werkzeuge/pruefen <projekt> --akzeptieren <Kennung> "Begründung"). Er steht dann mit Begründung und Datum unter „Bewusst akzeptiert“ und zählt nicht zur Note. Das gilt nur für die Stelle von damals: Ändert sie sich, wird der Befund wieder offen und als „neu prüfen“ gekennzeichnet.
 Schwere: Bei automatisch gefundenen Befunden stammt die Schwere vom Werkzeug und ist nicht von Hand geprüft. Ist ein Werkzeug ausgefallen, steht neben der Note „unvollständig“.
-Beispielbericht der Galerie von Riegel: erfundene Beispiel-App, Variante 3: Git-Adresse auf dem eigenen Rechner. Riegel 0.1.3. Grundprüfung ohne Garantie. Nur belegbare Befunde; der Rest steht als Hinweis.
+Beispielbericht der Galerie von Riegel: erfundene Beispiel-App, Variante 3: Git-Adresse auf dem eigenen Rechner. Riegel 0.2.0. Grundprüfung ohne Garantie. Nur belegbare Befunde; der Rest steht als Hinweis.

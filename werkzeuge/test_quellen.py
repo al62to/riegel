@@ -7,9 +7,11 @@ Der Lauf mit echten Scannern steht in test_wege.py.
 """
 
 import io
+import json
 import os
 import re
 import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -89,7 +91,7 @@ class OrdnerKopie(Deutsch):
         # Original unveraendert
         self.assertEqual(vorher, sorted(str(p.relative_to(self.q)) for p in self.q.rglob("*")))
         text = " ".join(quellen.ordner_text({"ordner": str(self.q), "kopie": k}))
-        for wort in ("nicht fest", "node_modules", "Schlüsselspeicher", "Verknüpfung"):
+        for wort in ("nicht fest", "node_modules", "Schlüssel- oder Zertifikatsdatei", "nur auf diesem Rechner", "Verknüpfung"):
             self.assertIn(wort, text)
 
     def test_grosse_datei(self):
@@ -192,6 +194,63 @@ class NurWebsite(Deutsch):
         self.assertFalse(gesehen["eigene"])
 
 
+class TeilLauf(Deutsch):
+    """AP-SEC12a Teil F: Teil-Lauf mit eigenem Bericht, ohne Gesamtnote und ohne Plakette; der volle Bericht bleibt."""
+
+    NAME = "probe-teillauf"
+
+    def tearDown(self):
+        (pruefen.BASIS / "konfig" / f"{self.NAME}.yaml").unlink(missing_ok=True)
+        shutil.rmtree(pruefen.BASIS / "berichte" / self.NAME, ignore_errors=True)
+        shutil.rmtree(pruefen.BASIS / "roh" / self.NAME, ignore_errors=True)
+
+    def lauf(self, *extra):
+        def stub(konfig, *a, **k):   # erfunden: ein hoher Befund an einer erfundenen Website
+            return {"funde": [{"repo": "aussen:beispiel.example", "werkzeug": "header", "regel": "header-fehlt-hsts", "datei": "beispiel.example",
+                               "zeile": None, "schwere": "hoch", "text": "erfunden", "paket": None, "version": None, "festgelegt": None,
+                               "behoben_ab": None}],
+                    "status": {"aussen:beispiel.example": {"header": "FAILED"}}, "zeilen": [], "fehler": [],
+                    "ziele": {"websites": ["beispiel.example"], "server": [], "domains": []}}
+        alt = pruefen.pruefung_aussen.pruefen
+        pruefen.pruefung_aussen.pruefen = stub
+        leer = Path(tempfile.mkdtemp())
+        try:
+            o, e = io.StringIO(), io.StringIO()
+            with redirect_stdout(o), redirect_stderr(e):
+                rc = pruefen.main([self.NAME, "--website", "beispiel.example", "--eigene-domains", "--kein-pdf", "--datum", "2000-01-02",
+                                   "--sprache", "de", "--belegt-ordner", str(leer), *extra])
+        finally:
+            pruefen.pruefung_aussen.pruefen = alt
+            shutil.rmtree(leer, ignore_errors=True)
+        self.assertEqual(rc, 0, o.getvalue() + e.getvalue())
+        return o.getvalue()
+
+    def test_teil_lauf_ohne_note_und_voller_bericht_bleibt(self):
+        b = pruefen.BASIS / "berichte" / self.NAME
+        out = self.lauf("--plakette")
+        self.assertIn("Note C", out)
+        voll = {p.name: p.read_bytes() for p in b.iterdir() if p.is_file() and p.name != "befunde.json"}
+        self.assertIn("2000-01-02_pruefen.md", voll)
+        self.assertTrue((b / "plakette" / "plakette.svg").exists())
+        shutil.rmtree(b / "plakette")
+        out = self.lauf("--teile", "github", "--plakette")
+        self.assertIn("Teil-Lauf: nur GitHub geprüft, keine Note.", out)
+        self.assertNotIn("Note A", out)
+        self.assertIn("Keine Plakette", out)
+        self.assertFalse((b / "plakette").exists())
+        for name, inhalt in voll.items():                       # voller Bericht unverändert
+            self.assertEqual((b / name).read_bytes(), inhalt, name)
+        md = (b / "2000-01-02_teil-github_pruefen.md").read_text()
+        self.assertIn("Teil-Lauf: nur GitHub geprüft, keine Note.", md.splitlines()[2])
+        self.assertNotRegex(md.splitlines()[2], r"Note [A-E]")
+        html = (b / "Sicherheitsbericht_Probeteillauf_teil-github_2000-01-02.html").read_text()
+        self.assertIn('class="buchst">–<', html)
+        self.assertIn("unvoll teillauf", html)
+        daten = json.loads((b / "bericht_daten_2000-01-02_teil-github_pruefen.json").read_text())
+        self.assertEqual(daten["teil_lauf"]["teile"], ["github"])
+        self.assertTrue(json.loads((b / "befunde.json").read_text())["letzter_lauf"]["teil_lauf"])
+
+
 class Entfallen(Deutsch):
     def test_github_einmal_mit_grund_aus_der_uebersicht(self):
         """AP-SEC9c Teil C2: kein doppelter Satz; der Grund kommt aus der Übersicht (eine Quelle)."""
@@ -205,11 +264,110 @@ class Entfallen(Deutsch):
 
 
 
+def git(*args, cwd):
+    env = {**os.environ, "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.com", "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.com"}
+    subprocess.run(["git", *args], cwd=cwd, env=env, check=True, capture_output=True)
+
+
+class OrdnerWegGit(Deutsch):
+    """AP-SEC12a Teil B und C: Git-Repo nur mit bekannten oder nicht ignorierten Dateien, Grenzen, --ausschluss,
+    Schlüsselspeicher versioniert oder nur lokal. Alles erfunden, Attrappen statt Schlüssel (Inhalt wird nie gelesen)."""
+
+    def setUp(self):
+        super().setUp()
+        self.tmp = Path(tempfile.mkdtemp())
+        self.q = self.tmp / "app"
+        for rel, inhalt in ((".gitignore", "arbeit_*/\n*.log\nlokal/\n"), ("main.py", "print(1)\n"),
+                            ("package.json", '{"name": "x", "version": "1.0.0"}\n'), ("package-lock.json", '{"lockfileVersion": 3}\n'),
+                            ("requirements.txt", "requests==2.0.0\n"), ("signatur/test.p12", "ATTRAPPE"), ("certs/ca.pem", "ATTRAPPE")):
+            p = self.q / rel
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_text(inhalt)
+        git("init", "-q", "-b", "main", cwd=self.q)
+        git("add", "-A", cwd=self.q)
+        git("commit", "-q", "-m", "stand", cwd=self.q)
+        # danach: ignoriert, nicht versioniert, erzeugt, lokale Schlüssel
+        for rel in ("arbeit_ap1/gross.txt", "arbeit_ap1/b.txt", "x.log", "lokal/release.jks", "neu.py", "node_modules/p/i.js",
+                    "privat.key", "docs/handbuch.pdf"):
+            p = self.q / rel
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_text("x")
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def kopiert(self, ziel):
+        return sorted(p.relative_to(ziel).as_posix() for p in ziel.rglob("*") if p.is_file())
+
+    def test_nur_bekannte_und_nicht_ignorierte(self):
+        k = quellen.ordner_kopieren(self.q, self.tmp / "ziel")
+        self.assertTrue(k["git"])
+        self.assertEqual(self.kopiert(self.tmp / "ziel"), [".gitignore", "certs/ca.pem", "docs/handbuch.pdf", "main.py", "neu.py",
+                                                         "package-lock.json", "package.json", "requirements.txt"])
+        self.assertEqual(k["ignoriert"], 4)                              # arbeit_ap1 (2), x.log, lokal/release.jks
+        self.assertEqual(k["ausgelassen_ordner"], {"node_modules": 1})   # nicht versioniert, nicht ignoriert, aber erzeugt
+        self.assertEqual(k["schluessel_versioniert"], ["signatur/test.p12"])
+        self.assertEqual(sorted(k["schluessel_lokal"]), ["lokal/release.jks", "privat.key"])
+        text = " ".join(quellen.ordner_text({"ordner": str(self.q), "kopie": k}))
+        self.assertIn("4 ignorierte Dateien", text)
+        self.assertIn("1 Schlüsselspeicher-Datei, die im Repo liegt", text)
+        self.assertIn("2 Schlüssel- oder Zertifikatsdateien, die nur auf diesem Rechner liegen", text)
+
+    def test_unterordner_eines_repos(self):
+        k = quellen.ordner_kopieren(self.q / "signatur", self.tmp / "ziel")
+        self.assertTrue(k["git"])
+        self.assertEqual(k["schluessel_versioniert"], ["test.p12"])
+        self.assertEqual(self.kopiert(self.tmp / "ziel"), [])
+
+    def test_lockfiles_und_manifeste_bleiben(self):
+        quellen.ordner_kopieren(self.q, self.tmp / "ziel")
+        for d in ("package.json", "package-lock.json", "requirements.txt"):
+            self.assertTrue((self.tmp / "ziel" / d).is_file(), d)
+
+    def test_ausschluss(self):
+        k = quellen.ordner_kopieren(self.q, self.tmp / "ziel", ausschluss=["docs", "*.py"])
+        self.assertNotIn("docs/handbuch.pdf", self.kopiert(self.tmp / "ziel"))
+        self.assertNotIn("main.py", self.kopiert(self.tmp / "ziel"))
+        self.assertEqual(k["ausschluss"], 3)
+        self.assertIn("--ausschluss `docs`, `*.py`", " ".join(quellen.ordner_text({"ordner": "x", "kopie": k})))
+        self.assertTrue(quellen.ausgeschlossen("arbeit_ap9/x/y.txt", ["arbeit_*"]))
+        self.assertTrue(quellen.ausgeschlossen("a/b/c.pdf", ["a/b/*.pdf"]))
+        self.assertFalse(quellen.ausgeschlossen("a/b/c.pdf", ["*.txt"]))
+
+    def test_grenzen_halten_an_ohne_kopie(self):
+        with self.assertRaises(quellen.ZuGross) as e:
+            quellen.ordner_kopieren(self.q, self.tmp / "ziel", grenze_dateien=3)
+        self.assertFalse((self.tmp / "ziel").exists())
+        self.assertIn("--git", str(e.exception))
+        self.assertIn("--ausschluss", str(e.exception))
+        self.assertIn("8 Dateien", str(e.exception))
+        with self.assertRaises(quellen.ZuGross):
+            quellen.ordner_kopieren(self.q, self.tmp / "ziel2", grenze_bytes=10)
+        plan = quellen.ordner_plan(self.q)
+        self.assertEqual(len(plan["dateien"]), 8)
+        self.assertGreater(plan["bytes"], 0)
+
+    def test_kein_git_repo(self):
+        shutil.rmtree(self.q / ".git")
+        k = quellen.ordner_kopieren(self.q, self.tmp / "ziel")
+        self.assertFalse(k["git"])
+        self.assertIn("node_modules", k["ausgelassen_ordner"])
+        self.assertEqual(k["schluessel_versioniert"], [])
+        self.assertEqual(sorted(k["schluessel_lokal"]), ["certs/ca.pem", "lokal/release.jks", "privat.key", "signatur/test.p12"])
+
+    def test_git_weg_kopie_ohne_schluessel(self):
+        kopie = self.tmp / "klon"
+        subprocess.run(["git", "clone", "-q", str(self.q), str(kopie)], check=True, capture_output=True)
+        self.assertEqual(quellen.schluessel_aus_kopie(kopie), ["signatur/test.p12"])
+        self.assertFalse((kopie / "signatur" / "test.p12").exists())
+        self.assertTrue((kopie / "certs" / "ca.pem").exists())      # Textformat: die Geheimnis-Suche liest es wie im Ordner-Weg
+
+
 class Englisch(Deutsch):
     """AP-SEC9e: Sätze für „Wie geprüft“, Fehlermeldungen und Einstellungsdatei in der gewählten Sprache."""
     DEUTSCH = re.compile(r"[äöüÄÖÜß]|\b(und|nicht|geprüft|Befund|Hinweis|oder|der|die|das|ist|mit|für|kein|keine)\b", re.I)
     KOPIE = {"zeit": "2026-12-03T10:11:12+01:00", "dateien": 2, "ausgelassen_ordner": {"node_modules": 2}, "grosse_dateien": 2,
-             "grosse_namen": ["a.bin", "b.bin"], "schluesseldateien": 2, "verknuepfungen": 2}
+             "grosse_namen": ["a.bin", "b.bin"], "schluessel_lokal": ["a.p12", "b.p12"], "verknuepfungen": 2}
 
     def tearDown(self):
         sprache.setzen("de")
@@ -217,7 +375,7 @@ class Englisch(Deutsch):
     def test_ordner_text_ein_und_mehrzahl(self):
         sprache.setzen("en")
         zwei = quellen.ordner_text({"ordner": "/x", "kopie": self.KOPIE})
-        eins = quellen.ordner_text({"ordner": "/x", "kopie": {**self.KOPIE, "dateien": 1, "grosse_dateien": 1, "schluesseldateien": 1,
+        eins = quellen.ordner_text({"ordner": "/x", "kopie": {**self.KOPIE, "dateien": 1, "grosse_dateien": 1, "schluessel_lokal": ["a.p12"],
                                                               "verknuepfungen": 1}})
         null = quellen.ordner_text({"ordner": "/x", "kopie": {"zeit": "2026-12-03T10:11", "dateien": 0}})
         for t in zwei + eins + null:
@@ -227,7 +385,8 @@ class Englisch(Deutsch):
         self.assertIn("(0 files)", null[0])
         self.assertEqual(zwei[2], "Not copied (over 25 MB): 2 files, for example `a.bin`, `b.bin`.")
         self.assertEqual(eins[2], "Not copied (over 25 MB): 1 file, for example `a.bin`, `b.bin`.")
-        self.assertIn("1 keystore file ", eins[3])
+        self.assertIn("1 key or certificate file ", eins[3])
+        self.assertIn("2 key or certificate files ", zwei[3])
         self.assertEqual(eins[4], "Not followed: 1 link or special file.")
         self.assertEqual(zwei[4], "Not followed: 2 links and special files.")
 

@@ -19,8 +19,9 @@ pruefen: ein Befehl fuer ein ganzes Projekt, z. B. `werkzeuge/pruefen beispiel-a
   geaendert hat (plugins/app). Ohne Docker: Grundstufe ohne MobSF (Manifest, Geheimnisse, Bibliotheken; iPhone-Pruefung).
   PDF nur mit Chrome oder Chromium, die HTML-Datei kommt immer.
 Gleicht mit berichte/<projekt>/befunde.json ab und schreibt Bericht (MD, HTML, PDF) und Weitergabe-Datei
-(`Befunde_<Kurzname>_Gesamtlauf_<Datum>.md`, bei nur einem Teil `_Nachkontrolle_`) nach berichte/<projekt>/.
-Danach wird roh/<projekt>/ geloescht. Belegt-Zettel und Warteliste werden beachtet.
+(`Befunde_<Kurzname>_Gesamtlauf_<Datum>.md`, beim Teil-Lauf `_Teil-Lauf_` und `_teil-<teile>` in allen Namen, ohne Note)
+nach berichte/<projekt>/. Danach wird roh/<projekt>/ geloescht. Belegt-Zettel und Warteliste nur, wenn eingeschaltet
+(`--belegt-ordner` oder `konfig/lokal.yaml`, siehe ANLEITUNG „Gemeinsamer Rechner“).
 
 mac_warten.py: wartet ruhig auf den Mac (eigene Zeile mit PID in der Warteliste) und startet dann einen Befehl.
 

@@ -51,6 +51,11 @@ class Wege(unittest.TestCase):
             p = cls.app / rel
             p.parent.mkdir(parents=True, exist_ok=True)
             p.write_text(inhalt)
+        # AP-SEC12a Teil C: erfundene Schluesselspeicher (Zufallsbytes, kein echter Schluessel). Einer versioniert,
+        # einer nur lokal (von Git ignoriert). Beide Wege muessen dieselbe Note ergeben.
+        (cls.app / "release").mkdir()
+        (cls.app / "release" / "upload.p12").write_bytes(secrets.token_bytes(64))
+        (cls.app / ".gitignore").write_text("lokal/\n")
         git("init", "-q", "-b", "main", cwd=cls.app)
         git("add", "-A", cwd=cls.app)
         git("commit", "-q", "-m", "stand", cwd=cls.app)
@@ -63,6 +68,8 @@ class Wege(unittest.TestCase):
         (cls.app / "node_modules" / "p" / "x.js").write_text(f'var t = "{falsches_token()}";\n')
         (cls.app / "build").mkdir()
         (cls.app / "build" / "o.py").write_text(f'T = "{falsches_token()}"\n')
+        (cls.app / "lokal").mkdir()
+        (cls.app / "lokal" / "debug.keystore").write_bytes(secrets.token_bytes(64))
         cls.funde = {}
 
     @classmethod
@@ -104,6 +111,12 @@ class Wege(unittest.TestCase):
         self.assertIn("tests/test_a.py", orte)   # Geheimnis in einer Testdatei bleibt Befund
         self.assertIn("app.py", orte)        # subprocess mit shell=True im ausgelieferten Code bleibt Befund
         self.assertTrue(any(x[1] == "opengrep" for x in f), "Opengrep hat nichts geprueft")
+        # AP-SEC12a Teil C: versionierter Schluesselspeicher ist ein Befund, der nur lokale nicht
+        self.assertIn(("mini-app", "schluesseldatei", "schluesselspeicher-im-repo", "release/upload.p12", None, "hoch"), f)
+        self.assertFalse(any("debug.keystore" in x[3] for x in f), "lokaler Schluesselspeicher als Befund")
+        html = next((BASIS / "berichte" / "probe-ordner").glob("Sicherheitsbericht_*.html")).read_text()
+        self.assertIn("lokal/debug.keystore", html)   # als Hinweis genannt (ohne Einfluss auf die Note)
+        self.assertFalse((BASIS / "roh" / "probe-ordner").exists() and any((BASIS / "roh" / "probe-ordner").rglob("*.p12")))
 
     def test_2_git_adresse(self):
         f, d, out = self.lauf("probe-git", "--git", "file://" + str(self.ablage / "mini-app.git"))
@@ -127,6 +140,11 @@ class Wege(unittest.TestCase):
         self.assertEqual(set(self.funde), {"ordner", "git", "github"}, "vorherige Teile fehlen")
         self.assertEqual(self.funde["ordner"], self.funde["git"])
         self.assertEqual(self.funde["git"], self.funde["github"])
+        # AP-SEC12a Teil C: dieselbe Note im Ordner- und im Git-Weg (aus der Befundliste wie in pruefen.py)
+        sys.path.insert(0, str(HIER))
+        import pruefen
+        noten = {p: pruefen.note_kurz(json.loads((BASIS / "berichte" / p / "befunde.json").read_text())["befunde"])[0] for p in PROJEKTE}
+        self.assertEqual(len(set(noten.values())), 1, noten)
 
 
 if __name__ == "__main__":

@@ -318,5 +318,61 @@ class Sprachen(unittest.TestCase):
         self.assertEqual(e.status["aussen:example.com"], {"zertifikat": "FEHLER"})
 
 
+class RdapOhneDienst(unittest.TestCase):
+    """AP-SEC12a Teil E: Endung ohne RDAP-Dienst (wie .at) ist „nicht möglich“, kein Ausfall; echte Fehler verständlich.
+    Ohne Netz: erfundene Bootstrap-Liste (nur `example`), erfundene Endung `.beispiel`."""
+
+    def lauf(self, websites, json_fehler=None):
+        alt = pa.json_holen
+        with Attrappen():
+            boot = pa.json_holen
+
+            def json_holen(url):
+                if json_fehler and url != pa.RDAP_BOOTSTRAP:
+                    raise json_fehler
+                return boot(url)
+            pa.json_holen = json_holen
+            ts = Path(tempfile.mkdtemp()) / "testssl.sh"
+            ts.write_text("x")
+            erg = pa.pruefen({"eigene_domains_bestaetigt": True, "websites": websites}, Path(tempfile.mkdtemp()), ts, None, None, 0,
+                             lambda *_: None)
+        self.assertIs(pa.json_holen, alt)
+        return erg
+
+    def tearDown(self):
+        sprache.setzen("de")
+
+    def test_kein_dienst_ist_nicht_moeglich(self):
+        import werkzeugstatus
+        erg = self.lauf(["c.beispiel"])
+        self.assertEqual(erg["status"]["aussen:c.beispiel"]["rdap"], pa.NICHT_MOEGLICH)
+        self.assertFalse([f for f in erg["fehler"] if "rdap" in f.lower()], erg["fehler"])
+        self.assertEqual(erg["nicht_moeglich"][0]["grund"],
+                         "Für .beispiel gibt es keine öffentliche Abfrage des Ablaufdatums. Bitte beim Registrar prüfen.")
+        self.assertIn(("c.beispiel", "Domain-Ablauf (RDAP)",
+                       "Für .beispiel gibt es keine öffentliche Abfrage des Ablaufdatums. Bitte beim Registrar prüfen."), erg["zeilen"])
+        zeilen = werkzeugstatus.sammeln({"aussen"}, [], {}, erg, None, None, None, [])
+        rdap = [z for z in zeilen if z["werkzeug"] == "rdap"]
+        self.assertEqual([z["zustand"] for z in rdap], [werkzeugstatus.UEBERSPRUNGEN])
+        self.assertIn("nicht möglich", rdap[0]["grund"])
+        self.assertFalse(any(z["werkzeug"] == "rdap" for z in werkzeugstatus.zusammenfassung(zeilen)["ausgefallen"]))
+        sprache.setzen("en")
+        erg = self.lauf(["c.beispiel"])
+        self.assertEqual(erg["nicht_moeglich"][0]["grund"],
+                         "There is no public lookup of the expiry date for .beispiel. Please check with your registrar.")
+
+    def test_echte_fehler_bleiben_ausfall_mit_klarem_text(self):
+        import urllib.error
+        for fehler, wort in ((urllib.error.URLError(TimeoutError("x")), "Zeitüberschreitung"),
+                             (urllib.error.URLError(OSError("x")), "nicht erreichbar"),
+                             (ValueError("x"), "nicht lesbar")):
+            erg = self.lauf(["a.example"], fehler)
+            self.assertEqual(erg["status"]["aussen:a.example"]["rdap"], "FEHLER")
+            rdap = [f for f in erg["fehler"] if "rdap" in f.lower()]
+            self.assertEqual(len(rdap), 1, erg["fehler"])
+            self.assertIn(wort, rdap[0])
+            self.assertNotIn("Error", rdap[0])
+
+
 if __name__ == "__main__":
     unittest.main()

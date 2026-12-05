@@ -139,8 +139,23 @@ Option gilt `sprache:` in der Einstellungsdatei, sonst die Sprache des Systems (
 sonst Englisch). Gleiches gilt für `werkzeuge/einrichten`. Meldungen der Werkzeuge selbst (zum Beispiel Opengrep) bleiben im
 englischen Original. Eine kurze englische Anleitung steht in `werkzeuge/GUIDE.md`.
 
-Der Befehl schaut vorher auf den Belegt-Zettel des Mac. Läuft gerade ein großer Lauf eines anderen Projekts,
-trägt er sich in die Warteliste ein und hört auf. Dann später noch einmal starten.
+**Teil-Lauf.** Mit `--teile` entsteht ein eigener Bericht mit `_teil-…` im Namen (zum Beispiel
+`Sicherheitsbericht_meine-app_teil-aussen_2026-12-05.html`). Er zeigt keine Gesamtnote und sagt oben „Teil-Lauf: nur … geprüft,
+keine Note“. Der volle Bericht bleibt unverändert. Plakette und Aufgabenliste gibt es nur aus vollen Läufen.
+
+### Gemeinsamer Rechner (optional)
+
+Teilen sich mehrere Projekte einen Rechner, kann Riegel sich während eines Laufs auf einem Belegt-Zettel eintragen. Das ist
+**aus**, solange nichts eingestellt ist: dann legt Riegel keine Datei an und meldet nichts. Einschalten geht auf zwei Wegen:
+
+- für einen Lauf: `--belegt-ordner ~/Pfad/zum/Ordner` (optional `--belegt-name meine-app`);
+- dauerhaft in `konfig/lokal.yaml` (steht in `.gitignore`, wird nie eingecheckt):
+
+      belegt_ordner: ~/Pfad/zum/Ordner
+      belegt_name: meine-app
+
+Im Ordner muss die Datei `mac_belegt.txt` liegen. Läuft gerade ein großer Lauf eines anderen Projekts, trägt Riegel sich in
+`mac_warteliste.txt` ein und hört auf. Dann später noch einmal starten.
 
 ## Wie lange er dauert
 
@@ -349,10 +364,22 @@ Den Befund, ob ein Projekt den Riegel braucht, liefert die Prüfliste des KI-Ste
 Der Prüfbefehl braucht für ein neues Projekt keine fertige Einstellungsdatei mehr. Es gibt drei Wege; bei jedem legt er
 (wenn es `konfig/<projekt>.yaml` noch nicht gibt) eine minimale Einstellungsdatei ohne Schlüssel an. Bei Bedarf von Hand ergänzen.
 
-1. **Lokaler Ordner:** `werkzeuge/pruefen mein-projekt --ordner ~/Projekte/mein-projekt`. Der Ordner wird in `roh/` kopiert;
-   am Original wird nichts geändert. Nicht kopiert werden große erzeugte Ordner (`node_modules`, `build`, `.gradle`, `Pods` und
-   ähnliche), Verknüpfungen, Dateien über 25 MB und Schlüsselspeicher (`.jks`, `.keystore`, `.p12`, `.pfx`). Was ausgelassen wurde,
-   steht im Anhang „Wie geprüft“. Der Stand ist der Stand der Dateien am Prüftag, nicht ein Commit.
+1. **Lokaler Ordner:** `werkzeuge/pruefen mein-projekt --ordner ~/Pfad/mein-projekt`. Der Ordner wird in `roh/` kopiert;
+   am Original wird nichts geändert. Der Stand ist der Stand der Dateien am Prüftag, nicht ein Commit.
+   - **Ordner ist ein Git-Repo:** kopiert werden nur die Dateien, die Git kennt (`git ls-files -co --exclude-standard`:
+     versionierte und neue, nicht ignorierte). Die Zahl der ignorierten Dateien steht im Bericht. Der Git-Verlauf selbst wird
+     nicht durchsucht; dafür `--git` nehmen.
+   - **Ordner ohne Git:** diese Ordner werden ausgelassen: `node_modules`, `build`, `dist`, `target`, `.gradle`, `.venv`, `venv`,
+     `__pycache__`, `.mypy_cache`, `.pytest_cache`, `.tox`, `DerivedData`, `Pods`, `.next`, `.nuxt`, `.dart_tool`, `.idea`, `.git`.
+     Der Bericht nennt sie.
+   - In beiden Fällen nicht kopiert: Verknüpfungen, Dateien über 25 MB, Schlüsselspeicher (siehe unten). Lockfiles und
+     Paketdateien (`package-lock.json`, `go.sum`, `requirements.txt` …) kommen immer mit.
+   - **Vorher** meldet Riegel Anzahl und Größe. Über 2 GB oder 100.000 Dateien hält er an und schlägt `--git` oder
+     `--ausschluss MUSTER` vor. `--ausschluss` geht mehrfach, zum Beispiel `--ausschluss arbeit_* --ausschluss daten/roh`
+     (Muster gegen Ordner- oder Dateinamen und Pfade im Projekt).
+   - **Schlüsselspeicher** (`.jks`, `.keystore`, `.p12`, `.pfx`): Liegt einer im Repo (versioniert), ist das ein Befund „hoch“,
+     gleich ob mit `--ordner` oder `--git` geprüft. Liegt er nur auf der Platte (von Git ignoriert oder ohne Git), ist es ein
+     Hinweis ohne Einfluss auf die Note. Den Inhalt kopiert, liest und zeigt Riegel nie, nur Name und Pfad.
 2. **Beliebiger Git-Dienst:** `werkzeuge/pruefen mein-projekt --git https://git.beispiel.example/team/projekt.git` (auch `ssh://` und
    `git@host:pfad`; mit `--zweig` ein bestimmter Zweig). Zugangsdaten gehören nie in die Adresse; die Anmeldung kommt vom
    Schlüsselbund oder vom ssh-agent. Es wird eine frische flache Kopie geholt.

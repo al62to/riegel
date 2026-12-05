@@ -36,9 +36,34 @@ confirm with `--eigene-domains` that they are yours. The report lands in `berich
 Chromium is installed. Next to it, `SECURITY_TASKS.md` lists the open findings as a checklist for working without AI (what to do,
 effort, place); a task counts as fixed only when the next run confirms it.
 
+**Folder check.** With `--ordner` in a Git repository, only the files Git knows are copied (tracked and new, not ignored); the
+report names the number of ignored files. Without Git, known folders are skipped: `node_modules`, `build`, `dist`, `target`,
+`.gradle`, `.venv`, `venv`, `__pycache__`, `.mypy_cache`, `.pytest_cache`, `.tox`, `DerivedData`, `Pods`, `.next`, `.nuxt`,
+`.dart_tool`, `.idea`, `.git`. Lock files and package manifests are always copied. Before copying, Riegel shows the number and
+size of the files and stops above 2 GB or 100,000 files; then use `--git` or `--ausschluss PATTERN` (can be given more than once).
+A key store (`.jks`, `.keystore`, `.p12`, `.pfx`) in the repository is a "high" finding with `--ordner` and `--git` alike; one that
+is only on your disk is a note without effect on the grade. Its content is never copied, read or shown.
+
+**Partial run.** With `--teile` (for example `--teile aussen`) you get a separate report with `_teil-...` in its name, without a
+grade and with "partial run" at the top. The full report stays as it is. Badge and task list come only from full runs.
+
 **Language.** `--sprache en` or `--sprache de`. Without it, the tool uses `sprache:` from the settings file
 (`konfig/<name>.yaml`), and otherwise your system language (`LC_ALL` or `LANG`: German if it starts with `de`, English for
 everything else). Messages of the scanners themselves stay in their original English.
+
+## Shared computer (optional)
+
+If several projects share one computer, Riegel can put itself on a "busy" note while it runs. This is **off** as long as nothing
+is set: then Riegel creates no file and says nothing. To switch it on:
+
+- for one run: `--belegt-ordner ~/path/to/folder` (optionally `--belegt-name my-app`);
+- for good, in `konfig/lokal.yaml` (listed in `.gitignore`, never committed):
+
+      belegt_ordner: ~/path/to/folder
+      belegt_name: my-app
+
+The folder must contain `mac_belegt.txt`. If a big run of another project is going on, Riegel adds itself to
+`mac_warteliste.txt` and stops; start it again later.
 
 ## Two levels
 

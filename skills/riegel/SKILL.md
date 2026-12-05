@@ -13,7 +13,7 @@ compatibility: >-
   access to github.com for the one-time install. Docker is optional (adds the deep app check). Chrome is optional (adds a PDF).
 metadata:
   author: Ali Tonc
-  version: "0.1.3"
+  version: "0.2.0"
 ---
 <!-- Erzeugt von verteilung/erzeugen.py aus verteilung/vorlagen/SKILL.md.tpl und verteilung/einstellung.json. Nicht von Hand aendern. -->
 

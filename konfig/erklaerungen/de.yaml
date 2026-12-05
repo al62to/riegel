@@ -78,6 +78,26 @@ arten:
       3. Ändere den Code so, dass er den Wert aus einer Umgebungsvariable liest, und trage die Variable ohne Wert in eine Beispiel-Datei ein (zum Beispiel `.env.example`).
       Danach `werkzeuge/pruefen {projekt}` laufen lassen.
 
+  schluesselspeicher:
+    treffer:
+      - {werkzeug: schluesseldatei}
+    titel: Schlüsselspeicher-Datei im Repo
+    risiko: >-
+      Im Repo liegt eine Schlüsselspeicher-Datei (zum Beispiel .p12, .jks oder .keystore). Damit kann man Apps oder
+      Dienste in deinem Namen signieren oder anmelden. Wer das Repo kopieren kann, hat die Datei; ein schwaches oder
+      bekanntes Passwort schützt sie kaum.
+    vorschlag: >-
+      Die Datei aus dem Repo nehmen und außerhalb des Projektordners aufbewahren (zum Beispiel im Schlüsselbund oder in
+      einem Geheimnis-Speicher der CI). Ist es ein echter Schlüssel, ihn ersetzen. Ist es nur ein Wegwerf-Testzertifikat:
+      bewusst akzeptieren und begründen.
+    aufwand: mittel
+    fix: |-
+      Im Projekt `{repo}` liegt versioniert eine Schlüsselspeicher-Datei: {orte}. Öffne, lies und gib den Inhalt nie aus; nur Name und Pfad zählen.
+      1. Frag den Besitzer, ob es ein echter Schlüssel (Signatur, Anmeldung) oder ein Wegwerf-Testzertifikat ist.
+      2. Wenn echt: Schreib ihm, wie er ihn ersetzt (neuer Schlüssel, alter widerrufen); das macht er selbst.
+      3. Nimm die Datei aus dem Repo (`git rm --cached`), trag die Endung in `.gitignore` ein und erklär, wo sie stattdessen liegt (außerhalb des Projektordners, CI-Geheimnis). Den Verlauf nicht selbst umschreiben.
+      Danach `werkzeuge/pruefen {projekt}` laufen lassen.
+
   # ------------------------------------------------------------ Abhängigkeiten
   abhaengigkeit_fest:
     treffer:
@@ -762,6 +782,7 @@ texte:
     unvollstaendig_klein: unvollständig
     unvollstaendig_gross: Unvollständig
     unvollstaendig_kasten: "Unvollständig:"
+    teil_lauf_kasten: "Dieser Bericht zeigt nur die geprüften Teile. Die Gesamtnote kommt nur aus einem vollen Lauf; der letzte volle Bericht bleibt unverändert."
     unvollstaendig_standard: Ein Werkzeug ist ausgefallen.
     kz_tag: Schlimmster Tag
     kz_tag_satz: höchste Kosten an einem Tag
@@ -871,6 +892,7 @@ texte:
       Domains und Mail: Domains und Mail
       App: App
     werkzeugname:
+      schluesseldatei: Riegel (Schlüsselspeicher)
       betterleaks: Betterleaks
       osv-scanner: OSV-Scanner
       zizmor: zizmor
@@ -922,6 +944,11 @@ texte:
     neu_pruefen_akzeptiert: 'Neu prüfen: Die Stelle hat sich seit dem Akzeptieren geändert; die Begründung gilt dafür nicht mehr.'
     neu_pruefen_neu: 'Neu prüfen: {gruende}. Die Stelle hat sich geändert, ist verschoben oder neu; die frühere Einordnung gilt dafür nicht mehr.'
     behoben_beleg: Nicht mehr gefunden im {lauf}
+    schluessel_text: "Schlüsselspeicher-Datei liegt versioniert im Repo (Inhalt nicht gelesen)."
+    schluessel_lokal_titel:
+      eins: "{n} Schlüssel- oder Zertifikatsdatei liegt nur auf deinem Rechner"
+      mehr: "{n} Schlüssel- oder Zertifikatsdateien liegen nur auf deinem Rechner"
+    schluessel_lokal_text: "Liegt nur auf deinem Rechner, nicht im Repo; am besten außerhalb des Projektordners aufbewahren. Nicht kopiert und nicht gelesen, kein Einfluss auf die Note: {liste}."
     beleg_osv:
       eins: 'OSV-Scanner, {n} bekannte Lücke: {kennungen}; behoben ab {ab}.'
       mehr: 'OSV-Scanner, {n} bekannte Lücken: {kennungen}; behoben ab {ab}.'
@@ -1125,6 +1152,9 @@ texte:
     titel: Sicherheitsbericht {projekt}
     ergebnis: Note {note}{zusatz}. {satz}
     ergebnis_ohne_code: ' (Code nicht geprüft)'
+    teil_lauf: 'Teil-Lauf: nur {teile} geprüft, keine Note.'
+    teil_lauf_unvollstaendig: 'Dazu unvollständig: ein Werkzeug ist ausgefallen.'
+    teil_lauf_hinweis: 'Die Gesamtnote kommt nur aus einem vollen Lauf (ohne --teile); dessen Bericht bleibt unverändert.'
     unvollstaendig_satz: Diese Werkzeuge sind ausgefallen, obwohl sie in dieser Stufe laufen sollten. Die Note kann besser aussehen, als es ist; kein Befund dieser Werkzeuge gilt als behoben.
     fuss: Riegel {version}. Grundprüfung ohne Garantie. Nur belegbare Befunde; der Rest steht als Hinweis.
     lauf_name: Lauf werkzeuge/pruefen vom {datum}
@@ -1256,6 +1286,7 @@ texte:
     umfang_von: '{n} von {gesamt} Bereichen'
     png_fehlt: '  Plakette: PNG nicht erstellt ({fehler}); SVG und Text sind fertig.'
     keine: 'Keine Plakette: der Lauf ist unvollständig (ein Werkzeug ist ausgefallen).'
+    teil_lauf: 'Keine Plakette: ein Teil-Lauf (--teile) hat keine Note. Die Plakette gibt es nur nach einem vollen Lauf.'
     stufe:
       Grundstufe: Grundstufe
       volle Stufe: Volle Stufe
@@ -1278,7 +1309,8 @@ texte:
     geprueft: 'Geprüft: {gueltig} gültig, {abgelehnt} abgelehnt, {freigegeben} freigegeben, {harmlos} harmlose Texte. Nur freigegebene Fälle laufen.'
     keine_repos: 'Keine Repos: konfig/{projekt}.yaml fehlt oder hat keine repos; sonst --repo BESITZER/NAME.'
   konsole:
-    belegt_fehlt: 'Belegt-Zettel nicht gefunden: kein gemeinsamer Rechner eingetragen, weiter.'
+    belegt_fehlt: 'Belegt-Zettel {pfad} nicht gefunden: kein Eintrag, weiter.'
+    lokal_fehler: 'Lokale Einstellung konfig/{datei} nicht lesbar ({fehler}). Bitte die Datei prüfen oder löschen.'
     belegt_abbruch: "Abbruch: Der Mac ist belegt oder jemand wartet schon vor uns.\n  Eintrag: {wer}\n  In die Warteliste eingetragen: {zeile}\n  Bitte spaeter erneut starten (und die eigene Wartelisten-Zeile dann entfernen)."
     belegt_gleichzeitig: 'Abbruch: Gleichzeitig hat ein anderes Projekt den Mac belegt: {zeile}'
     belegt_ok: 'Belegt-Zettel: eingetragen.'
@@ -1287,6 +1319,22 @@ texte:
       eins: '  {name}: lokaler Ordner, {n} Datei kopiert{ausgelassen}'
       mehr: '  {name}: lokaler Ordner, {n} Dateien kopiert{ausgelassen}'
     ausgelassen: ', ausgelassen: {liste}'
+    ordner_plan: '  {name}: zu kopieren sind {dateien}, zusammen {groesse} ({git})'
+    dateien:
+      eins: '{n} Datei'
+      mehr: '{n} Dateien'
+    ordner_git_ignoriert:
+      null: 'Git-Repo, nur Dateien, die Git kennt oder nicht ignoriert'
+      eins: 'Git-Repo, nur Dateien, die Git kennt oder nicht ignoriert; {n} ignorierte Datei bleibt draußen'
+      mehr: 'Git-Repo, nur Dateien, die Git kennt oder nicht ignoriert; {n} ignorierte Dateien bleiben draußen'
+    ordner_kein_git: 'kein Git-Repo; große erzeugte Ordner wie node_modules oder build bleiben draußen'
+    ausschluss_ohne_ordner: '--ausschluss gilt nur mit --ordner.'
+    schluessel_versioniert:
+      eins: '  {n} Schlüsselspeicher-Datei liegt im Repo (versioniert): Befund „hoch“, Inhalt nicht gelesen.'
+      mehr: '  {n} Schlüsselspeicher-Dateien liegen im Repo (versioniert): Befund „hoch“, Inhalt nicht gelesen.'
+    schluessel_lokal:
+      eins: '  {n} Schlüssel- oder Zertifikatsdatei liegt nur auf diesem Rechner (nicht im Repo): nur ein Hinweis, nicht kopiert.'
+      mehr: '  {n} Schlüssel- oder Zertifikatsdateien liegen nur auf diesem Rechner (nicht im Repo): nur ein Hinweis, nicht kopiert.'
     konfig_quelle: 'Konfig: Repo ohne gueltigen Namen oder mit nicht genau einer Quelle (github, git oder ordner): {r}'
     konfig_github: 'Konfig: Repo ohne gueltigen Namen oder github-Eintrag: {r}'
     konfig_fehler: 'Konfig: {fehler}'
@@ -1334,6 +1382,7 @@ texte:
       mehr: '{n} Stellen'
     bauen_fehler: 'Bericht bauen fehlgeschlagen: {text}'
     fertig: 'Fertig. Note {note} ({stufe}). Behoben: {behoben}; neu: {neu}; weiter offen: {offen}.'
+    fertig_teil: 'Fertig. {text} Behoben: {behoben}; neu: {neu}; weiter offen: {offen}. Der letzte volle Bericht bleibt unverändert.'
   hilfe:
     beschreibung: 'Prueft ein Projekt anhand von konfig/<projekt>.yaml (ohne KI): Code, Websites und Server (nur passiv), App (MobSF nur bei geaendertem Release).'
     projekt: Name der Einstellungsdatei ohne .yaml, z. B. beispiel-app
@@ -1350,10 +1399,13 @@ texte:
     akzeptieren_kennung: KENNUNG
     akzeptieren_begruendung: BEGRÜNDUNG
     plakette: nach dem Lauf eine freiwillige Plakette erzeugen (SVG, PNG, Text) in berichte/<projekt>/plakette/; nicht bei „unvollständig“
-    mac_ordner: 'Ordner mit mac_belegt.txt und mac_warteliste.txt (fehlt die Datei: keine Belegung)'
-    mac_name: Name in der Belegt-Zeile
+    belegt_ordner: 'nur für einen gemeinsam genutzten Rechner: Ordner mit mac_belegt.txt und mac_warteliste.txt (Standard: aus; dauerhaft über belegt_ordner in konfig/lokal.yaml, siehe ANLEITUNG „Gemeinsamer Rechner“)'
+    belegt_name: "Name in der Belegt-Zeile (Standard: Name des Riegel-Ordners)"
+    ordner_meta: ORDNER
     wege: 'Drei Wege hinein (AP-SEC7a): ohne --ordner, --git und --website/--app gilt die Einstellungsdatei'
-    ordner: lokalen Ordner prüfen (wird kopiert; große erzeugte Ordner werden ausgelassen)
+    ordner: 'lokalen Ordner prüfen (wird kopiert; im Git-Repo nur, was Git kennt oder nicht ignoriert; große erzeugte Ordner bleiben draußen; über 2 GB oder 100.000 Dateien hält Riegel an)'
+    ausschluss: 'mit --ordner: Dateien oder Ordner nicht kopieren, die auf das Muster passen (zum Beispiel arbeit_* oder docs/*.pdf; mehrfach möglich)'
+    muster_meta: MUSTER
     git: Repo bei einem beliebigen Git-Dienst prüfen (https, ssh); frische flache Kopie
     zweig: 'mit --git: Zweig (Standard: der Standardzweig des Dienstes)'
     website: Website oder Server nur passiv prüfen (mehrfach); ohne Code-Quelle ist der Bericht „Code nicht geprüft“
@@ -1390,6 +1442,7 @@ texte:
     unbekannt: "nicht gelaufen (unbekannter Zustand)"
     # Anzeige-Namen der Werkzeuge und Sammel-Schritte (Kennwert links)
     namen:
+      schluesseldatei: "Riegel (Schlüsselspeicher)"
       betterleaks: "Betterleaks"
       osv-scanner: "OSV-Scanner"
       zizmor: "zizmor"
@@ -1432,6 +1485,7 @@ texte:
       eins: "{n} Datei für Opengrep nicht lesbar (Syntaxfehler)"
       mehr: "{n} Dateien für Opengrep nicht lesbar (Syntaxfehler)"
     teilweise: "nur teilweise gelaufen: {grund}"
+    nicht_moeglich: "nicht möglich (kein Ausfall): {grund}"
     fehler_im_werkzeug: "Fehler im Werkzeug"
     exitcode: ", Exitcode {code}"
     keine_abhaengigkeitsdatei: "keine Abhängigkeitsdatei"
@@ -1540,9 +1594,21 @@ texte:
     gross:
       eins: "Nicht kopiert (über 25 MB): {n} Datei, zum Beispiel {liste}."
       mehr: "Nicht kopiert (über 25 MB): {n} Dateien, zum Beispiel {liste}."
-    schluessel:
-      eins: "Nicht kopiert und nicht geprüft: {n} Schlüsselspeicher-Datei (.jks, .keystore, .p12, .pfx). Liegt so eine Datei im Projektordner, ist das für sich ein Hinweis."
-      mehr: "Nicht kopiert und nicht geprüft: {n} Schlüsselspeicher-Dateien (.jks, .keystore, .p12, .pfx). Liegen solche Dateien im Projektordner, ist das für sich ein Hinweis."
+    schluessel_versioniert:
+      eins: "Nicht kopiert und nicht gelesen: {n} Schlüsselspeicher-Datei, die im Repo liegt (versioniert); im Bericht als Befund, nur mit Name und Pfad."
+      mehr: "Nicht kopiert und nicht gelesen: {n} Schlüsselspeicher-Dateien, die im Repo liegen (versioniert); im Bericht als Befund, nur mit Name und Pfad."
+    schluessel_lokal:
+      eins: "Nicht kopiert und nicht gelesen: {n} Schlüssel- oder Zertifikatsdatei, die nur auf diesem Rechner liegt (nicht im Repo); im Bericht als Hinweis, ohne Einfluss auf die Note."
+      mehr: "Nicht kopiert und nicht gelesen: {n} Schlüssel- oder Zertifikatsdateien, die nur auf diesem Rechner liegen (nicht im Repo); im Bericht als Hinweis, ohne Einfluss auf die Note."
+    git_auswahl:
+      null: "Der Ordner ist ein Git-Repo: kopiert wurden nur Dateien, die Git kennt oder die nicht ignoriert sind (wie `git ls-files -co --exclude-standard`). Ignorierte Dateien: keine."
+      eins: "Der Ordner ist ein Git-Repo: kopiert wurden nur Dateien, die Git kennt oder die nicht ignoriert sind (wie `git ls-files -co --exclude-standard`). Nicht kopiert: {n} ignorierte Datei (laut .gitignore)."
+      mehr: "Der Ordner ist ein Git-Repo: kopiert wurden nur Dateien, die Git kennt oder die nicht ignoriert sind (wie `git ls-files -co --exclude-standard`). Nicht kopiert: {n} ignorierte Dateien (laut .gitignore)."
+    ausschluss:
+      eins: "Nicht kopiert (--ausschluss {muster}): {n} Datei oder Ordner."
+      mehr: "Nicht kopiert (--ausschluss {muster}): {n} Dateien oder Ordner."
+    git_fehler: "Git konnte die Dateiliste nicht lesen: {fehler}"
+    zu_gross: "Angehalten: Im Ordner {ordner} wären {n} Dateien mit zusammen {groesse} zu kopieren. Grenze: {grenze_dateien} Dateien oder {grenze}. Nichts wurde kopiert.\n  Vorschlag: das Repo mit --git <Adresse> prüfen (nur der versionierte Stand), oder große Arbeitsordner auslassen, zum Beispiel --ausschluss 'arbeit_*' (mehrfach möglich)."
     verknuepfungen:
       eins: "Nicht gefolgt: {n} Verknüpfung oder Sonderdatei."
       mehr: "Nicht gefolgt: {n} Verknüpfungen und Sonderdateien."
@@ -1973,6 +2039,12 @@ texte:
     mx_da: vorhanden
     mx_keiner: keiner (Domain empfängt keine Mail)
     rdap_kein_dienst: kein RDAP-Dienst für diese Endung
+    rdap_nicht_moeglich: Für .{tld} gibt es keine öffentliche Abfrage des Ablaufdatums. Bitte beim Registrar prüfen.
+    fehler_http: 'Der Dienst hat mit Fehler {code} geantwortet'
+    fehler_zeit: Zeitüberschreitung, der Dienst hat nicht rechtzeitig geantwortet
+    fehler_netz: Dienst nicht erreichbar (Netz oder Name)
+    fehler_antwort: Antwort des Dienstes nicht lesbar
+    fehler_sonst: 'unerwarteter Fehler ({typ})'
     rdap_kein_ablauf: kein Ablaufdatum in der RDAP-Antwort
     domain_fund:
       eins: Domain läuft am {datum} ab ({n} Tag)

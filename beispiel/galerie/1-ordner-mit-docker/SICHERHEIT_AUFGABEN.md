@@ -1,6 +1,6 @@
 # Sicherheitsaufgaben: Beispiel-App (Variante 1: lokaler Ordner, mit Docker)
 
-Aus der Prüfung vom 04.12.2026. Note D. Offen: 0 kritische und 4 hohe Befunde.
+Aus der Prüfung vom 05.12.2026. Note D. Offen: 0 kritische und 4 hohe Befunde.
 
 Etwas behoben? Dann die Prüfung mit denselben Optionen wie vorher erneut laufen lassen (`werkzeuge/pruefen beispiel-app`). Als behoben gilt eine Aufgabe erst, wenn Riegel es im nächsten Lauf bestätigt; bis dahin das Kästchen offen lassen.
 

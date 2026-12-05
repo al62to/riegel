@@ -23,7 +23,7 @@ Ohne Netz kann MobSF nicht prüfen, ob ein Schlüssel beim Anbieter beschränkt 
 der Befundliste mit `"pruefung": "konto"`.
 
 Tests ohne Docker: `python3 -I test_app.py`. Lauftest mit erfundener Mini-App (baut ein AAB mit dem
-Android-SDK, trägt sich in den Belegt-Zettel ein, startet MobSF wirklich):
+Android-SDK, trägt sich in den Belegt-Zettel ein, wenn er eingeschaltet ist, startet MobSF wirklich):
 `werkzeuge/venv-ash/bin/python -I plugins/app/lauftest_mobsf.py` (über `werkzeuge/mac_warten.py`, wenn der Mac belegt ist).
 
 ## iPhone-Prüfung: `pruefung_ios.py`

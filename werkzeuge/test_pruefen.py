@@ -270,5 +270,56 @@ class Dependabot(unittest.TestCase):
         self.assertEqual((f["regel"], f["zeile"], f["zeile_ende"], f["schwere"]), ("zizmor/dependabot-cooldown", 3, 6, "mittel"))
 
 
+class BelegtZettel(unittest.TestCase):
+    """AP-SEC12a Teil A: Belegt-Zettel nur mit ausdrücklicher Einstellung, sonst keine Datei und keine Meldung."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.meldungen = []
+        self._alt = pruefen.meldung, pruefen.time.sleep
+        pruefen.meldung = self.meldungen.append
+        pruefen.time.sleep = lambda s: None
+
+    def tearDown(self):
+        pruefen.meldung, pruefen.time.sleep = self._alt
+
+    def test_ohne_einstellung_nichts(self):
+        self.assertIsNone(pruefen.belegt_ordner_waehlen(None, {}))
+        b = pruefen.Belegt(pruefen.belegt_ordner_waehlen(None, {}), "riegel", "pruefen x", 30)
+        b.belegen()
+        b.freigeben()
+        self.assertEqual(self.meldungen, [])
+        self.assertEqual(list(self.tmp.iterdir()), [])
+
+    def test_kein_standardpfad_im_code(self):
+        for datei in (Path(pruefen.__file__), pruefen.BASIS / "plugins" / "app" / "lauftest_mobsf.py"):
+            text = datei.read_text(encoding="utf-8")
+            self.assertNotIn('"Projekte"', text, datei)
+            self.assertNotIn("'Projekte'", text, datei)
+
+    def test_lokale_einstellung(self):
+        lokal = self.tmp / "lokal.yaml"
+        self.assertEqual(pruefen.lokale_einstellung(lokal), {})            # fehlt: leer
+        lokal.write_text(f"belegt_ordner: {self.tmp}\n")
+        self.assertEqual(pruefen.belegt_ordner_waehlen(None, pruefen.lokale_einstellung(lokal)), self.tmp)
+        self.assertEqual(pruefen.belegt_ordner_waehlen(self.tmp / "b", {"belegt_ordner": "/x"}), self.tmp / "b")   # Option zuerst
+        lokal.write_text("belegt_ordner: [\n")
+        with self.assertRaises(SystemExit):
+            pruefen.lokale_einstellung(lokal)
+
+    def test_mit_einstellung_wie_bisher(self):
+        b = pruefen.Belegt(self.tmp, "riegel", "pruefen x", 30)
+        b.belegen()                                                         # Datei fehlt: Meldung, kein Eintrag, keine Datei
+        self.assertTrue(any("nicht gefunden" in m for m in self.meldungen), self.meldungen)
+        self.assertFalse((self.tmp / "mac_belegt.txt").exists())
+        (self.tmp / "mac_belegt.txt").write_text("")
+        b.belegen()
+        zeilen = (self.tmp / "mac_belegt.txt").read_text().splitlines()
+        self.assertEqual(len(zeilen), 1)
+        self.assertTrue(zeilen[0].startswith("riegel | pruefen x | Code-Prüfung"), zeilen)
+        b.freigeben()
+        self.assertEqual((self.tmp / "mac_belegt.txt").read_text(), "")
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

@@ -46,6 +46,7 @@ import sprache  # noqa: E402
 BROWSER_UA = ("Mozilla/5.0 (Macintosh; Intel Mac OS X 15_0) AppleWebKit/537.36 (KHTML, like Gecko) "
               "Chrome/158.0 Safari/537.36")
 RDAP_BOOTSTRAP = "https://data.iana.org/rdap/dns.json"
+NICHT_MOEGLICH = "NICHT_MOEGLICH"   # Status: die Prüfung gibt es für dieses Ziel nicht (kein Ausfall), AP-SEC12a
 TIMEOUT = 20
 
 # testssl-Kennungen, die andere Teile dieses Moduls schon pruefen (Header, CAA, Ablauf) oder nur Beschreibung sind.
@@ -331,6 +332,20 @@ def zertifikat_ablauf(host: str) -> dt.datetime:
     return dt.datetime.fromtimestamp(ssl.cert_time_to_seconds(cert["notAfter"]), dt.timezone.utc)
 
 
+def fehler_text(e: BaseException) -> str:
+    """Verständliche Meldung statt Programmfehler (AP-SEC12a Teil E): Netz, Zeitüberschreitung, Antwort des Dienstes."""
+    if isinstance(e, urllib.error.HTTPError):
+        return _t("fehler_http", code=e.code)
+    grund = getattr(e, "reason", None)
+    if isinstance(e, (TimeoutError, socket.timeout)) or isinstance(grund, (TimeoutError, socket.timeout)):
+        return _t("fehler_zeit")
+    if isinstance(e, (urllib.error.URLError, ConnectionError, socket.gaierror, OSError)):
+        return _t("fehler_netz")
+    if isinstance(e, (ValueError, UnicodeDecodeError)):
+        return _t("fehler_antwort")
+    return _t("fehler_sonst", typ=type(e).__name__)
+
+
 def json_holen(url: str) -> dict:
     req = urllib.request.Request(url, headers={"Accept": "application/rdap+json, application/json"})
     with urllib.request.urlopen(req, timeout=TIMEOUT) as r:  # noqa: S310 (feste https-Quellen)
@@ -371,6 +386,7 @@ class Ergebnis:
         self.status: dict = {}     # "aussen:<ziel>" -> {werkzeug: PASSED|FAILED|FEHLER}
         self.zeilen: list = []     # Ergebnis-Tabelle fuer den Anhang: (ziel, pruefung, ergebnis)
         self.fehler: list = []
+        self.nicht_moeglich_liste: list = []   # [{"ziel", "werkzeug", "grund"}], AP-SEC12a
 
     def fund(self, ziel, werkzeug, regel, schwere, text):
         self.funde.append({"repo": f"aussen:{ziel}", "werkzeug": werkzeug, "regel": regel, "datei": ziel,
@@ -384,6 +400,14 @@ class Ergebnis:
     def kaputt(self, ziel, werkzeug, grund):
         self.status.setdefault(f"aussen:{ziel}", {})[werkzeug] = "FEHLER"
         self.fehler.append(f"{ziel} {werkzeug_anzeige(werkzeug)}: {grund}")
+
+    def nicht_moeglich(self, ziel, werkzeug, grund):
+        """AP-SEC12a Teil E: Die Prüfung gibt es für dieses Ziel nicht (zum Beispiel kein RDAP-Dienst für .at). Kein Ausfall,
+        der Lauf bleibt vollständig; im Bericht „nicht möglich“ mit Grund. Frühere Befunde dazu gelten nicht als behoben."""
+        st = self.status.setdefault(f"aussen:{ziel}", {})
+        if st.get(werkzeug) not in ("FAILED", "FEHLER"):
+            st[werkzeug] = NICHT_MOEGLICH
+        self.nicht_moeglich_liste.append({"ziel": ziel, "werkzeug": werkzeug, "grund": grund})
 
     def _setze(self, ziel, werkzeug, wert):
         st = self.status.setdefault(f"aussen:{ziel}", {})
@@ -449,8 +473,8 @@ def pruefen(konfig: dict, arbeitsordner: Path, testssl: Path, testssl_sha: str |
         if fern.get("uebersprungen"):
             erg_lokal["fehler"].append(fern["uebersprungen"])
             return erg_lokal
-        for k in ("funde", "zeilen", "fehler"):
-            fern[k] = erg_lokal[k] + fern[k]
+        for k in ("funde", "zeilen", "fehler", "nicht_moeglich"):
+            fern[k] = erg_lokal.get(k, []) + fern.get(k, [])
         fern["status"] = {**erg_lokal["status"], **fern["status"]}
         fern["ziele"]["websites"] = lokal + fern["ziele"]["websites"]
         fern["lokal"] = lokal
@@ -588,7 +612,7 @@ def pruefen(konfig: dict, arbeitsordner: Path, testssl: Path, testssl_sha: str |
         bootstrap = json_holen(RDAP_BOOTSTRAP)
     except Exception as e:  # noqa: BLE001
         bootstrap = None
-        erg.fehler.append(_t("rdap_fehlt_typ", typ=type(e).__name__))
+        erg.fehler.append(_t("rdap_fehlt_typ", typ=fehler_text(e)))
     for d in ziele["domains"]:
         meldung("  " + _t("meldung_domain", domain=d))
         for werkzeug, abfrage, bewerten, schwere in (
@@ -612,10 +636,14 @@ def pruefen(konfig: dict, arbeitsordner: Path, testssl: Path, testssl_sha: str |
         if bootstrap is None:
             erg.kaputt(d, "rdap", _t("rdap_fehlt"))
             continue
+        basis = rdap_basis(bootstrap, d)
+        if not basis:
+            # AP-SEC12a Teil E: Für manche Endungen (zum Beispiel .at) gibt es keinen öffentlichen RDAP-Dienst. Kein Ausfall.
+            grund = _t("rdap_nicht_moeglich", tld=d.rsplit(".", 1)[-1])
+            erg.nicht_moeglich(d, "rdap", grund)
+            erg.zeilen.append((d, _t("z_domain"), grund))
+            continue
         try:
-            basis = rdap_basis(bootstrap, d)
-            if not basis:
-                raise RuntimeError(_t("rdap_kein_dienst"))
             ende = rdap_ablauf(json_holen(basis + "domain/" + d))
             if ende is None:
                 erg.kaputt(d, "rdap", _t("rdap_kein_ablauf"))
@@ -628,8 +656,8 @@ def pruefen(konfig: dict, arbeitsordner: Path, testssl: Path, testssl_sha: str |
                 erg.gelaufen(d, "rdap")
             erg.zeilen.append((d, _t("z_domain"), _anz("domain_wert", tage, datum=_datum(ende))))
         except Exception as e:  # noqa: BLE001
-            erg.kaputt(d, "rdap", f"{type(e).__name__}")
+            erg.kaputt(d, "rdap", fehler_text(e))
         time.sleep(min(pause, 1.0))
 
     return {"uebersprungen": None, "funde": erg.funde, "status": erg.status, "zeilen": erg.zeilen,
-            "fehler": erg.fehler, "ziele": ziele}
+            "fehler": erg.fehler, "ziele": ziele, "nicht_moeglich": erg.nicht_moeglich_liste}

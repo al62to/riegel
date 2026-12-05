@@ -42,7 +42,7 @@ p{margin:.5rem 0}
 nav.seite{position:fixed;top:0;left:0;bottom:0;width:212px;padding:1.4rem 1rem;border-right:1px solid var(--line);background:var(--card);overflow-y:auto}
 nav.seite .marke{display:flex;align-items:center;gap:.6rem;margin:0 0 1.2rem .4rem}
 nav.seite .marke b{display:inline-grid;place-items:center;width:2rem;height:2rem;border-radius:50%;font-size:1rem;color:#fff}
-nav.seite .marke b.gut{background:#1f7a43}nav.seite .marke b.mittel{background:#8a6400}nav.seite .marke b.schlecht{background:#b4123a}
+nav.seite .marke b.teil{background:#5f5c6b}nav.seite .marke b.gut{background:#1f7a43}nav.seite .marke b.mittel{background:#8a6400}nav.seite .marke b.schlecht{background:#b4123a}
 nav.seite .marke span{font-size:.85rem;color:var(--muted);line-height:1.25}
 nav.seite a{display:block;padding:.45rem .6rem;border-radius:6px;color:var(--fg);text-decoration:none;font-weight:500}
 nav.seite a:hover,nav.seite a:focus-visible{background:var(--line)}
@@ -85,7 +85,8 @@ h3{font-size:1.05rem;margin:1.4rem 0 .5rem;font-weight:650}
 .notebox{text-align:center}
 .ring{display:block;margin:0 auto}
 .ring .spur{stroke:var(--line)}
-.ring.gut .wert{stroke:var(--ring-gut)}.ring.mittel .wert{stroke:var(--ring-mittel)}.ring.schlecht .wert{stroke:var(--ring-schlecht)}
+.ring.gut .wert{stroke:var(--ring-gut)}.ring.mittel .wert{stroke:var(--ring-mittel)}.ring.schlecht .wert{stroke:var(--ring-schlecht)}.ring.teil .wert{stroke:none}
+.unvoll.teillauf{border-color:var(--fg)}
 .ring .buchst{font:700 56px system-ui,-apple-system,"Segoe UI",sans-serif;fill:var(--fg)}
 .ergebnis{font-size:1.2rem;font-weight:600;line-height:1.45;margin:0 0 .9rem}
 .schweren{display:flex;gap:.45rem;flex-wrap:wrap}

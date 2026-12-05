@@ -451,14 +451,42 @@ def zusatz_hinweise(plat: str) -> list:
     return h
 
 
+def docker_zustand(pfad: str | None = None) -> tuple:
+    """AP-SEC12a Teil D: Läuft der Docker-Dienst wirklich? Gibt (Zustand, colima da) zurück; Zustand ist "laeuft"
+    (`docker info` antwortet), "aus" (Programm da, Dienst antwortet nicht) oder "fehlt" (kein Programm `docker`).
+    Das Programm allein reicht nicht: ohne laufenden Dienst gibt es kein MobSF."""
+    colima = bool(shutil.which("colima", path=pfad))
+    docker = shutil.which("docker", path=pfad)
+    if not docker:
+        return "fehlt", colima
+    try:
+        ok = subprocess.run([docker, "info"], capture_output=True, timeout=30).returncode == 0
+    except (OSError, subprocess.TimeoutExpired):
+        ok = False
+    return ("laeuft" if ok else "aus"), colima
+
+
 def docker_da() -> bool:
-    return bool(shutil.which("docker") or shutil.which("colima"))
+    return docker_zustand()[0] == "laeuft"
 
 
-def stufen_hinweis(plat: str) -> list:
-    """Am Ende der Installation: welche Stufe man bekommt (AP-SEC8b). Ohne Docker ein kurzer, klarer Absatz."""
-    if docker_da():
-        return ["Stufe: volle Stufe möglich. Docker ist da, die App-Prüfung mit MobSF läuft mit."]
+def stufen_hinweis(plat: str, zustand: tuple | None = None) -> list:
+    """Am Ende der Installation: welche Stufe man bekommt (AP-SEC8b, AP-SEC12a Teil D). Drei Fälle mit klarer Meldung."""
+    z, colima = zustand or docker_zustand()
+    if z == "laeuft":
+        return ["Stufe: volle Stufe möglich. Der Docker-Dienst läuft (`docker info` antwortet), die App-Prüfung mit MobSF läuft mit."]
+    if z == "aus" and colima:
+        return ["",
+                "Stufe: volle Stufe möglich. Docker ist installiert, der Dienst läuft gerade nicht (`docker info` antwortet nicht).",
+                "Das ist in Ordnung: Riegel startet colima beim App-Lauf selbst und beendet es danach wieder.",
+                "Von Hand starten (zum Beispiel zum Ausprobieren): `colima start`."]
+    if z == "aus":
+        wie = ("Docker Desktop öffnen (`open -a Docker`)" if plat.startswith("darwin")
+               else "`sudo systemctl start docker`")
+        return ["",
+                "Stufe: im Moment Grundstufe. Docker ist installiert, der Dienst läuft aber nicht (`docker info` antwortet nicht).",
+                "Riegel startet Docker Desktop oder den Docker-Dienst nicht selbst. Zum Starten: " + wie + ".",
+                "Danach nichts weiter einstellen; der nächste Lauf erkennt Docker selbst. Mehr dazu: werkzeuge/ANLEITUNG.md, Abschnitt „Stufen“."]
     wie = ("macOS: `brew install colima docker` (oder Docker Desktop von https://www.docker.com/)." if plat.startswith("darwin")
            else "Linux: https://docs.docker.com/engine/install/ (Ubuntu zum Beispiel `sudo apt install docker.io`).")
     return ["",

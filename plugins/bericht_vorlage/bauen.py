@@ -20,7 +20,8 @@ STATUS = ("neu", "offen", "behoben", "akzeptiert")
 OFFEN = ("neu", "offen")
 CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
 # Ring: Anteil gefuellt und Farbe je Note
-RING = {"A": (1.00, "gut"), "B": (0.80, "gut"), "C": (0.60, "mittel"), "D": (0.35, "schlecht"), "E": (0.10, "schlecht")}
+RING = {"A": (1.00, "gut"), "B": (0.80, "gut"), "C": (0.60, "mittel"), "D": (0.35, "schlecht"), "E": (0.10, "schlecht"),
+        "–": (0.0, "teil")}   # AP-SEC12a: Teil-Lauf ohne Note
 NOTEN = "ABCDE"
 
 # AP-SEC9e: Alle Texte aus konfig/erklaerungen/<sprache>.yaml, Abschnitt texte.vorlage. Diese Datei läuft ohne PyYAML
@@ -246,6 +247,9 @@ def baue(daten, modus):
     bf = daten.get("befunde", [])
     z = zaehle_offen(bf)
     buchst, satz = note(bf)
+    teil = daten.get("teil_lauf")   # AP-SEC12a Teil F: Teil-Lauf, keine Gesamtnote
+    if teil:
+        buchst, satz = "–", teil.get("text") or ""
     n_offen = sum(1 for b in bf if status(b) in OFFEN)
     n_beh = sum(1 for b in bf if status(b) == "behoben")
     n_akz = sum(1 for b in bf if status(b) == "akzeptiert")
@@ -273,6 +277,9 @@ def baue(daten, modus):
     unvoll_html = ('<div class="unvoll" role="alert"><strong>' + esc(u("unvollstaendig_kasten")) + '</strong> '
                    + inline(daten.get("unvollstaendig_satz") or u("unvollstaendig_standard"))
                    + "<ul>" + "".join(f"<li>{inline(x)}</li>" for x in unv) + "</ul></div>") if unv else ""
+    if teil:
+        unvoll_html = (f'<div class="unvoll teillauf" role="alert"><strong>{inline(teil.get("text") or "")}</strong> '
+                       f'{esc(u("teil_lauf_kasten"))}</div>') + unvoll_html
     stufe_html = (f'<div class="stufentext"><p><strong>{esc(st["name"])}.</strong> {inline(st.get("text", ""))}</p></div>'
                   if st.get("name") and st.get("text") else "")
 

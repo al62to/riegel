@@ -17,8 +17,9 @@ werkzeuge/ash-src/
 werkzeuge/testssl/
 werkzeuge/regeln/
 werkzeuge/.shas.txt
-# eigene Einstellungen (ausser dem Beispiel) bleiben privat
+# eigene Einstellungen (ausser dem Beispiel) bleiben privat, auch die lokale Einstellung konfig/lokal.yaml
 konfig/*.yaml
+konfig/lokal.yaml
 !konfig/beispiel-app.yaml
 !konfig/standard_einordnung.yaml
 !konfig/preise.yaml
