@@ -510,5 +510,11 @@ class Englisch(Deutsch):
         self.assertEqual(d["opengrep_regeln"], ["auto"])
 
 
+# AP-SEC13a Teil B: Tests lesen nie die lokale Einstellung des Rechners (Belegt-Zettel, Warteliste);
+# ohne --belegt-ordner ist der Zettel damit aus, mit --belegt-ordner gilt nur der eigene Temp-Ordner.
+pruefen.LOKAL_EINSTELLUNG = Path(tempfile.mkdtemp(prefix="riegel_test_lokal_")) / "lokal.yaml"
+# (am Dateiende, damit sich keine Zeilennummer darueber verschiebt; laeuft beim Import vor allen Tests)
+
+
 if __name__ == "__main__":
     unittest.main()

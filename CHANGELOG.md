@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.2.2 (December 2026)
+
+Two gaps found in a real-world check. Grades of the example app do not change.
+
+- Gradle lockfiles: Riegel now reads every Gradle lockfile. OSV-Scanner finds `gradle.lockfile` and
+  `buildscript-gradle.lockfile` by itself. Files that end in `.lockfile` and look like a Gradle lockfile, but have
+  their own name, are now passed to it on purpose. Before, such a file was not read.
+- For each finding from a Gradle lockfile the report names the configurations the package is in. If the package is
+  only in build or tool configurations (for example the Kotlin compiler), the report says "only used when building,
+  not in the running app". The severity stays the same; the note only helps to judge it.
+- The appendix of the report lists every dependency file that was read: path, type and number of packages.
+- Tests: no test reads or writes the "busy" note of the computer any more. The tests that need it use their own
+  note in a temporary folder. `alle_tests.sh` checks at the end that the note of the computer is unchanged.
+- Shared computer note: comment lines (starting with `#`) in the note or the waiting list no longer count as a run.
+
 ## 0.2.1 (December 2026)
 
 Small fixes after a second real-world test run. Grades of the example app do not change.

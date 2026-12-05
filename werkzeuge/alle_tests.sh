@@ -10,6 +10,9 @@ if [ -n "$SICHERHEIT_HOME" ]; then W="$SICHERHEIT_HOME"; elif [ -x "$HOME/.siche
 PY="$W/venv-ash/bin/python"
 [ -x "$PY" ] || { echo "Zuerst werkzeuge/installieren ausfuehren." >&2; exit 5; }
 FEHLER=0
+# AP-SEC13a Teil B: Belegt-Zettel und Warteliste des Rechners (nur Zeitstempel und Pruefsumme, nie der Inhalt) vorher und nachher
+ABDRUCK="import sys; sys.path.insert(0, sys.argv[1]); import test_wege; print(test_wege.zettel_abdruck())"
+ZETTEL_VORHER=$("$PY" -I -c "$ABDRUCK" "$HIER" 2>&1)
 for T in plugins/app/test_app.py plugins/app/test_ios.py plugins/app/test_leicht.py plugins/aussen/test_aussen.py \
          plugins/bericht_vorlage/test_bauen.py plugins/github/test_github.py plugins/ki/test_angriff_lauf.py \
          plugins/ki/test_ki_stellen.py plugins/ki/test_kontrollen.py plugins/ki/test_lokal.py plugins/ki/test_steckbrief.py \
@@ -20,4 +23,6 @@ for T in plugins/app/test_app.py plugins/app/test_ios.py plugins/app/test_leicht
   R=$(cd "$BASIS/$(dirname "$T")" && "$PY" -I "$(basename "$T")" 2>&1 | tail -3 | tr '\n' ' ')
   case "$R" in *OK*) printf '%s: OK\n' "$T";; *) printf '%s: FEHLER %s\n' "$T" "$R"; FEHLER=1;; esac
 done
+ZETTEL_NACHHER=$("$PY" -I -c "$ABDRUCK" "$HIER" 2>&1)
+if [ "$ZETTEL_VORHER" = "$ZETTEL_NACHHER" ]; then echo "Belegt-Zettel des Rechners: unberuehrt"; else echo "Belegt-Zettel des Rechners: VERAENDERT (FEHLER)"; FEHLER=1; fi
 exit $FEHLER

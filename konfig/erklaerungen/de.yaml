@@ -1253,6 +1253,8 @@ texte:
     beleg_osv:
       eins: 'OSV-Scanner, {n} bekannte Lücke: {kennungen}; behoben ab {ab}.'
       mehr: 'OSV-Scanner, {n} bekannte Lücken: {kennungen}; behoben ab {ab}.'
+    beleg_osv_konfig: 'Konfigurationen in der Lockfile: {liste}.'
+    beleg_osv_nur_bauen: 'Nur beim Bauen, nicht in der laufenden App (Bau- oder Werkzeug-Konfiguration); die Schwere bleibt, das hilft nur bei der Einordnung.'
     beleg_regel: '{werkzeuge}, Regel {regeln}, {stellen}.'
     betterleaks_text: 'Möglicher Schlüssel der Art {regel} (Wert geschwärzt, nicht im Bericht).'
     stellen:
@@ -1446,6 +1448,10 @@ texte:
       github: GitHub-Einstellungen (nur gelesen)
       github_attrappe: ', ERFUNDENE Beispiel-Antwort, nicht von GitHub'
       github_text: Stand dieses Laufs. „aus“ und „nicht verfügbar“ stehen als Hinweise G1 ff. mit Vorschlag; es wurde nichts eingeschaltet.
+      abhaengigkeiten: Gelesene Abhängigkeitsdateien (OSV-Scanner)
+      abh_kopf: [Repo, Datei, Art, Pakete]
+      abh_gradle: Gradle-Lockfile
+      abh_text: Diese Dateien hat der OSV-Scanner gelesen. Gradle-Lockfiles mit eigenem Namen werden ihm ausdrücklich übergeben.
       echtheit: Echtheitsprüfung der App (nur Muster)
     hinweis:
       erledigt_seit: 'Erledigt seit {datum}: {beleg}'

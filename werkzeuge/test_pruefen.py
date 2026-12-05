@@ -18,6 +18,10 @@ import einordnung  # noqa: E402
 import pruefen  # noqa: E402
 import sprache  # noqa: E402
 
+# AP-SEC13a Teil B: Tests lesen nie die lokale Einstellung des Rechners (Belegt-Zettel, Warteliste);
+# ohne --belegt-ordner ist der Zettel damit aus, mit --belegt-ordner gilt nur der eigene Temp-Ordner.
+pruefen.LOKAL_EINSTELLUNG = Path(tempfile.mkdtemp(prefix="riegel_test_lokal_")) / "lokal.yaml"
+
 sprache.setzen("de")   # LANG ist hier leer (leer = Englisch); die Tests prüfen deutsche Texte
 
 HEUTE = "2000-01-02"
@@ -435,6 +439,24 @@ class BelegtZettel(unittest.TestCase):
         lokal.write_text("belegt_ordner: [\n")
         with self.assertRaises(SystemExit):
             pruefen.lokale_einstellung(lokal)
+
+    def test_kommentarzeilen_sind_kein_eintrag(self):
+        # AP-SEC13a: ein Kopf mit Kommentaren in Zettel oder Warteliste blockiert nicht (erfundene Zeilen)
+        (self.tmp / "mac_belegt.txt").write_text("# Belegt-Zettel. Eine Zeile je Lauf:\n")
+        (self.tmp / "mac_warteliste.txt").write_text("# Warteliste. Nur eigene Zeilen aendern.\n  # eingerueckt\n\n")
+        b = pruefen.Belegt(self.tmp, "riegel", "pruefen x", 30)
+        alt = pruefen.time.sleep
+        pruefen.time.sleep = lambda s: None
+        try:
+            b.belegen()
+        finally:
+            pruefen.time.sleep = alt
+        zeilen = (self.tmp / "mac_belegt.txt").read_text().splitlines()
+        self.assertEqual(len(zeilen), 2)
+        self.assertTrue(zeilen[1].startswith("riegel | pruefen x | Code-Prüfung"), zeilen)
+        self.assertEqual(len((self.tmp / "mac_warteliste.txt").read_text().splitlines()), 3)   # nichts angehängt
+        b.freigeben()
+        self.assertEqual((self.tmp / "mac_belegt.txt").read_text(), "# Belegt-Zettel. Eine Zeile je Lauf:\n")
 
     def test_mit_einstellung_wie_bisher(self):
         b = pruefen.Belegt(self.tmp, "riegel", "pruefen x", 30)

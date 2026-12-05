@@ -7,8 +7,11 @@ auf dieselbe lokale Ablage umgestellt) muessen am selben Stand dieselben Funde l
 (Opengrep-Regeln) und die ASH-Umgebung; dauert einige Minuten. Aufruf:
     werkzeuge/venv-ash/bin/python -I werkzeuge/test_wege.py
 Alle Werte sind erfunden; das "Geheimnis" ist eine Zufallsfolge im Format eines GitHub-Tokens und wird nie ausgegeben.
+AP-SEC13a Teil B: Die Laeufe nutzen einen eigenen Belegt-Zettel und eine eigene Warteliste im Temp-Ordner
+(--belegt-ordner). Der Zettel des Rechners (konfig/lokal.yaml) wird nie gelesen oder geschrieben; test_5 prueft das.
 """
 
+import hashlib
 import json
 import os
 import secrets
@@ -30,6 +33,20 @@ def falsches_token() -> str:
     return "ghp_" + "".join(secrets.choice(string.ascii_letters + string.digits) for _ in range(36))
 
 
+def zettel_abdruck() -> dict:
+    """Aenderungszeit und Pruefsumme von Belegt-Zettel und Warteliste des Rechners (nie der Inhalt); leer ohne Einstellung."""
+    sys.path.insert(0, str(HIER))
+    import pruefen
+    ordner = pruefen.belegt_ordner_waehlen(None, pruefen.lokale_einstellung())
+    if ordner is None:
+        return {}
+    out = {}
+    for n in ("mac_belegt.txt", "mac_warteliste.txt"):
+        p = ordner / n
+        out[n] = (p.stat().st_mtime_ns, hashlib.sha256(p.read_bytes()).hexdigest()) if p.exists() else None
+    return out
+
+
 def git(*args, cwd):
     env = {**os.environ, "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.com", "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.com"}
     subprocess.run(["git", *args], cwd=cwd, env=env, check=True, capture_output=True)
@@ -38,7 +55,13 @@ def git(*args, cwd):
 class Wege(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
+        cls.zettel_vorher = zettel_abdruck()
         cls.tmp = Path(tempfile.mkdtemp(prefix="wege_", dir=os.environ.get("TMPDIR")))
+        # Eigener Belegt-Zettel und eigene Warteliste (leer), nie die des Rechners
+        cls.belegt = cls.tmp / "belegt"
+        cls.belegt.mkdir()
+        (cls.belegt / "mac_belegt.txt").write_text("")
+        (cls.belegt / "mac_warteliste.txt").write_text("")
         cls.app = cls.tmp / "arbeit" / "mini-app"
         for rel, inhalt in {
             "app.py": "import subprocess\n\n\ndef lauf(eingabe):\n    subprocess.run('echo ' + eingabe, shell=True)\n",
@@ -83,9 +106,13 @@ class Wege(unittest.TestCase):
     def lauf(self, name, *args, env_extra=None):
         ziel = self.tmp / f"{name}.json"
         env = {**os.environ, **(env_extra or {})}
-        r = subprocess.run([str(PRUEFEN), name, "--teile", "code", "--kein-pdf", "--funde-json", str(ziel), "--sprache", "de", *args],
+        r = subprocess.run([str(PRUEFEN), name, "--teile", "code", "--kein-pdf", "--funde-json", str(ziel), "--sprache", "de",
+                            "--belegt-ordner", str(self.belegt), *args],
                            capture_output=True, text=True, env=env, cwd=BASIS, timeout=1800)
         self.assertEqual(r.returncode, 0, r.stdout[-1500:] + r.stderr[-1500:])
+        # eigener Zettel nach dem Lauf wieder leer, keine Zeile in der eigenen Warteliste
+        self.assertEqual((self.belegt / "mac_belegt.txt").read_text(), "")
+        self.assertEqual((self.belegt / "mac_warteliste.txt").read_text(), "")
         d = json.loads(ziel.read_text())
         schluessel = lambda f: (f["repo"], f["werkzeug"], f["regel"], f["datei"], f["zeile"], f["schwere"])  # noqa: E731
         return sorted(map(schluessel, d["funde"])), d, r.stdout
@@ -145,6 +172,10 @@ class Wege(unittest.TestCase):
         import pruefen
         noten = {p: pruefen.note_kurz(json.loads((BASIS / "berichte" / p / "befunde.json").read_text())["befunde"])[0] for p in PROJEKTE}
         self.assertEqual(len(set(noten.values())), 1, noten)
+
+    def test_5_zettel_des_rechners_unberuehrt(self):
+        # AP-SEC13a Teil B: Zeitstempel und Inhalt (nur als Pruefsumme) vorher und nachher gleich
+        self.assertEqual(zettel_abdruck(), self.zettel_vorher, "Belegt-Zettel oder Warteliste des Rechners wurde veraendert")
 
 
 if __name__ == "__main__":

@@ -15,6 +15,9 @@ Testdaten:
   ignoriert ihn absichtlich, das ist mitgeprueft).
 - requests 2.19.0 (alt, oeffentlich bekannte Meldungen) in einer requirements.txt
   und lodash 4.17.4 in einer package-lock.json.
+- AP-SEC13a: erfundene Gradle-Lockfiles (Standardname und eigener Name) mit
+  jackson-databind 2.9.8 und snakeyaml 1.26 (alt, oeffentlich bekannte Meldungen).
+  Ohne Netz: Attrappe einer OSV-Ausgabe mit erfundenem Paket.
 Die Werte werden erst zur Laufzeit zusammengesetzt, damit im Repo kein
 schluesselaehnlicher Text steht.
 """
@@ -33,6 +36,11 @@ from sicherheit_ash_plugins.betterleaks_scanner import betterleaks_zu_sarif
 from sicherheit_ash_plugins.osv_scanner import (
     VERMERK_ANGENOMMEN,
     _behoben_ab,
+    abhaengigkeiten_liste,
+    eigene_gradle_lockfiles,
+    gradle_konfigurationen,
+    ist_bau_konfiguration,
+    nur_bauen,
     osv_zu_sarif,
     requirements_zeilen,
     schwere_aus_cvss,
@@ -59,6 +67,19 @@ LODASH_LOCK = {
 }
 
 
+GRADLE_STANDARD_TEXT = (
+    "# This is a Gradle generated file for dependency locking.\n"
+    "com.fasterxml.jackson.core:jackson-databind:2.9.8=debugRuntimeClasspath,releaseRuntimeClasspath\n"
+    "org.yaml:snakeyaml:1.26=kotlinCompilerClasspath\n"
+    "empty=\n"
+)
+GRADLE_EIGEN_TEXT = (
+    "# This is a Gradle generated file for dependency locking.\n"
+    "org.yaml:snakeyaml:1.26=kotlinCompilerPluginClasspath,swiftExportClasspathResolvable\n"
+    "empty=annotationProcessor\n"
+)
+
+
 def testprojekt(ordner: Path) -> Path:
     (ordner / "app").mkdir(parents=True)
     (ordner / "web").mkdir()
@@ -71,7 +92,39 @@ def testprojekt(ordner: Path) -> Path:
     )
     (ordner / "app" / "requirements.txt").write_text("requests==2.19.0\n", encoding="utf-8")
     (ordner / "web" / "package-lock.json").write_text(json.dumps(LODASH_LOCK), encoding="utf-8")
+    (ordner / "android").mkdir()
+    (ordner / "android" / "gradle.lockfile").write_text(GRADLE_STANDARD_TEXT, encoding="utf-8")
+    (ordner / "werkzeuge").mkdir()
+    (ordner / "werkzeuge" / "bau-werkzeuge.lockfile").write_text(GRADLE_EIGEN_TEXT, encoding="utf-8")
     return ordner
+
+
+def osv_attrappe(wurzel: str) -> dict:
+    """Erfundene OSV-Ausgabe (--all-packages) fuer beide Formen der Gradle-Lockfile, ohne Netz."""
+    def paket(name, version, ids=None, cvss=None):
+        p = {"package": {"name": name, "version": version, "ecosystem": "Maven"}}
+        if ids:
+            p["vulnerabilities"] = [{"id": i, "summary": "Erfundene Luecke", "affected": [
+                {"package": {"name": name}, "ranges": [{"type": "ECOSYSTEM", "events": [{"introduced": "0"}, {"fixed": "9.9.9"}]}]}]}
+                for i in ids]
+            p["groups"] = [{"ids": ids, "max_severity": cvss}]
+        return p
+    return {"results": [
+        {"source": {"path": f"{wurzel}/android/gradle.lockfile", "type": "lockfile"}, "packages": [
+            paket("org.example.erfunden:laufzeit", "1.0.0", ["OSV-TEST-1"], "5.3"),
+            paket("org.example.erfunden:werkzeug", "2.0.0", ["OSV-TEST-2"], "7.5"),
+            paket("org.example.erfunden:sauber", "3.0.0")]},
+        {"source": {"path": f"{wurzel}/werkzeuge/bau-werkzeuge.lockfile", "type": "lockfile"}, "packages": [
+            paket("org.example.erfunden:werkzeug", "2.0.0", ["OSV-TEST-2"], "7.5")]},
+    ]}
+
+
+ERFUNDEN_STANDARD = (
+    "org.example.erfunden:laufzeit:1.0.0=releaseRuntimeClasspath\n"
+    "org.example.erfunden:werkzeug:2.0.0=kotlinCompilerClasspath\n"
+    "org.example.erfunden:sauber:3.0.0=releaseRuntimeClasspath\nempty=\n"
+)
+ERFUNDEN_EIGEN = "org.example.erfunden:werkzeug:2.0.0=swiftExportClasspathResolvable,kotlinCompilerPluginClasspath\n"
 
 
 def abbild(ordner: Path) -> dict:
@@ -193,6 +246,70 @@ class Umsetzung(unittest.TestCase):
         r = s["runs"][0]["results"][0]
         self.assertEqual(r["properties"]["issue_severity"], "INFO")
 
+    def test_gradle_format(self):
+        k = gradle_konfigurationen(GRADLE_STANDARD_TEXT)
+        self.assertEqual(k["org.yaml:snakeyaml"], ["kotlinCompilerClasspath"])
+        self.assertEqual(k["com.fasterxml.jackson.core:jackson-databind"], ["debugRuntimeClasspath", "releaseRuntimeClasspath"])
+        self.assertIsNone(gradle_konfigurationen("# nur Kommentar\nempty=\n"))      # keine Paketzeile
+        self.assertIsNone(gradle_konfigurationen("lockfileVersion = 1\n[[package]]\n"))   # anderes Format
+        self.assertIsNone(gradle_konfigurationen("a:b:1=x\nirgendwas\n"))
+
+    def test_bau_konfigurationen(self):
+        for k in ("kotlinCompilerClasspath", "kotlinCompilerPluginClasspath", "swiftExportClasspathResolvable",
+                  "kotlinNativeCompilerPluginClasspath", "classpath", "lintClassPath", "detekt"):
+            self.assertTrue(ist_bau_konfiguration(k), k)
+        for k in ("releaseRuntimeClasspath", "debugCompileClasspath", "runtimeClasspath", "testRuntimeClasspath",
+                  "implementation", "apiElements"):
+            self.assertFalse(ist_bau_konfiguration(k), k)
+        self.assertFalse(nur_bauen([]))
+        self.assertFalse(nur_bauen(["kotlinCompilerClasspath", "releaseRuntimeClasspath"]))
+        self.assertTrue(nur_bauen(["kotlinCompilerClasspath", "swiftExportClasspathResolvable"]))
+
+    def test_eigene_gradle_lockfiles_finden(self):
+        with tempfile.TemporaryDirectory() as t:
+            w = Path(t)
+            testprojekt(w)
+            (w / "anderes.lockfile").write_text("[[package]]\nname = 'x'\n", encoding="utf-8")   # kein Gradle-Inhalt
+            (w / "buildscript-gradle.lockfile").write_text("org.example:a:1=classpath\n", encoding="utf-8")   # findet OSV selbst
+            (w / ".git").mkdir()
+            (w / ".git" / "x.lockfile").write_text(ERFUNDEN_EIGEN, encoding="utf-8")
+            (w / "link.lockfile").symlink_to(w / "werkzeuge" / "bau-werkzeuge.lockfile")
+            gef = [p.relative_to(w).as_posix() for p in eigene_gradle_lockfiles(w)]
+            self.assertEqual(gef, ["werkzeuge/bau-werkzeuge.lockfile"])
+            self.assertEqual(eigene_gradle_lockfiles(w, [w / "werkzeuge"]), [])
+
+    def test_osv_gradle_beide_formen_ohne_netz(self):
+        texte = {"/w/android/gradle.lockfile": ERFUNDEN_STANDARD, "/w/werkzeuge/bau-werkzeuge.lockfile": ERFUNDEN_EIGEN}
+        res = osv_zu_sarif(osv_attrappe("/w"), texte.get)["runs"][0]["results"]
+        je = {(r["locations"][0]["physicalLocation"]["artifactLocation"]["uri"], r["properties"]["paket"]): r for r in res}
+        self.assertEqual(len(res), 3)   # das saubere Paket ergibt keinen Fund
+        lauf = je[("/w/android/gradle.lockfile", "org.example.erfunden:laufzeit")]
+        self.assertEqual(lauf["properties"]["konfigurationen"], ["releaseRuntimeClasspath"])
+        self.assertFalse(lauf["properties"]["nur_bauen"])
+        self.assertEqual(lauf["properties"]["issue_severity"], "MEDIUM")
+        self.assertNotIn("Nur beim Bauen", lauf["message"]["text"])
+        for pfad in ("/w/android/gradle.lockfile", "/w/werkzeuge/bau-werkzeuge.lockfile"):
+            r = je[(pfad, "org.example.erfunden:werkzeug")]
+            self.assertTrue(r["properties"]["nur_bauen"], pfad)
+            self.assertEqual(r["properties"]["issue_severity"], "HIGH")   # die Schwere bleibt
+            self.assertTrue(r["properties"]["festgelegt"])
+            self.assertIn("Nur beim Bauen, nicht in der laufenden App.", r["message"]["text"])
+        self.assertEqual(je[("/w/werkzeuge/bau-werkzeuge.lockfile", "org.example.erfunden:werkzeug")]["properties"]["konfigurationen"],
+                         ["swiftExportClasspathResolvable", "kotlinCompilerPluginClasspath"])
+
+    def test_osv_gradle_ohne_text_ohne_konfigurationen(self):
+        res = osv_zu_sarif(osv_attrappe("/w"), lambda p: None)["runs"][0]["results"]
+        self.assertTrue(res)
+        self.assertTrue(all(r["properties"]["konfigurationen"] == [] and not r["properties"]["nur_bauen"] for r in res))
+
+    def test_abhaengigkeiten_liste(self):
+        liste = abhaengigkeiten_liste(osv_attrappe("/w"), None)
+        self.assertEqual([(e["pfad"], e["pakete"], e["gradle"], e["oekosysteme"]) for e in liste],
+                         [("/w/android/gradle.lockfile", 3, True, ["Maven"]), ("/w/werkzeuge/bau-werkzeuge.lockfile", 1, True, ["Maven"])])
+        with tempfile.TemporaryDirectory() as t:
+            liste = abhaengigkeiten_liste(osv_attrappe(t), Path(t))
+            self.assertEqual([e["pfad"] for e in liste], ["android/gradle.lockfile", "werkzeuge/bau-werkzeuge.lockfile"])
+
     def test_behoben_ab_ohne_commit_kennungen(self):
         # AP-SEC9b: Bereiche vom Typ GIT nennen Commits, keine Versionen; sie gehören nicht in "behoben ab".
         vuln = {"affected": [{"package": {"name": "requests"}, "ranges": [
@@ -261,6 +378,23 @@ class LaufMitAsh(unittest.TestCase):
         angen = [r for r in res if (r.get("properties") or {}).get("paket") == "urllib3"]
         self.assertTrue(angen, "urllib3 sollte als angenommene Version auftauchen")
         self.assertTrue(all(not r["properties"]["festgelegt"] for r in angen))
+
+    def test_osv_liest_beide_gradle_lockfiles(self):
+        # AP-SEC13a Teil A: Standardname von OSV selbst, eigener Name ausdruecklich uebergeben
+        res = self.ergebnisse("osv-scanner")
+        orte = {(r["locations"][0]["physicalLocation"]["artifactLocation"]["uri"], (r.get("properties") or {}).get("paket"))
+                for r in res}
+        self.assertTrue(any(o.endswith("android/gradle.lockfile") and p == "com.fasterxml.jackson.core:jackson-databind" for o, p in orte), orte)
+        self.assertTrue(any(o.endswith("werkzeuge/bau-werkzeuge.lockfile") and p == "org.yaml:snakeyaml" for o, p in orte), orte)
+        eigen = [r for r in res if r["locations"][0]["physicalLocation"]["artifactLocation"]["uri"].endswith("bau-werkzeuge.lockfile")]
+        self.assertTrue(all(r["properties"]["nur_bauen"] for r in eigen))
+
+    def test_liste_der_abhaengigkeitsdateien(self):
+        dateien = list(self.aus.rglob("abhaengigkeiten.json"))
+        self.assertTrue(dateien, "abhaengigkeiten.json fehlt")
+        pfade = {e["pfad"] for d in dateien for e in json.loads(d.read_text())}
+        for p in ("android/gradle.lockfile", "werkzeuge/bau-werkzeuge.lockfile", "web/package-lock.json", "app/requirements.txt"):
+            self.assertIn(p, pfade)
 
     def test_kein_wert_in_ausgaben(self):
         for p in self.aus.rglob("*"):

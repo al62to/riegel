@@ -212,7 +212,7 @@ class Belegt:
             return []
         out = []
         for z in pfad.read_text(encoding="utf-8").splitlines():
-            if not z.strip():
+            if not z.strip() or z.lstrip().startswith("#"):   # AP-SEC13a: Kommentarzeilen (Kopf der Liste) sind kein Eintrag
                 continue
             teile = [t.strip() for t in z.split("|")]
             m = re.search(r"PID\s+(\d+)", z)
@@ -535,8 +535,10 @@ def ash_laufen(repo: dict, ausgabe: Path, konfig_datei: Path, env: dict, log: Pa
                 "version": props.get("version"),
                 "festgelegt": props.get("festgelegt"),
                 "behoben_ab": props.get("behoben_ab"),
+                "konfigurationen": props.get("konfigurationen") or [],
+                "nur_bauen": bool(props.get("nur_bauen")),
             })
-    erg = {"exit": lauf.returncode, "status": status, "funde": funde}
+    erg = {"exit": lauf.returncode, "status": status, "funde": funde, "abhaengigkeiten": abhaengigkeiten_lesen(ausgabe)}
     # AP-SEC8b: Opengrep kann mit Teilfehlern "fertig" melden (Absturz, Zeitgrenze). Das Feld "errors" wird gelesen,
     # damit ein halber Lauf nie wie ein ganzer aussieht. Syntaxfehler einzelner Dateien sind nur ein Hinweis.
     for p in sorted((ausgabe / "scanners" / "opengrep").glob("**/*.json")) if (ausgabe / "scanners" / "opengrep").is_dir() else []:
@@ -552,6 +554,50 @@ def ash_laufen(repo: dict, ausgabe: Path, konfig_datei: Path, env: dict, log: Pa
                 erg["opengrep_fatal"] = ANZ("bericht.opengrep_fatal", len(e["fatal"]), arten=", ".join(sorted(set(e["fatal"]))))
             break
     return erg
+
+
+def abhaengigkeiten_lesen(ausgabe: Path) -> list:
+    """Liste der vom OSV-Scanner gelesenen Abhängigkeitsdateien (Plugin-Datei abhaengigkeiten.json, AP-SEC13a)."""
+    liste: dict = {}
+    for p in sorted(ausgabe.rglob("abhaengigkeiten.json")) if ausgabe.is_dir() else []:
+        try:
+            d = json.loads(p.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        for e in d if isinstance(d, list) else []:
+            if isinstance(e, dict) and e.get("pfad"):
+                liste.setdefault(str(e["pfad"]), e)
+    return [liste[k] for k in sorted(liste)]
+
+
+def osv_konfig_satz(g: list) -> str:
+    """Satz zu den Gradle-Konfigurationen eines Pakets (AP-SEC13a); leer, wenn kein Fund aus einer Gradle-Lockfile stammt."""
+    konf = []
+    for f in g:
+        for k in f.get("konfigurationen") or []:
+            if k not in konf:
+                konf.append(k)
+    if not konf:
+        return ""
+    satz = T("bericht.beleg_osv_konfig", liste=", ".join(f"`{k}`" for k in konf[:12]) + (" …" if len(konf) > 12 else ""))
+    if all(f.get("nur_bauen") for f in g):
+        satz += " " + T("bericht.beleg_osv_nur_bauen")
+    return satz
+
+
+def abhaengigkeiten_anhang(laeufe: dict) -> dict | None:
+    """Anhang „Gelesene Abhängigkeitsdateien“: Repo, Pfad, Art, Anzahl Pakete (AP-SEC13a)."""
+    zeilen = []
+    for name in sorted(laeufe):
+        for e in (laeufe[name] or {}).get("abhaengigkeiten") or []:
+            art = ", ".join(e.get("oekosysteme") or []) or "?"
+            if e.get("gradle"):
+                art += f" ({T('bericht.anhang.abh_gradle')})"
+            zeilen.append([f"`{name}`", f"`{e['pfad']}`", art, str(e.get("pakete", 0))])
+    if not zeilen:
+        return None
+    return {"titel": T("bericht.anhang.abhaengigkeiten"), "tabelle": {"kopf": sprache.roh("bericht.anhang.abh_kopf"), "zeilen": zeilen},
+            "text": [T("bericht.anhang.abh_text")]}
 
 
 DEPENDABOT_DATEIEN = (".github/dependabot.yml", ".github/dependabot.yaml")
@@ -828,6 +874,10 @@ def abgleichen(liste: dict, funde: list, repos: dict, laeufe: dict, heute: str, 
             for k in ("schwere", "art", "baustein", "beleg", "bekannt_text", "version"):
                 b[k] = e[k]
             b["titel"] = titel_mit_app(b, erklaerungen.texte(b, projekt)["titel"])
+        if treffer and all(f["werkzeug"] == "osv-scanner" for f in treffer) and (satz := osv_konfig_satz(treffer)):
+            # AP-SEC13a: ältere Karten bekommen den Satz zu den Gradle-Konfigurationen einmal dazu (in beiden Sprachen erkannt)
+            if not any(x in str(b.get("beleg") or "") for x in ("Konfigurationen in der Lockfile", "Configurations in the lockfile")):
+                b["beleg"] = (str(b.get("beleg") or "") + " " + satz).strip()
         fehlt = any(m.get("typ") == "datei_fehlt" and datei_fehlt_treffer(m, repos) for m in muster)
         alle_abgedeckt = all(abgedeckt(m, repos, laeufe) for m in muster)
         b["in_diesem_lauf"] = alle_abgedeckt
@@ -963,6 +1013,8 @@ def abgleichen(liste: dict, funde: list, repos: dict, laeufe: dict, heute: str, 
             art = "befund" if erst.get("festgelegt") else "hinweis"
             if art == "hinweis":
                 schwere = "niedrig"
+            if (satz := osv_konfig_satz(g)):   # AP-SEC13a: Konfigurationen aus der Gradle-Lockfile
+                beleg += " " + satz
         else:
             behoben_ab = []
             beleg = T("bericht.beleg_regel", werkzeuge=", ".join(werkzeuge),
@@ -1430,6 +1482,8 @@ def bericht_daten(liste: dict, konfig: dict, repos: list, laeufe: dict, aend: di
                        "text": [T("bericht.anhang.github_text")]
                        + [f"`{e['repo']}`, {n}: {e['punkte'][k]['detail']}" for e in gh["ergebnisse"] for k, n in pruefung_github.PUNKTE
                           if e["punkte"][k]["detail"] and e["punkte"][k]["zustand"] != pruefung_github.AUS]})
+    if (abh := abhaengigkeiten_anhang(laeufe)) is not None:
+        anhang.append(abh)
     if ki is not None:
         anhang += ki_stellen.karte_anhang(ki["karte"])
     anhang += extra.get("anhang_extra") or []

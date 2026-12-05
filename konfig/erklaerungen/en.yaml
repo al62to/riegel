@@ -1247,6 +1247,8 @@ texte:
     beleg_osv:
       eins: 'OSV-Scanner, {n} known vulnerability: {kennungen}; fixed in {ab}.'
       mehr: 'OSV-Scanner, {n} known vulnerabilities: {kennungen}; fixed in {ab}.'
+    beleg_osv_konfig: 'Configurations in the lockfile: {liste}.'
+    beleg_osv_nur_bauen: 'Only used when building, not in the running app (build or tool configuration); the severity stays, this only helps to judge it.'
     beleg_regel: '{werkzeuge}, rule {regeln}, {stellen}.'
     betterleaks_text: 'Possible secret of type {regel} (value redacted, not in the report).'
     stellen:
@@ -1440,6 +1442,10 @@ texte:
       github: GitHub settings (read only)
       github_attrappe: ', MADE-UP example answer, not from GitHub'
       github_text: State of this run. "off" and "not available" are listed as notes G1 onward, each with a suggestion; nothing was switched on.
+      abhaengigkeiten: Dependency files read (OSV-Scanner)
+      abh_kopf: [Repo, File, Type, Packages]
+      abh_gradle: Gradle lockfile
+      abh_text: OSV-Scanner read these files. Gradle lockfiles with their own name are passed to it explicitly.
       echtheit: App attestation check (patterns only)
     hinweis:
       erledigt_seit: 'Done since {datum}: {beleg}'

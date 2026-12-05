@@ -29,6 +29,10 @@ import ki_stellen  # noqa: E402
 import bauen  # noqa: E402
 import sprache  # noqa: E402
 
+# AP-SEC13a Teil B: Tests lesen nie die lokale Einstellung des Rechners (Belegt-Zettel, Warteliste);
+# ohne --belegt-ordner ist der Zettel damit aus, mit --belegt-ordner gilt nur der eigene Temp-Ordner.
+pruefen.LOKAL_EINSTELLUNG = Path(tempfile.mkdtemp(prefix="riegel_test_lokal_")) / "lokal.yaml"
+
 sprache.setzen("de")   # LANG ist hier leer (leer = Englisch); die Tests prüfen deutsche Sätze, englische setzen "en" selbst
 
 SC = pruefen.SCANNER
@@ -966,6 +970,79 @@ class SpracheUndGruende(unittest.TestCase):
             for nr, zeile in enumerate(datei.read_text(encoding="utf-8").splitlines(), 1):
                 if muster.search(zeile) and "Plakette" not in zeile:
                     self.fail(f"{datei.name}:{nr}: {zeile.strip()[:120]}")
+
+
+class GradleLockfiles(unittest.TestCase):
+    """AP-SEC13a Teil A: Konfigurationen je Fund aus einer Gradle-Lockfile und Liste der gelesenen Dateien (erfunden)."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.repos = {"app": repo_mit(self.tmp, {"gradle.lockfile": "x\n", "werkzeuge/bau.lockfile": "x\n"})}
+        self.laeufe = {"app": {"status": {w: "PASSED" for w in SC}, "abhaengigkeiten": [
+            {"pfad": "gradle.lockfile", "art": "lockfile", "oekosysteme": ["Maven"], "pakete": 12, "gradle": True},
+            {"pfad": "werkzeuge/bau.lockfile", "art": "lockfile", "oekosysteme": ["Maven"], "pakete": 3, "gradle": True},
+            {"pfad": "web/package-lock.json", "art": "lockfile", "oekosysteme": ["npm"], "pakete": 40, "gradle": False}]}}
+
+    def osv(self, datei, paket, konf, nur):
+        return fund(werkzeug="osv-scanner", regel="OSV-TEST-1", datei=datei, zeile=None, schwere="mittel", paket=paket,
+                    version="1.0.0", festgelegt=True, behoben_ab=["9.9.9"], konfigurationen=konf, nur_bauen=nur)
+
+    def test_nur_bauen_im_beleg(self):
+        l = {"befunde": [], "kein_befund": []}
+        f = [self.osv("gradle.lockfile", "org.example.erfunden:werkzeug", ["kotlinCompilerClasspath"], True),
+             self.osv("werkzeuge/bau.lockfile", "org.example.erfunden:werkzeug", ["swiftExportClasspathResolvable"], True),
+             self.osv("gradle.lockfile", "org.example.erfunden:laufzeit", ["releaseRuntimeClasspath"], False)]
+        pruefen.abgleichen(l, f, self.repos, self.laeufe, HEUTE, "L", projekt="beispiel")
+        k = {b["paket"]: b for b in l["befunde"]}
+        werkzeug, laufzeit = k["org.example.erfunden:werkzeug"], k["org.example.erfunden:laufzeit"]
+        self.assertIn("`kotlinCompilerClasspath`, `swiftExportClasspathResolvable`", werkzeug["beleg"])
+        self.assertIn("Nur beim Bauen, nicht in der laufenden App", werkzeug["beleg"])
+        self.assertEqual(werkzeug["schwere"], "mittel")   # die Schwere bleibt
+        self.assertEqual(werkzeug["art"], "befund")
+        self.assertIn("`releaseRuntimeClasspath`", laufzeit["beleg"])
+        self.assertNotIn("Nur beim Bauen", laufzeit["beleg"])
+
+    def test_gemischt_ist_nicht_nur_bauen(self):
+        g = [self.osv("gradle.lockfile", "p", ["kotlinCompilerClasspath"], True),
+             self.osv("werkzeuge/bau.lockfile", "p", ["releaseRuntimeClasspath"], False)]
+        self.assertNotIn("Nur beim Bauen", pruefen.osv_konfig_satz(g))
+        self.assertEqual(pruefen.osv_konfig_satz([fund(werkzeug="osv-scanner")]), "")   # keine Lockfile: kein Satz
+
+    def test_aeltere_karte_bekommt_satz_einmal(self):
+        l = {"befunde": [], "kein_befund": []}
+        f = [self.osv("gradle.lockfile", "p", ["kotlinCompilerClasspath"], True)]
+        pruefen.abgleichen(l, f, self.repos, self.laeufe, HEUTE, "L", projekt="beispiel")
+        b = l["befunde"][0]
+        b["beleg"] = "OSV-Scanner, alter Beleg."
+        for _ in range(2):
+            pruefen.abgleichen(l, f, self.repos, self.laeufe, HEUTE, "L2", projekt="beispiel")
+        self.assertEqual(b["beleg"].count("Konfigurationen in der Lockfile"), 1)
+        self.assertTrue(b["beleg"].startswith("OSV-Scanner, alter Beleg."))
+
+    def test_anhang_liste(self):
+        a = pruefen.abhaengigkeiten_anhang(self.laeufe)
+        self.assertEqual(a["titel"], "Gelesene Abhängigkeitsdateien (OSV-Scanner)")
+        self.assertEqual(a["tabelle"]["kopf"], ["Repo", "Datei", "Art", "Pakete"])
+        self.assertIn(["`app`", "`werkzeuge/bau.lockfile`", "Maven (Gradle-Lockfile)", "3"], a["tabelle"]["zeilen"])
+        self.assertIn(["`app`", "`web/package-lock.json`", "npm", "40"], a["tabelle"]["zeilen"])
+        self.assertIsNone(pruefen.abhaengigkeiten_anhang({"app": {"status": {}}}))
+
+    def test_liste_aus_ash_ausgabe(self):
+        aus = self.tmp / "ash"
+        (aus / "scanners" / "osv-scanner" / "source").mkdir(parents=True)
+        (aus / "scanners" / "osv-scanner" / "source" / "abhaengigkeiten.json").write_text(
+            json.dumps(self.laeufe["app"]["abhaengigkeiten"][:2] + [{"kaputt": 1}, "x"]))
+        self.assertEqual([e["pfad"] for e in pruefen.abhaengigkeiten_lesen(aus)], ["gradle.lockfile", "werkzeuge/bau.lockfile"])
+        self.assertEqual(pruefen.abhaengigkeiten_lesen(self.tmp / "fehlt"), [])
+
+    def test_englisch(self):
+        sprache.setzen("en")
+        try:
+            a = pruefen.abhaengigkeiten_anhang(self.laeufe)
+            self.assertEqual(a["tabelle"]["kopf"], ["Repo", "File", "Type", "Packages"])
+            self.assertIn("Only used when building", pruefen.osv_konfig_satz([self.osv("gradle.lockfile", "p", ["classpath"], True)]))
+        finally:
+            sprache.setzen("de")
 
 
 if __name__ == "__main__":

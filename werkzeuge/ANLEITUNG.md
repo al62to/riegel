@@ -454,7 +454,9 @@ der betroffenen Zeilen). Das gilt für Handeinträge und für automatische Einor
 Opengrep lässt von selbst Ordner namens `test` und `tests` aus (und `node_modules`, `build`, `dist`, `vendor`, `.env`, `.venv`, `.tox`,
 `.npm`, `.yarn`). **Die Geheimnis-Suche (Betterleaks) liest alle Dateien, auch in `test` und `tests`**; ausgelassen sind nur
 `node_modules`, `.gradle` und `.git` (`konfig/betterleaks_lauf.toml`). OSV-Scanner liest nur Sperr- und Paketdateien, zizmor nur
-`.github/workflows`. Der Anhang „Wie geprüft“ jedes Berichts nennt das. Ein Geheimnis in einer Testdatei bleibt ein Befund; nur ein belegter
+`.github/workflows`. Gradle-Lockfiles mit eigenem Namen (Endung `.lockfile`, Gradle-Format) bekommt OSV-Scanner ausdrücklich;
+der Anhang „Gelesene Abhängigkeitsdateien“ nennt jede gelesene Datei mit Art und Zahl der Pakete. Kommt ein Paket nur in
+Bau- oder Werkzeug-Konfigurationen vor, steht „nur beim Bauen“ beim Befund; die Schwere bleibt. Der Anhang „Wie geprüft“ jedes Berichts nennt das. Ein Geheimnis in einer Testdatei bleibt ein Befund; nur ein belegter
 Fehlalarm nach genauem Muster (Regel und Datei) wird eingeordnet.
 
 ## GitHub-Einstellungen
