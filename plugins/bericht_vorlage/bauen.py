@@ -209,13 +209,13 @@ def befund(b, offen, hinweis=False):
             f'<div class="body"><dl>{dl}</dl>{fix}{klein}</div></details>')
 
 
-def ring(buchstabe, satz=""):
+def ring(buchstabe, satz="", name=None):
     anteil, farbe = RING[buchstabe]
     r = 52
     umfang = 2 * 3.14159265 * r
     voll = umfang * anteil
     return (f'<svg class="ring {farbe}" viewBox="0 0 128 128" width="128" height="128" role="img" '
-            f'aria-label="{esc(u("gesamtnote"))} {buchstabe}{(". " + esc(satz)) if satz else ""}">'
+            f'aria-label="{esc(name or (u("gesamtnote") + " " + buchstabe))}{(". " + esc(satz)) if satz else ""}">'
             f'<circle class="spur" cx="64" cy="64" r="{r}" fill="none" stroke-width="12"/>'
             f'<circle class="wert" cx="64" cy="64" r="{r}" fill="none" stroke-width="12" stroke-linecap="butt" '
             f'stroke-dasharray="{voll:.1f} {umfang:.1f}" transform="rotate(-90 64 64)"/>'
@@ -272,6 +272,9 @@ def baue(daten, modus):
         zus.append(plakette("krit", u("unvollstaendig_klein")))
     if st.get("name"):
         zus.append(plakette("stufe-voll" if st.get("voll") else "stufe-grund", st["name"]))
+    bnote = (daten.get("bereich_note") or {}).get("text")   # AP-SEC12b Teil F4: Note nur für den geprüften Bereich
+    if bnote and not teil:
+        zus.insert(0, plakette("hell", (daten.get("bereich_note") or {}).get("kurz") or bnote))   # kurz, passt unter den Ring
     note_zusatz = f'<div class="zusatz">{"".join(zus)}</div>' if zus else ""
     kopfplak = (plakette("krit", u("unvollstaendig_gross")) if unv else "") + (plakette("hell", st["name"]) if st.get("name") else "") + kopfplak
     unvoll_html = ('<div class="unvoll" role="alert"><strong>' + esc(u("unvollstaendig_kasten")) + '</strong> '
@@ -394,7 +397,7 @@ def baue(daten, modus):
         vorlage = f.read()
     return string.Template(vorlage).substitute(
         MODUS=modus, TITEL=esc(daten["titel"]), PROJEKT=esc(daten["projekt"]), DATUM=esc(daten["datum"]),
-        PL=esc(daten.get("pl", "")), KOPFPLAK=kopfplak, RING=ring(buchst, satz), NOTE=buchst, NOTE_KLASSE=RING[buchst][1], NOTESATZ=esc(satz),
+        PL=esc(daten.get("pl", "")), KOPFPLAK=kopfplak, RING=ring(buchst, satz, bnote if bnote and not teil else None), NOTE=buchst, NOTE_KLASSE=RING[buchst][1], NOTESATZ=esc(satz),
         ERGEBNIS=inline(daten.get("ergebnis", "")), SCHWEREN=schweren, KENNZAHLEN=kennzahlen,
         VERTEILUNG=verteilung(bf), NOTEZUSATZ=note_zusatz, UNVOLL=unvoll_html, STUFETEXT=stufe_html, PRUEFSTAND=pruefstand, KOSTEN=kosten, NOTENREGEL=regel,
         WERKZEUGE="".join(f"<tr><td>{inline(a)}</td><td>{inline(b)}</td></tr>" for a, b in daten.get("werkzeuge", []))

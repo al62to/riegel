@@ -80,8 +80,10 @@ def fingerabdruck(f: dict, repos: dict) -> str | None:
     Kopie gelesen, Zeilenenden vereinheitlicht). None, wenn die Stelle nicht lesbar ist (dann bleibt es Befund)."""
     r = (repos or {}).get(f.get("repo"))
     z = f.get("zeile")
-    if not r or not r.get("pfad") or not f.get("datei") or not z:
+    if not r or not r.get("pfad") or not f.get("datei"):
         return None
+    if not z:
+        return _fingerabdruck_ohne_zeile(f, r)
     try:
         start = int(z)
         ende = int(f.get("zeile_ende") or start)
@@ -97,6 +99,22 @@ def fingerabdruck(f: dict, repos: dict) -> str | None:
     except (OSError, ValueError):
         return None
     roh = "\x1f".join([str(f.get("werkzeug") or ""), str(f.get("regel") or ""), str(f["datei"]), str(start), str(ende), text])
+    return hmac.new(_salz(), roh.encode("utf-8"), hashlib.sha256).hexdigest()[:20]
+
+
+def _fingerabdruck_ohne_zeile(f: dict, r: dict) -> str | None:
+    """AP-SEC12b Teil D (Akzeptieren hielt bei Binärdateien nicht): Stelle ohne Zeile, zum Beispiel ein Schlüsselspeicher.
+    Fingerabdruck aus Werkzeug, Regel, Pfad und Dateigröße. Der Inhalt wird dafür nicht gelesen (nur os.stat); liegt die
+    Datei nicht in der Kopie (Schlüsselspeicher im Ordner-Weg), zählt nur der Pfad. Neue Datei oder andere Größe: neu prüfen."""
+    try:
+        wurzel = Path(r["pfad"]).resolve()
+        p = (wurzel / f["datei"]).resolve()
+        if wurzel not in p.parents:
+            return None
+        groesse = str(p.stat().st_size) if p.is_file() else "-"
+    except (OSError, ValueError):
+        return None
+    roh = "\x1f".join([str(f.get("werkzeug") or ""), str(f.get("regel") or ""), str(f["datei"]), "ohne-zeile", groesse])
     return hmac.new(_salz(), roh.encode("utf-8"), hashlib.sha256).hexdigest()[:20]
 
 

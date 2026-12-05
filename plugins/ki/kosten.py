@@ -57,6 +57,17 @@ def ausgabegrenze_aus_karte(stelle: dict):
     return int(m.group(1).replace("_", "")) if m else None
 
 
+def grenzen_in_einstellungen(bezahlt: list) -> list:
+    """AP-SEC12b Teil D2: Orte, an denen der KI-Erkenner eine Grenze in einer Einstellungsdatei gefunden hat (für den Bericht)."""
+    orte = []
+    for s in bezahlt:
+        for k in ("kostenbremse", "ausgabegrenze"):
+            e = (s.get("riegel") or {}).get(k) or {}
+            if e.get("zustand") == "vorhanden" and e.get("bereich") == "in einer Einstellungsdatei" and e.get("beleg") not in orte:
+                orte.append(e.get("beleg"))
+    return orte
+
+
 def berechnen(karte: dict | None, konfig: dict, preise: dict) -> dict:
     """Gibt {"zustand", "art", "kennzahl", "kennzahl_satz", "text": [...], "fehlt": [...], "wert": float|None} zurück.
 
@@ -77,6 +88,8 @@ def berechnen(karte: dict | None, konfig: dict, preise: dict) -> dict:
     if aufrufe is None and _zahl(k.get("aufrufe_je_geraet_und_tag")) is not None and _zahl(k.get("geraete_hoechstens")) is not None:
         aufrufe = _zahl(k["aufrufe_je_geraet_und_tag"]) * _zahl(k["geraete_hoechstens"])
     bremse_im_code = any((s.get("riegel") or {}).get("kostenbremse", {}).get("zustand") == "vorhanden" for s in bezahlt)
+    einst = grenzen_in_einstellungen(bezahlt)
+    einst_text = [t("kosten.grenze_einstellung", orte="; ".join(einst))] if einst else []
     tabelle = preise.get("modelle") or {}
     quelle = t("kosten.quelle", quelle=preise.get(f"quelle_{sprache.aktuell()}") or preise.get("quelle", "konfig/preise.yaml"))
     text, fehlt, je_aufruf = [], [], []
@@ -120,6 +133,7 @@ def berechnen(karte: dict | None, konfig: dict, preise: dict) -> dict:
             text.append(t("kosten.offen_abhilfe"))
             return {"zustand": GEPRUEFT, "art": ART_OFFEN, "kennzahl": t("kosten.kennzahl_offen"), "kennzahl_satz": t("kosten.satz_offen"),
                     "text": text + [quelle], "fehlt": grenzen, "wert": None}
+        text += einst_text
         text.append(t("kosten.nicht_berechenbar"))
         text += [f"- {x}" for x in grenzen]
         text.append(t("kosten.nachtragen"))
@@ -129,6 +143,7 @@ def berechnen(karte: dict | None, konfig: dict, preise: dict) -> dict:
         text.append(t("kosten.monat_bremse", betrag=usd(monat_bremse)))
     else:
         text.append(t("kosten.monat_ohne", betrag=usd(wert * 31)))
+    text += einst_text
     text.append(quelle)
     return {"zustand": GEPRUEFT, "art": ART_ZAHL, "kennzahl": usd(wert), "kennzahl_satz": t("kosten.satz_zahl", satz=satz),
             "text": text, "fehlt": fehlt if tag_bremse is not None else [], "wert": wert}

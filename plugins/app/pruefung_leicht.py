@@ -3,8 +3,10 @@
 """Leichte App-Prüfung ohne MobSF und ohne Docker (Grundstufe, AP-SEC8a). Standardbibliothek und werkzeuge/sprache.
 
 Android: liest das Manifest direkt aus dem Paket (AAB: Protobuf-Form, APK: binäres XML), ohne Java und ohne
-fremdes Werkzeug. Gemeldet werden nur echte Lücken (debuggable, testOnly, Klartext erlaubt, exportierte
-Komponenten ohne Berechtigung); Vorgaben wie allowBackup oder minSdk stehen nur als Zeilen im Überblick.
+fremdes Werkzeug. Gemeldet werden debuggable, testOnly, Klartext erlaubt, allowBackup="true" und exportierte
+Komponenten ohne Berechtigung; Vorgaben wie minSdk stehen nur als Zeilen im Überblick.
+Regel-Kennungen und Schwere wie bei MobSF (AP-SEC12b Teil E), damit ein Fund aus beiden Wegen nur einmal zählt
+(mit_mobsf_abgleichen). allowBackup mit eigenen Regeln (dataExtractionRules, fullBackupContent) ist nur ein Hinweis.
 Bibliotheken: soweit aus dem Paket lesbar (META-INF/*.version, native .so-Dateien), nur als Liste.
 
 Dieser Code gibt nie Werte von Schlüsseln aus; er liest keine Strings-Tabellen der App.
@@ -27,6 +29,15 @@ ANDROID_NS = "http://schemas.android.com/apk/res/android"
 REPO = "app:bundle"
 WERKZEUG = "manifest-pruefung"
 MAX_MANIFEST = 8_000_000
+# Regel-Kennungen wie in der Übersetzung des MobSF-Berichts ("manifest-" + Regel von MobSF), Schwere wie SCHWERE_MOBSF
+# (high -> mittel, warning -> niedrig). AP-SEC12b Teil E.
+R_DEBUG = "manifest-app_is_debuggable"            # MobSF high
+R_TEST = "manifest-app_in_test_mode"              # MobSF high
+R_KLARTEXT = "manifest-clear_text_traffic"        # MobSF high
+R_BACKUP = "manifest-app_allowbackup"             # MobSF warning
+R_EXPORT = "manifest-explicitly_exported"         # MobSF warning, android:exported="true"
+R_EXPORT_FILTER = "manifest-exported_intent_filter_exists"   # MobSF warning, exportiert durch intent-filter
+R_PROVIDER_URI = "manifest-provider-uri-rechte"   # eigene Regel, MobSF meldet den Provider als exportiert
 GEFAEHRLICH = {
     "READ_CONTACTS", "WRITE_CONTACTS", "GET_ACCOUNTS", "READ_CALENDAR", "WRITE_CALENDAR", "CAMERA", "RECORD_AUDIO",
     "ACCESS_FINE_LOCATION", "ACCESS_COARSE_LOCATION", "ACCESS_BACKGROUND_LOCATION", "READ_PHONE_STATE", "CALL_PHONE",
@@ -260,6 +271,11 @@ def manifest_aus_xml(text: str) -> dict:
     if "<!DOCTYPE" in text or "<!ENTITY" in text:
         raise ValueError(_t("doctype"))
 
+    try:
+        from defusedxml.ElementTree import fromstring   # wenn vorhanden: lehnt DTD und Entities selbst ab
+    except ImportError:
+        fromstring = ET.fromstring
+
     def knoten(e) -> dict:
         attrs = {}
         for k, v in e.attrib.items():
@@ -267,7 +283,11 @@ def manifest_aus_xml(text: str) -> dict:
                 k = "android:" + k.split("}", 1)[1]
             attrs[k] = v
         return {"tag": e.tag.split("}", 1)[-1], "attrs": attrs, "kinder": [knoten(c) for c in e]}
-    return knoten(ET.fromstring(text))
+    try:
+        wurzel = fromstring(text)
+    except ET.ParseError as e:
+        raise ValueError(_t("xml_kaputt", grund=str(e)[:80])) from None
+    return knoten(wurzel)
 
 
 def _gefunden(el: dict, tag: str) -> list:
@@ -296,6 +316,52 @@ def _fund(regel: str, datei: str, schwere: str, text: str) -> dict:
     return {"regel": regel, "datei": datei, "schwere": schwere, "text": text}
 
 
+def voller_name(name: str, paket: str) -> str:
+    """".Empfaenger" oder "Empfaenger" -> "<paket>.Empfaenger" (so nennt MobSF die Komponente)."""
+    if paket and paket != "?" and name and name != "?":
+        if name.startswith("."):
+            return paket + name
+        if "." not in name:
+            return paket + "." + name
+    return name
+
+
+def sicherung_begrenzt(m: dict | None) -> bool:
+    """True, wenn die App eigene Regeln für die Sicherung hat (dataExtractionRules oder fullBackupContent)."""
+    if not m:
+        return False
+    app = (_gefunden(m, "application") or [{"attrs": {}}])[0]["attrs"]
+    return any(app.get(k) not in (None, "", "false") for k in ("android:dataExtractionRules", "android:fullBackupContent"))
+
+
+def _art_der_regel(regel: str) -> str:
+    """Gleichartige Meldung von MobSF und eigener Prüfung auf denselben Schlüssel bringen."""
+    r = str(regel or "").lower()
+    if "export" in r or "provider-uri" in r:
+        return "export"
+    if "debuggable" in r:
+        return "debuggable"
+    if "test_mode" in r or "test-only" in r:
+        return "testonly"
+    if "clear_text" in r or "cleartext" in r:
+        return "klartext"
+    if "allowbackup" in r and "not_found" not in r:
+        return "backup"
+    return r
+
+
+def mit_mobsf_abgleichen(eigene: list, mobsf: list, m: dict | None) -> tuple:
+    """Gibt (eigene, mobsf) zurück, ohne Doppelungen (Abgleich über Art der Regel und Komponente; MobSF bleibt).
+    allowBackup-Meldungen von MobSF werden zum Hinweis, wenn das Manifest eigene Sicherungs-Regeln hat."""
+    neu_mobsf = []
+    for f in mobsf:
+        if _art_der_regel(f["regel"]) == "backup" and sicherung_begrenzt(m):
+            f = dict(f, schwere="hinweis", text=_t("backup_regeln"))
+        neu_mobsf.append(f)
+    da = {(_art_der_regel(f["regel"]), f["datei"]) for f in neu_mobsf}
+    return [f for f in eigene if (_art_der_regel(f["regel"]), f["datei"]) not in da], neu_mobsf
+
+
 def manifest_pruefen(m: dict) -> tuple:
     """Gibt (funde, zeilen) zurück. funde: dict(regel, datei, schwere, text); zeilen: (Prüfung, Ergebnis)."""
     funde, zeilen = [], []
@@ -315,48 +381,55 @@ def manifest_pruefen(m: dict) -> tuple:
     gef = sorted(p.rsplit(".", 1)[-1] for p in perms if p.startswith("android.permission.") and p.rsplit(".", 1)[-1] in GEFAEHRLICH)
     zeilen.append((_t("z_berechtigungen"), _t("z_berechtigungen_wert", n=len(perms), liste=", ".join(gef) if gef else _t("keine"))))
 
+    paket = a.get("package", "")
     if _wahr(aa.get("android:debuggable")):
-        funde.append(_fund("manifest-debuggable", "AndroidManifest.xml", "hoch",
-                           _t("debuggable")))
+        funde.append(_fund(R_DEBUG, "AndroidManifest.xml", "mittel", _t("debuggable")))
     if _wahr(aa.get("android:testOnly")) or _wahr(a.get("android:testOnly")):
-        funde.append(_fund("manifest-test-only", "AndroidManifest.xml", "mittel", _t("test_only")))
+        funde.append(_fund(R_TEST, "AndroidManifest.xml", "mittel", _t("test_only")))
     if _wahr(aa.get("android:usesCleartextTraffic")):
-        funde.append(_fund("manifest-klartext", "AndroidManifest.xml", "mittel", _t("klartext")))
+        funde.append(_fund(R_KLARTEXT, "AndroidManifest.xml", "mittel", _t("klartext")))
     elif "android:usesCleartextTraffic" not in aa and "android:networkSecurityConfig" not in aa and 0 < ziel_sdk < 28:
         zeilen.append((_t("z_netzwerk"), _t("netzwerk_alt", sdk=ziel_sdk)))
     zeilen.append((_t("z_netzwerk_konfig"), _t("vorhanden") if "android:networkSecurityConfig" in aa else _t("keine_eigene")))
     backup = aa.get("android:allowBackup")
     regeln = _t("eigene_regeln") if "android:dataExtractionRules" in aa or "android:fullBackupContent" in aa else ""
     zeilen.append((_t("z_sicherung"), ((_t("an") if _wahr(backup) else _t("aus")) if backup is not None else _t("nicht_gesetzt")) + regeln))
+    if backup is not None and _wahr(backup):
+        if sicherung_begrenzt(m):
+            funde.append(_fund(R_BACKUP, "AndroidManifest.xml", "hinweis", _t("backup_regeln")))
+        else:
+            funde.append(_fund(R_BACKUP, "AndroidManifest.xml", "niedrig", _t("backup")))
 
     export, links = 0, 0
+    je_art = {"activity": 0, "service": 0, "receiver": 0, "provider": 0}
     for art in ("activity", "activity-alias", "service", "receiver", "provider"):
         for k in _gefunden(app, art):
             ka = k["attrs"]
-            name = ka.get("android:name", "?")
+            name = voller_name(ka.get("android:name", "?"), paket)
             hat_filter, ist_start, hat_link = _intent_infos(k)
             roh = ka.get("android:exported")
             exportiert = _wahr(roh) if roh is not None else (hat_filter and ziel_sdk < 31 and art != "provider")
             if not exportiert:
                 continue
             export += 1
+            je_art["activity" if art == "activity-alias" else art] += 1
             if ist_start:
                 continue
             if hat_link:
                 links += 1
                 continue
             if art == "provider" and _wahr(ka.get("android:grantUriPermissions")) and not ka.get("android:permission"):
-                funde.append(_fund("manifest-provider-uri-rechte", name, "hoch",
+                funde.append(_fund(R_PROVIDER_URI, name, "hoch",
                                    _t("provider_uri", name=name)))
                 continue
             if ka.get("android:permission") or ka.get("android:readPermission") or ka.get("android:writePermission"):
                 continue
             art_name = _t("art." + ("activity" if art == "activity-alias" else art))
-            schwere = "niedrig" if art in ("activity", "activity-alias") else "mittel"
-            funde.append(_fund("manifest-exportiert-" + ("activity" if art == "activity-alias" else art), name, schwere,
+            funde.append(_fund(R_EXPORT if roh is not None else R_EXPORT_FILTER, name, "niedrig",
                                _t("exportiert", art=art_name, name=name)))
-    zeilen.append((_t("z_exportiert"), _t("exportiert_wert", export=export,
-                                          n=sum(1 for f in funde if f['regel'].startswith('manifest-export')))))
+    zeilen.append((_t("z_exportiert"), _t("exportiert_wert", export=export, aktivitaeten=je_art["activity"], dienste=je_art["service"],
+                                          empfaenger=je_art["receiver"], provider=je_art["provider"],
+                                          n=sum(1 for f in funde if _art_der_regel(f["regel"]) == "export"))))
     zeilen.append((_t("z_manifest_netz"), _anz("meldungen", len(funde))))
     return funde, zeilen
 

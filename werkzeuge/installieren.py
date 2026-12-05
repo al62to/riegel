@@ -378,6 +378,18 @@ def python_version(py: str) -> tuple:
     return tuple(int(x) for x in r.stdout.strip().split("."))
 
 
+def python_wahl_satz(py: str, eigenes: str | None) -> str:
+    """AP-SEC12b Teil C2: Ein Satz, warum der Installer ein anderes Python nimmt als das eigene `python3`. Leer, wenn gleich."""
+    if not eigenes:
+        return ""
+    gewaehlt, eigen = python_version(py), python_version(eigenes)
+    if not gewaehlt or not eigen or gewaehlt == eigen:
+        return ""
+    g, e = ".".join(map(str, gewaehlt[:2])), ".".join(map(str, eigen))
+    return (f"Python {g} nur für die Werkzeuge, weil einige Prüfprogramme (zum Beispiel GuardDog) für neuere Python-Versionen "
+            f"noch keine fertigen Pakete haben und {g} damit getestet ist; dein python3 ({e}) bleibt unverändert und wird nicht angefasst.")
+
+
 def werkzeug_python(ziel: Path, liste: list, plat: str, py: str, bericht: dict) -> str:
     """Python für venv-ash und venv-guarddog. Bis 3.13 das gefundene, sonst ein festes 3.13 aus der Liste (geprüft)."""
     if python_version(py)[:2] <= WERKZEUG_PYTHON_MAX:
@@ -509,6 +521,9 @@ def einrichten(ziel: Path, liste_pfad: Path) -> int:
     liste = liste_lesen(liste_pfad)
     py = voraussetzungen(ziel)
     say(f"Voraussetzungen in Ordnung (Python {subprocess.run([py, '-c', 'import sys;print(sys.version.split()[0])'], capture_output=True, text=True).stdout.strip()}, git, Platz).")
+    satz = python_wahl_satz(py, shutil.which("python3"))
+    if satz:
+        say(satz)
     ziel.mkdir(parents=True, exist_ok=True)
     os.chmod(ziel, 0o700)
     bericht: dict = {}

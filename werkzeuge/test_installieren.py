@@ -419,5 +419,20 @@ class PythonVersionen(unittest.TestCase):
                         ins.werkzeug_python(t / "home", [], "darwin-arm64", "/x/python3.15", {})
 
 
+class PythonWahlSatz(unittest.TestCase):
+    """AP-SEC12b Teil C2: Warum ein anderes Python als das eigene python3, in einem Satz; eigenes bleibt unverändert."""
+    def test_anderes_python_wird_erklaert(self):
+        v = {"/x/python3.13": (3, 13, 18), "/y/python3": (3, 15, 2)}
+        with mock.patch.object(ins, "python_version", side_effect=lambda p: v[p]):
+            satz = ins.python_wahl_satz("/x/python3.13", "/y/python3")
+        self.assertIn("Python 3.13 nur für die Werkzeuge", satz)
+        self.assertIn("dein python3 (3.15.2) bleibt unverändert", satz)
+
+    def test_gleiches_python_ohne_satz(self):
+        with mock.patch.object(ins, "python_version", return_value=(3, 13, 5)):
+            self.assertEqual(ins.python_wahl_satz("/x/python3", "/x/python3"), "")
+        self.assertEqual(ins.python_wahl_satz("/x/python3", None), "")
+
+
 if __name__ == "__main__":
     unittest.main()

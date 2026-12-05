@@ -174,6 +174,11 @@ class NurWebsite(Deutsch):
         self.assertIn("Code nicht geprüft", md)
         self.assertIn("Entfallen (kein Fehler)", md)
         self.assertIn("keine Code-Quelle", md)
+        # AP-SEC12b Teil F4: Note nur für den geprüften Bereich, nicht als Gesamtnote
+        self.assertIn("Note für die Website: A, Code nicht geprüft", o.getvalue() + e.getvalue())
+        daten = json.loads(next((pruefen.BASIS / "berichte" / self.NAME).glob("bericht_daten_*_pruefen.json")).read_text())
+        self.assertEqual(daten["bereich_note"]["text"], "Note für die Website: A, Code nicht geprüft")
+        self.assertTrue(daten["ergebnis"].startswith("Note für die Website: A, Code nicht geprüft."))
 
     def test_ohne_bestaetigung_laeuft_aussen_nicht(self):
         gesehen = {}
@@ -228,7 +233,7 @@ class TeilLauf(Deutsch):
     def test_teil_lauf_ohne_note_und_voller_bericht_bleibt(self):
         b = pruefen.BASIS / "berichte" / self.NAME
         out = self.lauf("--plakette")
-        self.assertIn("Note C", out)
+        self.assertIn("Note für die Website: C, Code nicht geprüft", out)   # AP-SEC12b F4: nur Website, keine Gesamtnote
         voll = {p.name: p.read_bytes() for p in b.iterdir() if p.is_file() and p.name != "befunde.json"}
         self.assertIn("2000-01-02_pruefen.md", voll)
         self.assertTrue((b / "plakette" / "plakette.svg").exists())
@@ -361,6 +366,89 @@ class OrdnerWegGit(Deutsch):
         self.assertEqual(quellen.schluessel_aus_kopie(kopie), ["signatur/test.p12"])
         self.assertFalse((kopie / "signatur" / "test.p12").exists())
         self.assertTrue((kopie / "certs" / "ca.pem").exists())      # Textformat: die Geheimnis-Suche liest es wie im Ordner-Weg
+
+
+class GithubAusAdresse(Deutsch):
+    """AP-SEC12b Teil B: GitHub-Teil aus der Git-Adresse (--git) oder aus origin (--ordner), ohne Netz, erfundene Adressen."""
+
+    def test_adressen(self):
+        for adr in ("https://github.com/beispiel-org/beispiel-app", "https://github.com/beispiel-org/beispiel-app.git",
+                    "git@github.com:beispiel-org/beispiel-app.git", "ssh:" + "//git@github.com/beispiel-org/beispiel-app.git",
+                    "https://x-access-token:" + "ERFUNDEN" + "@github.com/beispiel-org/beispiel-app.git"):   # Attrappe, zur Laufzeit zusammengesetzt
+            self.assertEqual(quellen.github_aus_adresse(adr), "beispiel-org/beispiel-app", adr)
+        for adr in ("https://git.beispiel.example/team/app.git", "https://github.com/nur-besitzer", "", None,
+                    "https://github.com.beispiel.example/a/b"):
+            self.assertIsNone(quellen.github_aus_adresse(adr), adr)
+
+    def test_git_und_origin(self):
+        with tempfile.TemporaryDirectory() as t:
+            t = Path(t)
+            mit, fremd, ohne, kein = t / "mit", t / "fremd", t / "ohne", t / "kein"
+            for o in (mit, fremd, ohne):
+                o.mkdir()
+                git("init", "-q", "-b", "main", cwd=o)
+            kein.mkdir()
+            git("remote", "add", "origin", "git@github.com:beispiel-org/beispiel-app.git", cwd=mit)
+            git("remote", "add", "origin", "https://git.beispiel.example/team/app.git", cwd=fremd)
+            ziele, ohne_gh = quellen.github_ziele({"repos": [
+                {"name": "a", "ordner": str(mit)}, {"name": "b", "ordner": str(fremd)}, {"name": "c", "ordner": str(ohne)},
+                {"name": "d", "ordner": str(kein)}, {"name": "e", "git": "https://github.com/beispiel-org/zweite-app.git"},
+                {"name": "f", "github": "beispiel-org/dritte-app"}]})
+            self.assertEqual(ziele, [("beispiel-org/beispiel-app", "origin"), ("beispiel-org/zweite-app", "git"),
+                                     ("beispiel-org/dritte-app", "github")])
+            self.assertEqual(ohne_gh, [("b", "anderer_dienst"), ("c", "kein_origin"), ("d", "kein_git")])
+            # ausdrücklich eingestellt: keine Begründung mehr, Eintrag zuerst
+            ziele, ohne_gh = quellen.github_ziele({"github_einstellungen": ["beispiel-org/vierte-app"], "repos": [{"name": "b", "ordner": str(fremd)}]})
+            self.assertEqual((ziele, ohne_gh), ([("beispiel-org/vierte-app", "einstellung")], []))
+
+    def test_startmeldung_und_attrappe(self):
+        """Ganzer Lauf nur mit dem Teil github: Ordner mit origin auf GitHub, Antworten aus einer Attrappe statt gh."""
+        name = "probe-ghorigin"
+        with tempfile.TemporaryDirectory() as t:
+            t = Path(t)
+            q = t / "app"
+            q.mkdir()
+            (q / "a.py").write_text("print(1)\n")
+            git("init", "-q", "-b", "main", cwd=q)
+            git("remote", "add", "origin", "https://github.com/beispiel-org/beispiel-app.git", cwd=q)
+            gesehen = []
+
+            def attrappe(repos, aufruf=None, meldung=print):
+                gesehen.extend(repos)
+                return {"ergebnisse": [], "tabelle": {"kopf": [], "zeilen": []}, "hinweise": [], "fehler": []}
+            alt = pruefen.pruefung_github.pruefen
+            pruefen.pruefung_github.pruefen = attrappe
+            o = io.StringIO()
+            try:
+                with redirect_stdout(o), redirect_stderr(o):
+                    rc = pruefen.main([name, "--ordner", str(q), "--teile", "github", "--kein-pdf", "--mac-ordner", str(t), "--sprache", "de"])
+            finally:
+                pruefen.pruefung_github.pruefen = alt
+                (pruefen.BASIS / "konfig" / f"{name}.yaml").unlink(missing_ok=True)
+                shutil.rmtree(pruefen.BASIS / "berichte" / name, ignore_errors=True)
+                shutil.rmtree(pruefen.BASIS / "roh" / name, ignore_errors=True)
+            self.assertEqual(rc, 0, o.getvalue())
+            self.assertEqual(gesehen, ["beispiel-org/beispiel-app"])
+            self.assertIn("aus der Adresse von origin im Ordner abgeleitet (beispiel-org/beispiel-app)", o.getvalue())
+            self.assertIn("Riegel legt sie jetzt an:", o.getvalue())   # Teil C1: vorher sagen, wo und warum
+
+    def test_startmeldung_ohne_github(self):
+        name = "probe-ghohne"
+        with tempfile.TemporaryDirectory() as t:
+            t = Path(t)
+            q = t / "app"
+            q.mkdir()
+            (q / "a.py").write_text("print(1)\n")
+            o = io.StringIO()
+            try:
+                with redirect_stdout(o), redirect_stderr(o):
+                    pruefen.main([name, "--ordner", str(q), "--teile", "github", "--kein-pdf", "--mac-ordner", str(t), "--sprache", "de"])
+            finally:
+                (pruefen.BASIS / "konfig" / f"{name}.yaml").unlink(missing_ok=True)
+                shutil.rmtree(pruefen.BASIS / "berichte" / name, ignore_errors=True)
+                shutil.rmtree(pruefen.BASIS / "roh" / name, ignore_errors=True)
+            self.assertIn("Der Ordner ist kein Git-Repo", o.getvalue())
+            self.assertIn("github_einstellungen: [BESITZER/NAME]", o.getvalue())
 
 
 class Englisch(Deutsch):

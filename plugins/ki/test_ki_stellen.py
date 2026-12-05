@@ -237,6 +237,33 @@ class ClientVonAussen(unittest.TestCase):
             """})
         self.assertNotEqual(karte["stellen"][0]["riegel"]["kostenbremse"]["zustand"], k.VORHANDEN)
 
+    def test_grenzen_in_einstellungsdatei(self):
+        """AP-SEC12b Teil D2 (Fehlalarm "Kosten ohne Obergrenze"): Grenzen in JSON und YAML zählen, mit Ort im Bericht."""
+        code = {"server/deutung.py": """
+            import anthropic
+            c = anthropic.Anthropic()
+            def deuten(frage, einstellung):
+                return c.messages.create(model="claude-beispiel", messages=[{"role": "user", "content": frage}], **einstellung)
+            """}
+        karte = lauf({**code, "server/mandanten/beispiel.json": '{"name": "Beispiel", "max_tokens": 800, "tageslimit_usd": 5}\n',
+                      "server/einstellung.yaml": "modell: claude-beispiel\nmonthly_limit_requests: 3000\n"})
+        r = karte["stellen"][0]["riegel"]
+        self.assertEqual(r["ausgabegrenze"]["zustand"], k.VORHANDEN)
+        self.assertEqual(r["ausgabegrenze"]["bereich"], "in einer Einstellungsdatei")
+        self.assertIn("server/mandanten/beispiel.json:1 (Einstellungsdatei): `max_tokens` = 800", r["ausgabegrenze"]["beleg"])
+        self.assertEqual(r["kostenbremse"]["zustand"], k.VORHANDEN)
+        self.assertIn("(Einstellungsdatei)", r["kostenbremse"]["beleg"])
+        erg = kosten.berechnen(karte, {}, {"modelle": {}})
+        self.assertNotEqual(erg["art"], kosten.ART_OFFEN)
+        self.assertTrue(any("Grenze in einer Einstellungsdatei gefunden" in x and "beispiel.json:1" in x for x in erg["text"]))
+        # ohne Einstellungsdatei: wie bisher keine Grenze
+        karte = lauf(code)
+        self.assertEqual(kosten.berechnen(karte, {}, {"modelle": {}})["art"], kosten.ART_OFFEN)
+        # Wörter im Fließtext (zum Beispiel ein Übersetzungstext mit "budget") zählen nicht, nur Schlüssel mit Zahl
+        karte = lauf({**code, "app/texte.json": '{"hinweis": "Dein budget ist knapp", "max_tokens_text": "viele"}\n'})
+        self.assertNotEqual(karte["stellen"][0]["riegel"]["ausgabegrenze"]["zustand"], k.VORHANDEN)
+        self.assertNotEqual(karte["stellen"][0]["riegel"]["kostenbremse"]["zustand"], k.VORHANDEN)
+
     def test_laengenpruefung_in_anderer_funktion_derselben_datei_ist_kandidat(self):
         karte = lauf({"a.py": """
             import anthropic

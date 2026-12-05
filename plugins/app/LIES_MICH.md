@@ -28,8 +28,9 @@ Android-SDK, trägt sich in den Belegt-Zettel ein, wenn er eingeschaltet ist, st
 
 ## iPhone-Prüfung: `pruefung_ios.py`
 
-Wiederverwendbar für jedes Projekt mit iPhone-App (jede App mit iOS-Build). Teil von `--teile app`; läuft, wenn in der
-Einstellungsdatei `release_ios` steht:
+Wiederverwendbar für jedes Projekt mit iPhone-App (jede App mit iOS-Build). Teil von `--teile app`. Am einfachsten mit
+`werkzeuge/pruefen <projekt> --app <Datei>`: `--app` nimmt eine exportierte `.ipa` oder den Ordner `.xcarchive` (und für Android
+`.aab` oder `.apk`), ohne Eintrag von Hand. Oder dauerhaft in der Einstellungsdatei (`archiv` darf auch eine `.ipa` sein):
 
     release_ios:
       version: 0.22.1
@@ -45,6 +46,10 @@ Es wird **nie gebaut, nichts signiert, nichts hochgeladen**, und am Archiv wird 
    Datenschutz-Manifest `PrivacyInfo.xcprivacy` (vorhanden, Tracking und Domains stimmig, bei jeder abgefragten Systemfunktion ein gültiger Grund),
    Frameworks im Bundle mit Version. Lücken in Bibliotheken per Lockfile prüft der Code-Teil (OSV-Scanner auf `Package.resolved`).
 3. Betterleaks über die `.app` (Schwärzung 100 Prozent, nur Regel, Datei, Zeile).
+   Fehlt die Signatur (`_CodeSignature` in der `.app`), etwa beim Xcode-Archiv vor dem Export oder bei einem Entwicklungs-Build,
+   steht das als Hinweis `ios-signatur-archiv` im Bericht („Archiv vor dem Hochladen, Signatur prüft Apple“), nicht als Befund;
+   die passenden MobSF-Meldungen (keine Signatur, nicht verschlüsselt) fallen dann weg. Eine `.ipa` wird nur unter `Payload/`
+   entpackt (keine Pfade nach außen, keine Links, höchstens 4 GB) und danach gelöscht.
 4. Unsignierte `.ipa` (Payload/<Name>.app) und MobSF im Container ohne Netz, dieselbe Docker-Klasse und derselbe Digest wie bei Android.
    Übernommen werden nur Meldungen mit Schwere hoch oder Warnung und Zahlen; Felder mit Werten werden nicht gelesen.
 5. Funde tragen `repo = "app:ios"` (Android: `app:bundle`), Werkzeuge `ios-pruefung`, `betterleaks-ios`, `mobsf-ios`.
@@ -61,3 +66,13 @@ nur echte Luecken als Funde (`werkzeug = manifest-pruefung`, `repo = app:bundle`
 (`app_fingerabdruck.json`, `ios_fingerabdruck.json`) merkt sich die Stufe (`grundstufe` oder `mobsf`): Ein Lauf mit Docker
 prueft ein Grundstufen-Release neu. Frueher gefundene MobSF-Befunde gelten in der Grundstufe nie als behoben.
 Tests: `python3 -I plugins/app/test_leicht.py`.
+
+Manifest-Auswertung (AP-SEC12b Teil E), in der Grundstufe und auch neben MobSF, rein lesend: `manifest_holen()` nimmt
+bei `.aab` zuerst `bundletool dump manifest` (XML, gelesen mit defusedxml, sonst ohne DOCTYPE/Entities), sonst den eigenen
+Leser; fehlen Java oder bundletool, steht das als Zeile im Anhang. `manifest_pruefen()` ist eine reine Funktion und meldet
+mit den Regel-Kennungen und der Schwere von MobSF: `manifest-explicitly_exported` bzw. `manifest-exported_intent_filter_exists`
+(exportiert ohne `android:permission`, implizit nur bei Ziel-SDK unter 31; die Start-Aktivitaet nie),
+`manifest-app_is_debuggable`, `manifest-app_in_test_mode`, `manifest-clear_text_traffic` (mittel) und
+`manifest-app_allowbackup` (niedrig; mit `dataExtractionRules` oder `fullBackupContent` nur Hinweis, das gilt auch fuer die
+gleiche MobSF-Meldung). Laeuft MobSF mit, gleicht `mit_mobsf_abgleichen()` ueber Art der Regel und Komponente ab: der
+MobSF-Fund bleibt, der eigene faellt weg; der Anhang nennt, wie viele zusaetzlich und wie viele doppelt waren.

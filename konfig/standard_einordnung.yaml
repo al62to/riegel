@@ -60,6 +60,14 @@ regeln:
     opengrep_error_ok: true
     datei: ["tools/*", "**/tools/*", "werkzeuge/*", "**/werkzeuge/*", "scripts/*", "**/scripts/*", "skripte/*", "**/skripte/*"]
     begruendung: "Lokales Hilfsskript (Abruf fester Adressen, Aufruf eigener Programme, Prüfsummen zum Vergleich); keine Eingabe von außen und nicht ausgeliefert."
+  - id: B05
+    gruppe: bau-werkzeuge
+    werkzeug: opengrep
+    # AP-SEC12b Teil D (Fehlalarm aus einem echten Lauf): mobsfscan meldet android_logging für jedes System.out/Log in Java,
+    # auch in Rechner-Werkzeugen neben der App (Upload-Skript, Prüfprogramm). Die laufen nicht auf dem Handy.
+    regel: "(^|\\.)(android_logging|android_kotlin_logging|ios_log|ios_app_logging)$"
+    datei: ["tools/*", "**/tools/*", "werkzeuge/*", "**/werkzeuge/*", "scripts/*", "**/scripts/*", "skripte/*", "**/skripte/*"]
+    begruendung: "Ausgabe in einem Werkzeug für den Rechner (zum Beispiel Upload- oder Prüfskript), nicht in der App auf dem Gerät; Handy-Protokolle sind hier nicht betroffen."
 
   # ---------------------------------------------------------------- informationsregeln
   # Regeln, die nur auf etwas hinweisen, ohne eine Schwachstelle zu melden.
@@ -104,6 +112,16 @@ regeln:
     regel: "exported_activity"
     datei: ["**/src/debug/AndroidManifest.xml", "**/src/androidTest/*", "**/src/test/*"]
     begruendung: "Manifest der Testfassung (debug oder Test); nicht im Store-Paket."
+  - id: T03
+    gruppe: testdaten
+    werkzeug: opengrep
+    # AP-SEC12b Teil D (Fehlalarme aus einem echten Lauf): Gerätetests mit lokalem Testserver (eigenes Wegwerf-Zertifikat,
+    # TrustManager nur im Test) und Protokollausgaben in Tests. Auch Kotlin-Multiplattform (commonTest) und iPhone-Tests (*Tests/).
+    regel: "(^|\\.)(android_logging|android_kotlin_logging|ios_log|ios_app_logging|android_ssl_pinning|android_certificate_pinning|android_kotlin_insecure_ssl|accept_self_signed_certificate|ios_self_signed_ssl|ios_cert_pinning|default_http_client_tls)$"
+    nicht_regel: "(secret|password|passwd|token|api-key|apikey|credential|private-key|jwt)"
+    datei: ["tests/*", "**/tests/*", "test/*", "**/test/*", "**/src/test/*", "**/src/androidTest/*", "**/src/*Test/*", "**/*Test.kt",
+            "**/*Tests/*", "**/*Tests.swift", "**/*Test.java"]
+    begruendung: "Treffer steht nur in einem Test (zum Beispiel Gerätetest mit lokalem Testserver und Wegwerf-Zertifikat); Tests sind nicht im ausgelieferten Paket. Steht dieselbe Regel im App-Code, bleibt sie ein Befund."
 
   # ---------------------------------------------------------------- bekannte-fehlalarme
   # Genau beschriebene Muster, deren Fehlalarm belegt ist (teils durch Lesen der Datei in der Kopie).

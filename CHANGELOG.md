@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.2.1 (December 2026)
+
+Small fixes after a second real-world test run. Grades of the example app do not change.
+
+- iPhone: `--app` now also takes an `.ipa` or an `.xcarchive`. An archive that is not signed yet gets a note, not a finding.
+- GitHub part: Riegel takes the GitHub repository from the Git address (`origin`) when the settings name none. If it
+  cannot, it says why at the start.
+- Clearer messages: Riegel says where and why it creates a settings file, the installer says why it picks its Python,
+  and the README gives the measured size of the installation ("about 900 MB").
+- Opengrep findings: 18 rules now have their own explanation. For all other rules the report shows Opengrep's own
+  message instead of "no explanation yet".
+- Website check: errors of the outside check are named in plain words (for example "name cannot be resolved" or "connection refused").
+  Findings outside the code are kept per domain. A hoster's placeholder page is a note, not a list of findings.
+- Fewer false alarms: logging and TLS rules in test folders and in build tools are sorted as noise; `allowBackup` with
+  data extraction rules is a note; accepting a finding now also holds for files without a line (for example `.p12`).
+- Android: Riegel reads the manifest itself when MobSF does not run (fewer checks, named in the report).
+- AI part: spending limits that are set in a settings file are found.
+- New status "confirmed outside" (`--extern-bestaetigt`) for fixes you can only see in a console, with proof and date.
+- Grade: when only the website or only the app was checked, the grade says so ("grade for the website, code not checked").
+
 ## 0.2.0 (December 2026)
 
 Most of these changes come from what we learned, thanks to a real-world test run.

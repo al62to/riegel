@@ -1,6 +1,6 @@
 {
   "name": "riegel",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Security check for your own app or repo with a command-line tool, explained in plain language",
   "contextFileName": "GEMINI.md"
 }

@@ -25,6 +25,7 @@ from __future__ import annotations
 import datetime as dt
 import hashlib
 import html.parser
+import http.client as http_client
 import json
 import os
 import re
@@ -232,6 +233,23 @@ def sri_bewerten(html_text: str, host: str) -> list:
     return sorted(set(out))
 
 
+# AP-SEC12b Teil D (Fehlalarm aus einem echten Lauf): Unter der Domain lag noch die Platzhalterseite des Hosters; deren Skripte
+# und Stylesheets (ohne integrity) kamen vom Hoster. Das ist kein Mangel der eigenen Seite, sondern ein Hinweis.
+PLATZHALTER_HOST = re.compile(r"^(defaultpage|default-page|parkingpage|parking-page|placeholder|platzhalter)\.", re.I)
+PLATZHALTER_TITEL = re.compile(r"<title>\s*(default\s*(web\s*)?page|domain\s+(is\s+)?parked|this\s+domain\s+is\s+parked|"
+                               r"diese\s+domain\s+(ist\s+)?(reserviert|geparkt)|willkommen\s+auf\s+ihrer\s+(neuen\s+)?(domain|webseite)|"
+                               r"website\s+coming\s+soon)\b", re.I)
+
+
+def platzhalter_seite(html_text: str, fremd: list) -> bool:
+    """True, wenn die Seite die Platzhalterseite eines Hosters ist: alle fremden Quellen von einem Platzhalter-Host
+    (zum Beispiel defaultpage.<hoster>) oder ein typischer Titel einer Platzhalterseite."""
+    hosts = [urllib.parse.urlparse(u).hostname or "" for _, u in fremd]
+    if hosts and all(PLATZHALTER_HOST.match(h) for h in hosts):
+        return True
+    return bool(PLATZHALTER_TITEL.search(html_text or ""))
+
+
 def tage_bis(ende: dt.datetime, jetzt: dt.datetime | None = None) -> int:
     jetzt = jetzt or dt.datetime.now(dt.timezone.utc)
     return int((ende - jetzt).total_seconds() // 86400)
@@ -283,13 +301,27 @@ class WerkzeugFehlt(RuntimeError):
     """Ein Programm des Rechners fehlt (zum Beispiel dig unter Linux ohne das Paket dnsutils)."""
 
 
+class AussenFehler(RuntimeError):
+    """Fehler einer Außen-Prüfung mit bekannter Art (AP-SEC12b C5). `art` ist ein Schlüssel unter texte.aussen
+    (fehler_name, fehler_abgelehnt, fehler_tls, fehler_zeit, fehler_antwort, fehler_dns, ...); `werte` füllt den Text."""
+
+    def __init__(self, art: str, detail: str = "", **werte):
+        super().__init__(f"{art}: {detail}" if detail else art)
+        self.art, self.werte = art, werte
+
+
 def dig(name: str, typ: str) -> list:
     try:
         r = subprocess.run(["dig", "+short", "+time=5", "+tries=2", typ, name], capture_output=True, text=True, timeout=30)
     except FileNotFoundError as e:
         raise WerkzeugFehlt("dig fehlt") from e
-    if r.returncode != 0:
-        raise RuntimeError(f"dig {typ} {name}: Exitcode {r.returncode}")
+    except subprocess.TimeoutExpired as e:
+        raise AussenFehler("fehler_zeit", f"dig {typ}") from e
+    if r.returncode != 0 or "connection timed out" in (r.stdout or "").lower():
+        # dig: 9 = keine Antwort vom DNS-Server (Zeitüberschreitung), sonst Abfrage fehlgeschlagen
+        if r.returncode == 9 or "timed out" in (r.stdout + r.stderr).lower():
+            raise AussenFehler("fehler_zeit", f"dig {typ}")
+        raise AussenFehler("fehler_dns", f"dig {typ}", code=r.returncode)
     zeilen = [z.strip() for z in r.stdout.splitlines() if z.strip() and not z.startswith(";")]
     if typ == "TXT":
         # "teil1" "teil2" -> zusammenfuegen
@@ -332,18 +364,66 @@ def zertifikat_ablauf(host: str) -> dt.datetime:
     return dt.datetime.fromtimestamp(ssl.cert_time_to_seconds(cert["notAfter"]), dt.timezone.utc)
 
 
-def fehler_text(e: BaseException) -> str:
-    """Verständliche Meldung statt Programmfehler (AP-SEC12a Teil E): Netz, Zeitüberschreitung, Antwort des Dienstes."""
+def fehler_art(e: BaseException) -> tuple:
+    """Ordnet einen Fehler einer verständlichen Art zu (AP-SEC12b C5). Gibt (Schlüssel unter texte.aussen, Werte) zurück.
+    Arten: Name nicht auflösbar, Verbindung abgelehnt, kein TLS/Handshake, Zertifikat, Zeitüberschreitung,
+    Fehlerantwort (HTTP), unerwartete Antwort, Netz allgemein, Programm fehlt; sonst unerwarteter Fehler mit Meldung."""
+    if isinstance(e, AussenFehler):
+        return e.art, e.werte
+    if isinstance(e, WerkzeugFehlt):
+        return "fehler_programm", {"name": str(e).split()[0] if str(e) else "?"}
     if isinstance(e, urllib.error.HTTPError):
-        return _t("fehler_http", code=e.code)
+        return "fehler_http", {"code": e.code}
     grund = getattr(e, "reason", None)
-    if isinstance(e, (TimeoutError, socket.timeout)) or isinstance(grund, (TimeoutError, socket.timeout)):
-        return _t("fehler_zeit")
-    if isinstance(e, (urllib.error.URLError, ConnectionError, socket.gaierror, OSError)):
-        return _t("fehler_netz")
-    if isinstance(e, (ValueError, UnicodeDecodeError)):
-        return _t("fehler_antwort")
-    return _t("fehler_sonst", typ=type(e).__name__)
+    for x in (e, grund):   # urllib verpackt den eigentlichen Fehler in URLError.reason
+        if isinstance(x, (TimeoutError, socket.timeout, subprocess.TimeoutExpired)):
+            return "fehler_zeit", {}
+        if isinstance(x, socket.gaierror):
+            return "fehler_name", {}
+        if isinstance(x, ConnectionRefusedError):
+            return "fehler_abgelehnt", {}
+        if isinstance(x, ssl.SSLCertVerificationError):
+            return "fehler_zertifikat", {"grund": getattr(x, "verify_message", "") or "?"}
+        if isinstance(x, ssl.SSLError):
+            return "fehler_tls", {}
+    if isinstance(e, (http_client.HTTPException, json.JSONDecodeError, UnicodeDecodeError, ValueError)):
+        return "fehler_antwort", {}
+    if isinstance(e, (urllib.error.URLError, ConnectionError, OSError)):
+        return "fehler_netz", {}
+    return "fehler_sonst", {"typ": type(e).__name__ + (f": {str(e)[:120]}" if str(e) else "")}
+
+
+def fehler_text(e: BaseException) -> str:
+    """Verständliche Meldung statt Programmfehler (AP-SEC12a Teil E, AP-SEC12b C5); nie nur der Klassenname."""
+    art, werte = fehler_art(e)
+    return _t(art, **werte)
+
+
+# Meldungen von testssl.sh (Ausgabe oder scanProblem/FATAL im JSON) und ihre Art (AP-SEC12b C5). Reihenfolge zählt.
+TESTSSL_MELDUNGEN = (
+    (re.compile(r"no (ip|ipv4|ipv6|ipv4/ipv6) address|can't resolve|cannot resolve|not resolvable|no a(aaa)? record|"
+                r"doesn't resolve|could not resolve", re.I), "fehler_name"),
+    (re.compile(r"doesn't seem to be a tls/ssl enabled server|not a tls/ssl enabled|handshake failure|handshake failed|"
+                r"no tls/ssl|ssl handshake", re.I), "fehler_tls"),
+    (re.compile(r"connection refused", re.I), "fehler_abgelehnt"),
+    (re.compile(r"timed? ?out|timeout", re.I), "fehler_zeit"),
+    (re.compile(r"can't connect|cannot connect|couldn't connect|unable to connect|connect problem", re.I), "fehler_verbindung"),
+)
+
+
+def testssl_fehler_art(text: str) -> str | None:
+    """Übersetzt eine Meldung von testssl.sh in eine Fehler-Art (Schlüssel unter texte.aussen) oder None (unbekannt)."""
+    for muster, art in TESTSSL_MELDUNGEN:
+        if muster.search(text or ""):
+            return art
+    return None
+
+
+def testssl_meldung(fehler: list) -> str:
+    """Text für scanProblem/FATAL aus dem JSON von testssl.sh: bekannte Art verständlich, sonst Originaltext mit Hinweis."""
+    roh = "; ".join(fehler)
+    art = testssl_fehler_art(roh)
+    return _t(art) if art else _t("fehler_testssl_meldung", text=roh[:200] or "?")
 
 
 def json_holen(url: str) -> dict:
@@ -362,11 +442,22 @@ def testssl_laufen(testssl: Path, host: str, ordner: Path, openssl: str | None) 
     if openssl:
         cmd += ["--openssl", openssl]
     cmd.append(f"{host}:443")
-    r = subprocess.run(cmd, capture_output=True, text=True, timeout=900, cwd=str(ordner))
+    try:
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=900, cwd=str(ordner))
+    except subprocess.TimeoutExpired as e:
+        raise AussenFehler("fehler_zeit", "testssl") from e
     if not aus.exists():
-        raise RuntimeError(f"testssl ohne Ergebnis (Exitcode {r.returncode})")
-    daten = json.loads(aus.read_text(encoding="utf-8") or "[]")
-    aus.unlink()
+        # AP-SEC12b C5: Ausgabe auswerten (Name, kein TLS, abgelehnt, Zeitüberschreitung), sonst Exitcode nennen
+        art = testssl_fehler_art(f"{r.stdout}\n{r.stderr}")
+        raise AussenFehler(art or "fehler_testssl_exit", "testssl", code=r.returncode)
+    try:
+        daten = json.loads(aus.read_text(encoding="utf-8") or "[]")
+    except ValueError as e:
+        raise AussenFehler("fehler_antwort", "testssl") from e
+    finally:
+        aus.unlink()
+    if not isinstance(daten, list):
+        raise AussenFehler("fehler_antwort", "testssl")
     return daten
 
 
@@ -399,7 +490,9 @@ class Ergebnis:
 
     def kaputt(self, ziel, werkzeug, grund):
         self.status.setdefault(f"aussen:{ziel}", {})[werkzeug] = "FEHLER"
-        self.fehler.append(f"{ziel} {werkzeug_anzeige(werkzeug)}: {grund}")
+        zeile = f"{ziel} {werkzeug_anzeige(werkzeug)}: {grund}"
+        if zeile not in self.fehler:   # zum Beispiel CNAME für Name und www-Name: gleiche Meldung nur einmal
+            self.fehler.append(zeile)
 
     def nicht_moeglich(self, ziel, werkzeug, grund):
         """AP-SEC12a Teil E: Die Prüfung gibt es für dieses Ziel nicht (zum Beispiel kein RDAP-Dienst für .at). Kein Ausfall,
@@ -454,7 +547,7 @@ def lokal_pruefen(ziele: list, meldung=print) -> dict:
                 erg.gelaufen(z, "sri")
             erg.zeilen.append((z, _t("z_sri"), _t("sri_keine") if not fremd else ", ".join(u for _, u in fremd)))
         except Exception as e:  # noqa: BLE001
-            erg.kaputt(z, "header", _t("abruf_fehler_typ", typ=type(e).__name__))
+            erg.kaputt(z, "header", _t("abruf_fehler_typ", typ=fehler_text(e)))
             erg.kaputt(z, "sri", _t("abruf_fehler"))
     return {"uebersprungen": None, "funde": erg.funde, "status": erg.status, "zeilen": erg.zeilen, "fehler": erg.fehler,
             "ziele": {"websites": list(ziele), "server": [], "domains": []}, "lokal": list(ziele)}
@@ -521,13 +614,17 @@ def pruefen(konfig: dict, arbeitsordner: Path, testssl: Path, testssl_sha: str |
                                _t("fehlt", liste=", ".join(r.replace("header-fehlt-", "").replace("header-", "") for r, _ in fehlt))))
             if art == "website":
                 fremd = sri_bewerten(text, host)
-                for a, u in fremd:
-                    erg.fund(host, "sri", f"sri-fehlt-{a}", "mittel", _t("sri_fund", art=a, ursprung=u))
+                if fremd and platzhalter_seite(text, fremd):
+                    erg.fund(host, "sri", "sri-platzhalterseite", "hinweis",
+                             _t("sri_platzhalter", ursprung=", ".join(sorted({u for _, u in fremd}))))
+                else:
+                    for a, u in fremd:
+                        erg.fund(host, "sri", f"sri-fehlt-{a}", "mittel", _t("sri_fund", art=a, ursprung=u))
                 if not fremd:
                     erg.gelaufen(host, "sri")
                 erg.zeilen.append((host, _t("z_sri"), _t("sri_keine") if not fremd else ", ".join(u for _, u in fremd)))
         except Exception as e:  # noqa: BLE001
-            erg.kaputt(host, "header", _t("abruf_fehler_typ", typ=type(e).__name__))
+            erg.kaputt(host, "header", _t("abruf_fehler_typ", typ=fehler_text(e)))
             if art == "website":
                 erg.kaputt(host, "sri", _t("abruf_fehler"))
         # Umleitung von HTTP auf HTTPS (ein Abruf, ohne der Umleitung zu folgen)
@@ -543,7 +640,7 @@ def pruefen(konfig: dict, arbeitsordner: Path, testssl: Path, testssl_sha: str |
         except Exception as e:  # noqa: BLE001
             # Port 80 geschlossen ist in Ordnung (dann gibt es kein unsicheres HTTP).
             erg.gelaufen(host, "umleitung")
-            erg.zeilen.append((host, _t("z_umleitung"), _t("http_zu", typ=type(e).__name__)))
+            erg.zeilen.append((host, _t("z_umleitung"), _t("http_zu", typ=fehler_text(e))))
         # Zertifikat
         try:
             ende = zertifikat_ablauf(host)
@@ -558,7 +655,7 @@ def pruefen(konfig: dict, arbeitsordner: Path, testssl: Path, testssl_sha: str |
             erg.fund(host, "zertifikat", "zertifikat-ungueltig", "hoch", _t("zertifikat_ungueltig_fund", grund=e.verify_message))
             erg.zeilen.append((host, _t("z_zertifikat"), _t("zertifikat_ungueltig")))
         except Exception as e:  # noqa: BLE001
-            erg.kaputt(host, "zertifikat", type(e).__name__)
+            erg.kaputt(host, "zertifikat", fehler_text(e))
         # CNAME (verwaist?)
         for name in sorted({host, "www." + host} if art == "website" and host.count(".") == 1 else {host}):
             try:
@@ -583,14 +680,14 @@ def pruefen(konfig: dict, arbeitsordner: Path, testssl: Path, testssl_sha: str |
                 erg.gelaufen(host, "dns-cname")
                 erg.zeilen.append((host, "CNAME", _t("cname_ok", name=name, ziel=ziel)))
             except Exception as e:  # noqa: BLE001
-                erg.kaputt(host, "dns-cname", type(e).__name__)
+                erg.kaputt(host, "dns-cname", fehler_text(e))
         # TLS mit testssl (gemaessigt, nacheinander)
         if testssl_ok:
             try:
                 daten = testssl_laufen(testssl, host, arbeitsordner, openssl)
                 funde, fehler = testssl_funde(daten)
                 if fehler and not funde and len(daten) < 5:
-                    erg.kaputt(host, "testssl", "; ".join(fehler)[:200])
+                    erg.kaputt(host, "testssl", testssl_meldung(fehler))
                 else:
                     for i, s, t in funde:
                         erg.fund(host, "testssl", f"tls-{i}", s, f"testssl {i}: {t}")
@@ -602,7 +699,7 @@ def pruefen(konfig: dict, arbeitsordner: Path, testssl: Path, testssl_sha: str |
                                        _t("protokolle", liste=", ".join(p.replace("TLS1_", "TLS 1.").replace("TLS1", "TLS 1.0") for p in proto) or "?")
                                        + (_t("tls_meldungen", liste=", ".join(i for i, _, _ in funde)) if funde else _t("tls_keine"))))
             except Exception as e:  # noqa: BLE001
-                erg.kaputt(host, "testssl", type(e).__name__)
+                erg.kaputt(host, "testssl", fehler_text(e))
             time.sleep(pause)
         else:
             erg.kaputt(host, "testssl", _t("testssl_nicht"))
@@ -627,7 +724,7 @@ def pruefen(konfig: dict, arbeitsordner: Path, testssl: Path, testssl_sha: str |
                     erg.gelaufen(d, werkzeug)
                 erg.zeilen.append((d, werkzeug.replace("dns-", "").upper(), t))
             except Exception as e:  # noqa: BLE001
-                erg.kaputt(d, werkzeug, type(e).__name__)
+                erg.kaputt(d, werkzeug, fehler_text(e))
         try:
             mx = dig(d, "MX")
             erg.zeilen.append((d, "MX", _t("mx_da") if mx else _t("mx_keiner")))

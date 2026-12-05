@@ -255,6 +255,49 @@ def ipa_verpacken(app: Path, ziel: Path) -> int:
     return n
 
 
+# MobSF-Meldungen, die bei einem Archiv vor dem Export normal sind: fehlende Signatur und (erst Apple verschlüsselt) nicht
+# verschlüsseltes Programm. Bei unsigniertem Archiv nur als Hinweis "ios-signatur-archiv" (AP-SEC12b Teil A).
+ARCHIV_NORMAL = re.compile(r"code.?sign|signature|signatur|macho-encrypted|not encrypted", re.I)
+IPA_HOECHSTENS = 4 * 1024 ** 3
+
+
+def ist_signiert(app: Path) -> bool:
+    """Signiert heißt hier: die .app hat _CodeSignature/CodeResources (Xcode-Export, TestFlight, App Store)."""
+    return (app / "_CodeSignature" / "CodeResources").is_file()
+
+
+def ipa_entpacken(ipa: Path, ziel: Path) -> Path:
+    """Entpackt nur Payload/<Name>.app aus einer .ipa nach ziel/ und gibt den Pfad der .app zurück.
+    Schutz: keine absoluten Pfade, kein "..", keine Links, höchstens 4 GB entpackt. ValueError bei allem anderen."""
+    if ziel.exists():
+        shutil.rmtree(ziel)
+    ziel.mkdir(parents=True)
+    os.chmod(ziel, 0o700)
+    with zipfile.ZipFile(ipa) as z:
+        namen = {n.split("/")[1] for n in z.namelist() if n.startswith("Payload/") and n.count("/") >= 2 and n.split("/")[1].endswith(".app")}
+        if len(namen) != 1:
+            raise ValueError(_t("ipa_ohne_app"))
+        app_name = namen.pop()
+        summe = 0
+        for info in z.infolist():
+            n = info.filename
+            if not n.startswith(f"Payload/{app_name}/") or n.endswith("/"):
+                continue
+            teile = n.split("/")
+            if n.startswith("/") or ".." in teile or "\\" in n:
+                raise ValueError(_t("ipa_pfad", pfad=n[:80]))
+            if stat.S_ISLNK(info.external_attr >> 16):
+                continue
+            summe += info.file_size
+            if summe > IPA_HOECHSTENS:
+                raise ValueError(_t("ipa_zu_gross"))
+            ausgabe = ziel.joinpath(*teile[1:])
+            ausgabe.parent.mkdir(parents=True, exist_ok=True)
+            with z.open(info) as q, open(ausgabe, "wb") as f:
+                shutil.copyfileobj(q, f)
+    return ziel / app_name
+
+
 def kopieren(quelle: Path, ziel: Path) -> None:
     """Kopie ohne Links, die aus dem Ordner herauszeigen."""
     shutil.copytree(quelle, ziel, symlinks=True)
@@ -478,12 +521,37 @@ def pruefen(konfig: dict, berichte_ordner: Path, arbeitsordner: Path, pruefsumme
         erg["uebersprungen"] = _t("ohne_archiv")
         return erg
     archiv = Path(os.path.expanduser(str(ri["archiv"])))
-    apps = sorted((archiv / "Products" / "Applications").glob("*.app")) if archiv.is_dir() else []
+    entpackt = None
+    if archiv.suffix.lower() == ".ipa" and archiv.is_file():
+        # AP-SEC12b Teil A: exportierte .ipa; nur die .app aus Payload/ in einen eigenen Ordner unter roh/ entpacken
+        entpackt = arbeitsordner / "ios_ipa"
+        try:
+            apps = [ipa_entpacken(archiv, entpackt)]
+        except (ValueError, OSError, zipfile.BadZipFile) as e:
+            shutil.rmtree(entpackt, ignore_errors=True)
+            erg["uebersprungen"] = _t("ipa_nicht_lesbar", fehler=pa.schwaerzen(str(e))[:120])
+            erg["fehler"].append(_t("ipa_nicht_lesbar", fehler=pa.schwaerzen(str(e))[:120]))
+            return erg
+    else:
+        apps = sorted((archiv / "Products" / "Applications").glob("*.app")) if archiv.is_dir() else []
     if not apps:
         erg["uebersprungen"] = _t("archiv_nicht_gefunden")
         erg["fehler"].append(_t("archiv_fehlt"))
         return erg
     quelle = apps[0]
+    try:
+        return _pruefen_app(quelle, archiv, ri, erg, berichte_ordner, arbeitsordner, pruefsummen, betterleaks,
+                            betterleaks_konfig, heute, lauf_name, meldung, mobsf)
+    finally:
+        if entpackt is not None:
+            shutil.rmtree(entpackt, ignore_errors=True)
+
+
+def _pruefen_app(quelle: Path, archiv: Path, ri: dict, erg: dict, berichte_ordner: Path, arbeitsordner: Path,
+                 pruefsummen: dict, betterleaks: Path, betterleaks_konfig: Path | None, heute: str, lauf_name: str,
+                 meldung, mobsf: bool) -> dict:
+    signiert = ist_signiert(quelle)
+    archiv_art = "ipa" if archiv.suffix.lower() == ".ipa" else "archiv"
     neu = app_fingerabdruck(quelle)
     fp_datei = berichte_ordner / "ios_fingerabdruck.json"
     alt = pa.fingerabdruck_lesen(fp_datei)
@@ -523,6 +591,14 @@ def pruefen(konfig: dict, berichte_ordner: Path, arbeitsordner: Path, pruefsumme
         f3, z3 = datenschutz_manifest_pruefen(_plist(pm) if pm.is_file() else None)
         for f in f1 + f2 + f3:
             erg["funde"].append(_fund("ios-pruefung", "ios-" + f["regel"], f["datei"], None, f["schwere"], f["text"]))
+        if not signiert:
+            # AP-SEC12b Teil A: Archiv vor dem Export oder Entwicklungs-Build ohne Signatur. Kein Befund: Xcode signiert beim
+            # Export, Apple prüft die Signatur beim Hochladen.
+            erg["funde"].append(_fund("ios-pruefung", "ios-signatur-archiv", "Hauptprogramm", None, "hinweis",
+                                      _t("signatur_archiv_" + archiv_art)))
+            erg["zeilen"].append((_t("z_signatur"), _t("signatur_fehlt_" + archiv_art)))
+        else:
+            erg["zeilen"].append((_t("z_signatur"), _t("signatur_da")))
         status["ios-pruefung"] = "FAILED" if any(f["schwere"] != "hinweis" for f in f1 + f2 + f3) else "PASSED"
         erg["zeilen"] += z1 + z2 + z3
         bib = bibliotheken_lesen(app)
@@ -594,6 +670,8 @@ def pruefen(konfig: dict, berichte_ordner: Path, arbeitsordner: Path, pruefsumme
         roh_mobsf.unlink()
         funde, zeilen = mobsf_uebersetzen_ios(bericht)
         del bericht
+        if not signiert:   # steht schon als Hinweis "ios-signatur-archiv" im Ergebnis, nicht doppelt als Befund
+            funde = [f for f in funde if not ARCHIV_NORMAL.search(f["regel"] + " " + f["text"])]
         for f in funde:
             erg["funde"].append(_fund("mobsf-ios", f["regel"], f["datei"], None, f["schwere"], f["text"]))
         status["mobsf-ios"] = "FAILED" if funde else "PASSED"

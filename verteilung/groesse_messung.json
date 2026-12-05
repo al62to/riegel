@@ -1,0 +1,8 @@
+{
+ "zweck": "Platzbedarf der Prüfprogramme nach werkzeuge/installieren (Ordner ~/.sicherheit-werkzeug). README, ANLEITUNG und GUIDE nennen anzeige_mb als 'etwa'; verteilung/test_verteilung.py prüft das (AP-SEC12b Teil C3).",
+ "messungen": [
+  {"datum": "2026-12-05", "mb": 895, "wie": "du -sk nach frischer Installation, macOS arm64, Python 3.13 aus Homebrew (Testlauf eines Nutzers nach README)"},
+  {"datum": "2026-12-05", "mb": 870, "wie": "du -sk der bestehenden Installation, macOS arm64"}
+ ],
+ "anzeige_mb": 900
+}

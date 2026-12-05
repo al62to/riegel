@@ -34,8 +34,271 @@ allgemein:
     (tool text below). First explain to me in two sentences whether this is a real problem and why. If it is,
     suggest the smallest change that fixes it and show it to me. Then run `werkzeuge/pruefen {projekt}`
     and confirm the report is gone.
+  # AP-SEC12b C4: Opengrep result without its own type, but with the rule's message. {meldung} = the rule's message,
+  # one line, about 300 characters at most (werkzeuge/erklaerungen.py); never values from the code.
+  risiko_meldung: >-
+    Opengrep says (original): "{meldung}" How to judge it: if the location is only in tests, examples or helper
+    scripts that are not shipped, the risk is usually low. Otherwise check whether input from outside or user data
+    reaches this location; only then is it usually a real problem.
 
 arten:
+
+  # ------------------------------------------------------------ Common Opengrep rules (AP-SEC12b C4)
+  # Exact rule ids of the free rule sets (patched, mobsfscan, njsscan); they come first so they win over the rough
+  # patterns further down (for example "hardcoded" for secrets). (^|\.) allows a path before the id.
+  og_assert:
+    treffer:
+      - {werkzeug: opengrep, regel: "(^|\\.)python_assert_rule-assert-used$"}
+    titel: "`assert` checks something in the program code"
+    risiko: >-
+      Python drops `assert` lines when the program runs with optimisation (`python -O`). If such a line checks something
+      important (permissions, input), the check silently disappears in production. In tests and helper scripts it is harmless.
+    vorschlag: "Write important checks as `if ...: raise ...`; use `assert` only in tests and for your own assumptions while developing."
+    aufwand: small
+    fix: >-
+      In the project `{repo}`, {orte}: Opengrep reports {regeln}. Tell me for each location whether the `assert` checks
+      something security-relevant (permissions, input, data from outside). Replace only those with
+      `if not ...: raise ValueError(...)` or a fitting exception; list the others so the owner can accept them on purpose.
+      Show the changes, then run `werkzeuge/pruefen {projekt}`.
+
+  og_urlopen:
+    treffer:
+      - {werkzeug: opengrep, regel: "(^|\\.)python_urlopen_rule-urllib-urlopen$"}
+    titel: Address to load is not fixed in the code
+    risiko: >-
+      The code opens an address with `urllib` that is only known at run time. If it comes from outside, an attacker can make
+      it call other targets, including local files (`file://`) or internal servers. If the address is fixed or checked, it is harmless.
+    vorschlag: "Allow only `https://` and check the server against a fixed list; if the address is fixed, accept it on purpose."
+    aufwand: small
+    fix: >-
+      In the project `{repo}`, {orte}: Opengrep reports {regeln}. Show me where the address comes from. If it can come from
+      outside, check it before opening: scheme only `https`, server from a fixed list. If it is fixed in the code, explain
+      that in two sentences so it can be accepted. Show the changes, then run `werkzeuge/pruefen {projekt}`.
+
+  og_xml:
+    treffer:
+      - {werkzeug: opengrep, regel: "(^|\\.)python_xml_rule-(element|celement|etree|expatbuilder|expatreader|minidom|pulldom|sax)$"}
+    titel: XML is read with an unprotected parser
+    risiko: >-
+      Python's built-in XML parsers are not protected against crafted files. A malicious XML file can freeze the program or
+      load other content. If the code only reads its own fixed files, the risk is low.
+    vorschlag: "Use `defusedxml` for XML from others (same calls, for example `defusedxml.ElementTree.parse`)."
+    aufwand: small
+    fix: >-
+      In the project `{repo}`, {orte}: Opengrep reports {regeln}. Check whether XML from outside arrives there (upload,
+      network, someone else's file). If so: switch to `defusedxml` and add the dependency with a fixed version. If only
+      your own files are read, explain that in two sentences. Show the changes, then run `werkzeuge/pruefen {projekt}`.
+
+  og_prozess:
+    treffer:
+      - {werkzeug: opengrep, regel: "(^|\\.)python_exec_rule-(subprocess-call|start-process-with-no-shell)$"}
+    titel: Program starts other programs
+    risiko: >-
+      The code starts another program. If the command and its arguments are fixed and passed as a list, this is usually
+      harmless. If parts of it come from outside, an attacker can slip in other programs or arguments.
+    vorschlag: "Pass the command as a list, without a shell; check values from outside against fixed lists."
+    aufwand: small
+    fix: >-
+      In the project `{repo}`, {orte}: Opengrep reports {regeln}. Show me for each location whether the command or its
+      arguments can come from outside. If so: pass them as a list, without `shell=True`, and check values against a fixed
+      list. If everything is fixed, explain that in two sentences so it can be accepted. Show the changes, then run
+      `werkzeuge/pruefen {projekt}`.
+
+  og_shell:
+    treffer:
+      - {werkzeug: opengrep, regel: "(^|\\.)(python_exec_rule-subprocess-popen-shell-true|python_exec_rule-subprocess-shell-true|generic_os_command_exec)$"}
+    titel: Command runs through the shell
+    risiko: >-
+      The command is handed to the shell as text. If it contains a value from outside, an attacker can append their own
+      commands with characters like `;` or `$(...)` and run them on the machine.
+    vorschlag: "Start it without a shell: an argument list instead of text (Python `subprocess.run([...])`, Node `execFile` or `spawn`)."
+    aufwand: small
+    fix: >-
+      In the project `{repo}`, {orte}: Opengrep reports {regeln}. Replace the call through the shell with a call that uses
+      an argument list (Python `subprocess.run([...])` without `shell=True`, Node `execFile`/`spawn` without `shell`).
+      Check values from outside against a fixed list. Show the changes, then run `werkzeuge/pruefen {projekt}`.
+
+  og_eval:
+    treffer:
+      - {werkzeug: opengrep, regel: "(^|\\.)(javascript_eval_rule-eval-with-expression|python_eval_rule-eval|python_exec_rule-exec-used)$"}
+    titel: Text is run as program code
+    risiko: >-
+      `eval`, `exec` or `Function()` runs text as code. If all or part of the text comes from outside, an attacker can run
+      any code in the program. Fixed text of your own is harmless, but hard to check.
+    vorschlag: "Do without `eval`: read data as JSON (`json.loads`, `JSON.parse`), otherwise `ast.literal_eval` or a fixed mapping."
+    aufwand: medium
+    fix: >-
+      In the project `{repo}`, {orte}: Opengrep reports {regeln}. Show me which text is run there and where it comes from.
+      Replace `eval`/`exec`/`Function()` with a safe way (read JSON, `ast.literal_eval`, a table of allowed functions).
+      Write a small test with a malicious input. Show the changes, then run `werkzeuge/pruefen {projekt}`.
+
+  og_hash:
+    treffer:
+      - {werkzeug: opengrep, regel: "(^|\\.)(python_crypto_rule-(crypto-|crypto\\.hazmat-)?hash-(md5|sha1)|android_kotlin_(md5|sha1|weak_hash)|weak_hash|ios_weak_hash|node_md5)$"}
+    titel: Outdated checksum method (MD5 or SHA-1)
+    risiko: >-
+      MD5 and SHA-1 are broken: two different contents with the same checksum can be built. For passwords, signatures or
+      authenticity checks this is unsafe; for file names, caches or comparisons without an attacker it is harmless.
+    vorschlag: "Use SHA-256 for security, bcrypt, scrypt or Argon2 for passwords; mark other places in Python with `usedforsecurity=False`."
+    aufwand: small
+    fix: >-
+      In the project `{repo}`, {orte}: Opengrep reports {regeln}. Tell me for each location what the checksum is used for.
+      For passwords, signatures or authenticity checks: switch to SHA-256 or a password method (bcrypt, scrypt, Argon2)
+      and think of old stored values. Otherwise set `usedforsecurity=False` in Python or give a reason to accept it. Show the changes.
+
+  og_tmp:
+    treffer:
+      - {werkzeug: opengrep, regel: "(^|\\.)python_tmpdir_rule-(hardcodedtmp|mktemp-q)$"}
+    titel: Fixed file in the shared temp folder
+    risiko: >-
+      The code creates files with a fixed name in `/tmp` or a similar folder that all users of the machine share. Another
+      user can create the file first, read it or redirect it. On a machine that only you use, the risk is low.
+    vorschlag: "Use Python `tempfile.mkstemp()` or `tempfile.TemporaryDirectory()`; no fixed names, never `mktemp`."
+    aufwand: small
+    fix: >-
+      In the project `{repo}`, {orte}: Opengrep reports {regeln}. Replace fixed paths under `/tmp` with `tempfile.mkstemp()`
+      or `tempfile.TemporaryDirectory()`, and `mktemp` with `mkstemp`. Make sure the files are deleted afterwards. Show the
+      changes, then run `werkzeuge/pruefen {projekt}`.
+
+  og_app_log:
+    treffer:
+      - {werkzeug: opengrep, regel: "(^|\\.)(android_logging|android_kotlin_logging|ios_log)$"}
+    titel: App writes messages to the device log
+    risiko: >-
+      The app writes text to the system log (Android `Log`, iPhone `print`, `NSLog`, `os_log`). Anyone with access to the
+      device or its log can read it. It is only dangerous if login data, codes or personal data end up in it.
+    vorschlag: "Do not log user data in the release build; log only in the debug build (`BuildConfig.DEBUG`, `#if DEBUG`)."
+    aufwand: small
+    fix: >-
+      In the project `{repo}`, {orte}: Opengrep reports {regeln}. Show me the log lines that could print login data, codes,
+      IDs or personal data, and remove them or turn them on only in the debug build (Android `BuildConfig.DEBUG`, iPhone
+      `#if DEBUG`). List harmless messages so the owner can accept them. Show the changes.
+
+  og_pinning:
+    treffer:
+      - {werkzeug: opengrep, regel: "(^|\\.)(android_ssl_pinning|ios_cert_pinning)$"}
+    titel: App does not check the server certificate in addition (no pinning)
+    risiko: >-
+      The app trusts every certificate the device trusts. That is normal for most apps and is enough. Only for especially
+      sensitive data does pinning add protection against forged certificates on tampered devices.
+    vorschlag: "Usually accept it on purpose. Add pinning only for sensitive data, then with a backup key for certificate changes."
+    aufwand: medium
+    fix: >-
+      In the project `{repo}`, {orte}: Opengrep reports {regeln}. Explain to me in two sentences whether the app sends
+      sensitive data (payments, health, login data for other services). Only then suggest pinning (Android Network Security
+      Config with `pin-set`, iPhone `NSPinnedDomains`), with a backup key and an expiry date. Otherwise give a reason to accept it. Show the changes.
+
+  og_keychain:
+    treffer:
+      - {werkzeug: opengrep, regel: "(^|\\.)ios_keychain_weak_(accessibility_value|acl_device_passcode)$"}
+    titel: Keychain entry with weak protection
+    risiko: >-
+      An entry in the iPhone keychain can be read even when the device is locked, or moves to other devices in backups (for
+      example `kSecAttrAccessibleAlways`, `AfterFirstUnlock`). For login data or keys this makes access easier.
+    vorschlag: "Use `kSecAttrAccessibleWhenUnlockedThisDeviceOnly`, unless the entry must be read in the background."
+    aufwand: small
+    fix: >-
+      In the project `{repo}`, {orte}: Opengrep reports {regeln}. Show me for each entry what is stored and whether the app
+      needs it in the background. If not: set `kSecAttrAccessibleWhenUnlockedThisDeviceOnly`, and for very sensitive data
+      also an access rule with `.biometryCurrentSet` or `.devicePasscode`. Think of existing entries (store them again). Show the changes.
+
+  og_biometrie:
+    treffer:
+      - {werkzeug: opengrep, regel: "(^|\\.)ios_biometric_(acl|bool)$"}
+    titel: Face ID or Touch ID login can be bypassed
+    risiko: >-
+      The app only asks Face ID or Touch ID for a yes or no, or accepts newly added faces and fingers. On a tampered device
+      the yes can be faked, or someone who knows the device code adds their own biometrics.
+    vorschlag: "Store secret data in the keychain with the access rule `.biometryCurrentSet` instead of only asking `evaluatePolicy`."
+    aufwand: medium
+    fix: >-
+      In the project `{repo}`, {orte}: Opengrep reports {regeln}. Show me what the biometrics protect. Change it so that the
+      secret is stored in the keychain with `SecAccessControl` and `.biometryCurrentSet` and can only be read after a
+      successful check. Show the changes and test on a device.
+
+  og_sql_app:
+    treffer:
+      - {werkzeug: opengrep, regel: "(^|\\.)(android_kotlin_sql_raw_query|sqlite_injection)$"}
+    titel: App builds database queries itself
+    risiko: >-
+      The app sends a self-built SQL query to its database (`rawQuery`, `execSQL`). If it contains text from outside (input,
+      link, server response), that text can change the query. Fixed queries without outside values are harmless.
+    vorschlag: "Use `?` placeholders with an argument list, or the query methods of Room or `query()`."
+    aufwand: small
+    fix: >-
+      In the project `{repo}`, {orte}: Opengrep reports {regeln}. Show me for each query whether values are pasted in. If so:
+      switch to `?` placeholders with `selectionArgs` or `bindArgs`. List fixed queries so the owner can accept them. Show
+      the changes, then run `werkzeuge/pruefen {projekt}`.
+
+  og_pending_intent:
+    treffer:
+      - {werkzeug: opengrep, regel: "(^|\\.)(android_kotlin_pending_intent_not_immutable|android_pending_intent_not_immutable)$"}
+    titel: PendingIntent without FLAG_IMMUTABLE
+    risiko: >-
+      The app gives other apps a PendingIntent (for example for a notification) that they are allowed to change. A malicious
+      app could use it to trigger actions with this app's rights. From Android 12 on, the flag is required anyway.
+    vorschlag: "Set `PendingIntent.FLAG_IMMUTABLE`; use `FLAG_MUTABLE` only where needed, then with a fixed target in the intent."
+    aufwand: small
+    fix: >-
+      In the project `{repo}`, {orte}: Opengrep reports {regeln}. Add the flag `PendingIntent.FLAG_IMMUTABLE` to every
+      `PendingIntent.get...`. Where the app needs an answer in the intent (for example a reply from the notification), use
+      `FLAG_MUTABLE` with a fixed target (`setClass`/`setPackage`). Show the changes and test the app.
+
+  og_webview:
+    treffer:
+      - {werkzeug: opengrep, regel: "(^|\\.)(android_kotlin_webview\\w*|webview_\\w+|android_(kotlin_)?deeplink_to_webview|ignore_ssl_certificate_errors)$"}
+    titel: WebView with a risky setting
+    risiko: >-
+      The app shows web pages in a WebView with a risky setting (a bridge to app functions, file access, debugging, mixed
+      content, addresses from links). If it loads someone else's pages, they can read app data or trigger functions.
+    vorschlag: "Load only your own `https://` pages; file access and debugging off in release; the bridge only for your own pages."
+    aufwand: medium
+    fix: >-
+      In the project `{repo}`, {orte}: Opengrep reports {regeln}. Show me which pages the WebView loads. Then: allow only your
+      own `https://` addresses, `setAllowFileAccess(false)`, debugging only in the debug build, no mixed content, never skip
+      certificate errors, `addJavascriptInterface` only for your own pages. Show the changes and test the app.
+
+  og_world_readable:
+    treffer:
+      - {werkzeug: opengrep, regel: "(^|\\.)(android_kotlin_)?world_readable$"}
+    titel: File can be read by all apps
+    risiko: >-
+      The app creates a file with `MODE_WORLD_READABLE`. Every other app on the device can read it. New Android versions
+      forbid this; on older devices the data is exposed.
+    vorschlag: "Use `MODE_PRIVATE`; to share, use a FileProvider with read permission for that one file only."
+    aufwand: small
+    fix: >-
+      In the project `{repo}`, {orte}: Opengrep reports {regeln}. Replace `MODE_WORLD_READABLE` or `MODE_WORLD_WRITEABLE`
+      with `MODE_PRIVATE`. If another app must read the file, use a `FileProvider` with `FLAG_GRANT_READ_URI_PERMISSION`.
+      Show the changes and test the app.
+
+  og_regex_dos:
+    treffer:
+      - {werkzeug: opengrep, regel: "(^|\\.)regex_dos$"}
+    titel: Search pattern can get stuck on malicious input
+    risiko: >-
+      A search pattern (regular expression) checks input from outside and is built so that certain texts make the check take
+      very long. An attacker can overload the server with a few requests.
+    vorschlag: "Limit the length of the input first and avoid nested repetitions like `(a+)+`."
+    aufwand: small
+    fix: >-
+      In the project `{repo}`, {orte}: Opengrep reports {regeln}. Show me the pattern and explain which input makes it slow.
+      Limit the input length before the check and rewrite the pattern without nested repetitions. Add a test with a long
+      malicious input. Show the changes.
+
+  og_weiterleitung:
+    treffer:
+      - {werkzeug: opengrep, regel: "(^|\\.)express_open_redirect2?$"}
+    titel: Redirect to an address from the request
+    risiko: >-
+      The server redirects to an address taken from the request. An attacker can build links that start with your address
+      but lead to someone else's page, for example a fake login page.
+    vorschlag: "Allow only relative paths or addresses from a fixed list as the target."
+    aufwand: small
+    fix: >-
+      In the project `{repo}`, {orte}: Opengrep reports {regeln}. Check the redirect target before sending: only paths that
+      start with a single `/`, or addresses from a fixed list; otherwise go to the start page. Add a test with
+      `//fremd.example`. Show the changes.
 
   # ------------------------------------------------------------ Secrets
   geheimnis_verlauf:
@@ -439,6 +702,30 @@ arten:
       `X-Frame-Options: DENY`, `Permissions-Policy: camera=(), microphone=(), geolocation=()`. First check on a
       test copy that the site still works. Show the changes.
 
+  platzhalterseite:
+    # Placeholder page of the hoster instead of your own site: note only (AP-SEC12b part D)
+    treffer:
+      - {werkzeug: sri, regel: "platzhalterseite", schwere: hinweis}
+    titel: "Placeholder page of the hoster ({ziel})"
+    risiko: >-
+      The domain still shows the page the hoster shows before the first upload. Its scripts come from the hoster.
+      That is not a flaw of your own site; visitors just do not see your content yet.
+    vorschlag: "Check whether your own site is uploaded; after that Riegel checks it as usual."
+    aufwand: klein
+    fix: "For `{ziel}`: check whether your own site is on the hoster and the domain points to it. Change nothing without asking."
+
+  ios_signatur_archiv:
+    # Xcode archive before export or development build without signature: note only (AP-SEC12b part A)
+    treffer:
+      - {werkzeug: ios-pruefung, regel: "signatur-archiv"}
+    titel: iPhone archive not signed yet (normal before upload)
+    risiko: >-
+      The checked file is an archive before export or a development build. Xcode signs on export, Apple checks the
+      signature on upload. For the checked file this is not a flaw.
+    vorschlag: "Nothing to do. To check the shipped app, use the exported, signed `.ipa` (`--app App.ipa`)."
+    aufwand: klein
+    fix: "Change nothing. If wanted, check the exported `.ipa` with `werkzeuge/pruefen {projekt} --app <file>.ipa`."
+
   fremde_skripte:
     treffer:
       - {werkzeug: sri}
@@ -531,7 +818,7 @@ arten:
   # ------------------------------------------------------------ App
   app_exportiert:
     treffer:
-      - {werkzeug: manifest-pruefung, regel: "exportiert|provider-uri"}
+      - {werkzeug: manifest-pruefung, regel: "export|provider-uri"}
       - {werkzeug: mobsf, regel: "exported|export"}
     titel: Parts of the Android app are open to other apps
     risiko: >-
@@ -543,9 +830,9 @@ arten:
 
   app_klartext:
     treffer:
-      - {werkzeug: manifest-pruefung, regel: "klartext"}
+      - {werkzeug: manifest-pruefung, regel: "klartext|clear_text"}
       - {werkzeug: ios-pruefung, regel: "ats-"}
-      - {werkzeug: mobsf, regel: "cleartext|ats"}
+      - {werkzeug: mobsf, regel: "cleartext|clear_text|ats"}
     titel: App allows unencrypted connections
     risiko: >-
       The app may send data without encryption. Someone on the same Wi-Fi can read your traffic or fake the answers.
@@ -559,9 +846,9 @@ arten:
 
   app_debug:
     treffer:
-      - {werkzeug: manifest-pruefung, regel: "debuggable|test-only"}
+      - {werkzeug: manifest-pruefung, regel: "debuggable|test-only|test_mode"}
       - {werkzeug: ios-pruefung, regel: "get-task-allow|push-entwicklung"}
-      - {werkzeug: mobsf, regel: "debug"}
+      - {werkzeug: mobsf, regel: "debug|test_mode"}
     titel: App is a debug build
     risiko: >-
       The release file is set up for debugging. On any device, someone can attach to the running app, read its data
@@ -573,6 +860,18 @@ arten:
     fix_android: "In the app's build ({orte}): remove `debuggable` or `testOnly` for the release version (build type `release`). Do not upload anything yourself. Show the changes."
     vorschlag_ios: "Archive the release version with the distribution profile."
     fix_ios: "In the app's build ({orte}): archive with the distribution profile (no `get-task-allow`, `aps-environment` = production). Do not upload anything yourself. Show the changes."
+
+  app_sicherung_begrenzt:
+    treffer:
+      - {werkzeug: manifest-pruefung, regel: "backup", schwere: hinweis}
+      - {werkzeug: mobsf, regel: "backup", schwere: hinweis}
+    titel: App backup is on, but limited by the app's own rules
+    risiko: >-
+      The app allows backups but decides itself which files go into them. This is a deliberate setting. Only check
+      that the rules exclude sign-in data, keys and private data.
+    vorschlag: "Review the rules in `dataExtractionRules` or `fullBackupContent` once; exclude sensitive files."
+    aufwand: small
+    fix: "In the app ({orte}): read the file referenced by `android:dataExtractionRules` (and `android:fullBackupContent` for older Android versions) and check that sign-in data, keys and databases with private data are excluded. Only show what is missing; change nothing without asking."
 
   app_sicherung:
     treffer:
@@ -848,8 +1147,8 @@ texte:
         level; with an app, the full level would add MobSF.
       v2: Same folder and settings, Docker switched off (`--ohne-docker`). With an app, the full level would add MobSF.
       v3: Git repository on your own computer (`file://`). The GitHub settings are a MADE-UP example answer.
-      v4: A small server on 127.0.0.1, only for this run. No code given.
-      v5: A made-up iPhone archive created by hand (nothing built, nothing signed). No code given.
+      v4: A small server on 127.0.0.1, only for this run. No code given, so the grade covers the website only.
+      v5: A made-up iPhone archive created by hand (nothing built, nothing signed). No code given, so the grade covers the app only; a missing signature in an archive is only a note.
       v6: Betterleaks is missing on purpose. The grade is marked "incomplete".
   bericht:
     status_heute_zuerst: still open (first found today)
@@ -933,8 +1232,10 @@ texte:
       akzeptieren_aufgehoben: acceptance lifted, location changed ({lauf})
       wieder: showed up again ({lauf})
       behoben: detected as fixed ({lauf})
+      stelle_behoben: 'detected as fixed for `{ziel}` ({lauf}); the card stays open while another target is affected'
       neu: newly found ({lauf})
       akzeptiert: 'accepted on purpose: {begruendung}'
+      extern: 'confirmed externally on {datum}: {beleg}'
     neu_pruefen_akzeptiert: 'Check again: the location has changed since it was accepted; the reason no longer applies to it.'
     neu_pruefen_neu: 'Check again: {gruende}. The location has changed, moved or is new; the earlier triage no longer applies to it.'
     behoben_beleg: No longer found in {lauf}
@@ -962,9 +1263,12 @@ texte:
     guarddog_beleg: 'GuardDog, {paket}: {regeln}.'
     guarddog_ausnahme: '`{regel}` is usually ambiguous, here it is clear: the reported location reads {grund}.'
     kleingedruckt_allgemein: 'General text: there is no specific explanation for this rule yet.'
+    kleingedruckt_meldung: 'General text: "What can happen" repeats the rule''s message, shortened and not checked by hand.'
     behoben_von_unbekannt: not known
     ohne_begruendung: (no reason given)
     akzeptiert_am: '{begruendung} (on {datum})'
+    extern_marke: ' (confirmed externally)'
+    extern_wie: 'Confirmed externally on {datum} (only visible in a console, Riegel cannot see it): {beleg}'
     stand_ordner: '`{name}` local folder `{ordner}`, copied {zeit} (version unknown, not fetched from a Git service)'
     stand_git: '`{name}` Git URL, {zweig} @ {commit}'
     stand_github: '`{name}` {zweig} @ {commit}'
@@ -1120,6 +1424,7 @@ texte:
       aenderungen: Changes in this run
       keine: none
       behoben: 'Detected as fixed: {ids}'
+      stelle_behoben: '{id} fixed for {behoben}, still open for {offen}'
       weiter_offen: 'Still open (found again): {ids}'
       neu: 'New: {ids}'
       neu_pruefen: 'Check again (triage no longer applies to the location): {ids}'
@@ -1146,6 +1451,16 @@ texte:
     titel: Security report for {projekt}
     ergebnis: Grade {note}{zusatz}. {satz}
     ergebnis_ohne_code: ' (code not checked)'
+    ergebnis_bereich: '{text}. {satz}'
+    bereich_note: 'Grade for {bereiche}: {note}, code not checked'
+    note_bereich:
+      website: the website
+      app: the app
+      website_app: website and app
+    note_bereich_kurz:
+      website: website only
+      app: app only
+      website_app: website and app
     teil_lauf: 'Partial run: only {teile} checked, no grade.'
     teil_lauf_unvollstaendig: 'Also incomplete: a tool failed.'
     teil_lauf_hinweis: 'The overall grade only comes from a full run (without --teile); its report stays as it is.'
@@ -1193,6 +1508,7 @@ texte:
       zahl: '{titel} ({n})'
       begruendung: ' – reason: {text}'
       behoben_am: ' – fixed on {datum}'
+      extern: ' – confirmed externally on {datum}: {beleg}'
       github: GitHub settings (read only)
       auto: Not a finding (triaged automatically) ({meldungen}, {stellen})
       meldungen:
@@ -1207,6 +1523,7 @@ texte:
     von: From the security lead to {pl}. Only changes since the last report. No secrets.
     pruefstand: 'Code version checked: {stand}'
     bestaetigt: Confirmed as fixed
+    stelle_behoben: '- **{id}** {titel}: fixed for {behoben}; still open for {offen}'
     weiter_offen: Still found (still open)
     widerspruch: Contradicts the project lead's report
     widerspruch_eintrag: '- **{id}**: reported as done by the project lead, but still found in the run.'
@@ -1284,6 +1601,11 @@ texte:
     stufe:
       Grundstufe: basic level
       volle Stufe: full level
+  extern:
+    datum: 'Date "{datum}" not readable; please use YYYY-MM-DD or DD.MM.YYYY.'
+    beleg_fehlt: 'Please give evidence (at least a short sentence where it is visible), for example: werkzeuge/pruefen {projekt} --extern-bestaetigt {kennung} "Restriction in the provider console, screenshot by the owner" 2026-12-04'
+    status: '{kennung} has the status "{status}"; you can only confirm new or open findings externally.'
+    ok: '{kennung} is confirmed externally ({datum}): {beleg}. Counts as fixed, marked as "confirmed externally" in the report.'
   akzeptieren:
     begruendung_fehlt: 'Please give a reason (at least a short sentence), for example: werkzeuge/pruefen {projekt} --akzeptieren {kennung} "Only in the test folder, never shipped"'
     keine_liste: 'No findings list: berichte/{projekt}/befunde.json. Run werkzeuge/pruefen {projekt} once first.'
@@ -1354,6 +1676,8 @@ texte:
     ordner_fehlt: 'Folder not found: {pfad}'
     datei_fehlt: 'File not found: {pfad}'
     konfig_fehlt: 'Settings file missing: konfig/{projekt}.yaml (a name plus --ordner, --git, --website or --app is enough, then a minimal settings file is created).'
+    konfig_anlegen: 'There is no settings file for "{projekt}" yet. Riegel creates it now: {pfad} (in the Riegel folder, not in your project; the project name is the file name). Riegel keeps source and targets there, so the next run needs no options and findings stay comparable.'
+    app_endung: '--app takes an Android file (.aab or .apk) or an iPhone file (.ipa or the .xcarchive folder): {pfad}'
     konfig_angelegt: 'Minimal settings file created: konfig/{projekt}.yaml'
     nichts: 'Nothing to check: no code source and no target (--ordner, --git, --website, --app).'
     ki: AI call sites (patterns only, without AI) …
@@ -1366,6 +1690,11 @@ texte:
     warnung: '  WARNING: {text}'
     app_voll: App … (full level with MobSF)
     app_grund: 'App … (basic level, without MobSF: {grund})'
+    github_aus_git: 'GitHub settings: taken from the Git address ({repo}), read only.'
+    github_aus_origin: 'GitHub settings: taken from the origin address of the folder ({repo}), read only.'
+    github_ohne_kein_git: 'GitHub settings skipped for {name}: the folder is not a Git repository, so there is no GitHub address. To turn on: add the line `github_einstellungen: [OWNER/NAME]` to konfig/{projekt}.yaml.'
+    github_ohne_kein_origin: 'GitHub settings skipped for {name}: the Git repository has no origin. To turn on: set origin to GitHub or add `github_einstellungen: [OWNER/NAME]` to konfig/{projekt}.yaml.'
+    github_ohne_anderer_dienst: 'GitHub settings skipped for {name}: the Git address does not point to GitHub. If a copy is on GitHub: add `github_einstellungen: [OWNER/NAME]` to konfig/{projekt}.yaml.'
     github_attrappe: 'GitHub settings: MADE-UP answer from an example file (no access to GitHub) …'
     github: GitHub settings (read only) …
     unvollstaendig: 'INCOMPLETE: these tools failed, the grade may look better than it is:'
@@ -1376,6 +1705,7 @@ texte:
       mehr: '{n} locations'
     bauen_fehler: 'Building the report failed: {text}'
     fertig: 'Done. Grade {note} ({stufe}). Fixed: {behoben}; new: {neu}; still open: {offen}.'
+    fertig_bereich: 'Done. {text} ({stufe}). Fixed: {behoben}; new: {neu}; still open: {offen}.'
     fertig_teil: 'Done. {text} Fixed: {behoben}; new: {neu}; still open: {offen}. The last full report stays as it is.'
   hilfe:
     beschreibung: 'Checks a project based on konfig/<projekt>.yaml (without AI): code, websites and servers (passive only), app (MobSF only when the release changed).'
@@ -1392,6 +1722,9 @@ texte:
     akzeptieren: accept an open finding on purpose, with a reason (required) and date; no run. It then does not count toward the grade; if the location changes, it becomes open again ("check again")
     akzeptieren_kennung: ID
     akzeptieren_begruendung: REASON
+    extern_bestaetigt: 'confirm a fix Riegel cannot see (only visible in a console), with evidence and date (required); no run. Counts as fixed, marked "confirmed externally" in the report'
+    extern_beleg: EVIDENCE
+    extern_datum: DATE
     plakette: create an optional badge after the run (SVG, PNG, text) in berichte/<projekt>/plakette/; not when "incomplete"
     belegt_ordner: 'only for a shared computer: folder with mac_belegt.txt and mac_warteliste.txt (default: off; permanently via belegt_ordner in konfig/lokal.yaml, see GUIDE "Shared computer")'
     belegt_name: "name in the busy note line (default: name of the Riegel folder)"
@@ -1404,7 +1737,7 @@ texte:
     zweig: 'with --git: branch (default: the default branch of the service)'
     website: check a website or server passively only (repeatable); without a code source the report says "code not checked"
     eigene_domains: 'with --website: you confirm that the domains are yours (otherwise the outside part does not run)'
-    app: check an Android app bundle (.aab) or APK (.apk), without a code source
+    app: 'check an app file without a code source: Android .aab or .apk, iPhone .ipa or .xcarchive'
     funde_json: save all raw results (without values) and the automatically triaged ones as JSON
     steckbrief: Profile and custom test cases (AP-SEC5c, without AI, without network except the copy from GitHub)
     einrichten: 'setup assistant: detect AI call sites, suggest a profile'
@@ -1673,12 +2006,14 @@ texte:
       B02: "Local build tool builds SQL from fixed lists of its own (table and column names), no outside input; not shipped."
       B03: "Build check tool: expressions and paths come from its own lists and files in the repo, not from outside input; not shipped."
       B04: "Local helper script (fetches fixed addresses, calls its own programs, checksums for comparison); no outside input and not shipped."
+      B05: "Output in a tool for the computer (for example an upload or check script), not in the app on the device; phone logs are not affected."
       I01: "Informational rule only: AES-GCM is flagged so you can check that the nonce is never reused. It does not report a weakness."
       I02: "Style only in GitHub workflows (workflow without a display name, permissions without a comment). No effect on security."
       I03: "MobSF points this out for every app with an older minimum Android version. It concerns the choice of minimum version, not a weakness in the app itself."
       I04: "Default for an Xcode archive: the usual Xcode search paths; Apple only adds encryption at distribution. Not a weakness."
       T01: "The hit is in a test file or in examples; not in the shipped package, and the test data is made up."
       T02: "Manifest of the test build (debug or test); not in the store package."
+      T03: "Hit is only in a test (for example a device test with a local test server and a throwaway certificate); tests are not in the shipped package. The same rule in app code stays a finding."
       F01: "The check read the manifest: every exported activity is a launch activity (intent MAIN); no exported service, receiver or provider. A launch activity has to be exported."
       F02: "The check read the line: it is a <link rel=\"canonical\">, which loads nothing. Subresource Integrity only applies to loaded scripts and stylesheets."
       F03: "Standard AndroidX component, protected by the DUMP permission; called by Google tools."
@@ -1754,8 +2089,12 @@ texte:
     w_bundletool_manifest: bundletool (reads the manifest only)
     z_manifest_gelesen: Manifest read with
     manifest_nicht_lesbar: 'Manifest not readable: {grund}'
-    z_ohne_java: Without Java
-    ohne_java: 'bundletool not used: only the APK built from the bundle is skipped (not needed for the basic level)'
+    z_manifest_bundletool: bundletool for the manifest
+    manifest_ohne_java: 'not used because Java is missing; manifest read with the built-in reader (same result)'
+    manifest_ohne_bundletool: 'not used because bundletool is missing or its checksum does not match; manifest read with the built-in reader'
+    manifest_bundletool_fehler: 'dump manifest failed; manifest read with the built-in reader'
+    z_manifest_abgleich: Riegel's own manifest check next to MobSF
+    manifest_abgleich_wert: '{eigene} additional issues, {doppelt} already reported by MobSF (counted once)'
     z_stufe: Level
     stufe_grund: 'Basic level, without MobSF (no Docker): Betterleaks scan of the bundle, manifest, libraries from the package'
     bundletool_fehlt: bundletool missing or checksum does not match
@@ -1788,6 +2127,7 @@ texte:
     zu_gross: Manifest too large
     kein_manifest: The package contains no AndroidManifest.xml
     doctype: Manifest text with DOCTYPE rejected
+    xml_kaputt: 'Manifest text is not valid XML ({grund})'
     z_app: App
     z_app_wert: '{paket}, version {version} (code {code}), target SDK {ziel}, minimum SDK {min}'
     z_berechtigungen: Permissions
@@ -1806,6 +2146,8 @@ texte:
     aus: 'off'
     nicht_gesetzt: 'not set (default: on)'
     eigene_regeln: ', custom rules present'
+    backup: 'allowBackup is on: the app''s data ends up in device and cloud backups, including sign-in data unless it is excluded.'
+    backup_regeln: 'allowBackup is on, but the app has its own rules (dataExtractionRules or fullBackupContent) that limit the backup. Only check that sensitive files are excluded.'
     provider_uri: Provider {name} is exported and grants URI permissions without a permission.
     art:
       activity: Activity
@@ -1814,7 +2156,7 @@ texte:
       provider: Provider
     exportiert: '{art} {name} is exported and not protected by a permission (any other app on the device can call it).'
     z_exportiert: Exported components
-    exportiert_wert: '{export} (launch activities and web links are allowed and not reported; {n} reported as unprotected)'
+    exportiert_wert: '{export} (activities {aktivitaeten}, services {dienste}, receivers {empfaenger}, providers {provider}; launch activities and web links are allowed and not reported; {n} reported as unprotected)'
     z_manifest_netz: Manifest and network
     meldungen:
       eins: 1 issue (Riegel's light check, without MobSF)
@@ -1898,6 +2240,16 @@ texte:
     nicht_lesbar: not readable
     openssl_fehlt: ' (openssl missing)'
     kein_zertifikat: no certificate in the profile
+    ipa_nicht_lesbar: 'iPhone check skipped: .ipa not readable ({fehler}).'
+    ipa_ohne_app: the .ipa does not contain exactly one app under Payload/
+    ipa_pfad: 'invalid path in the .ipa: {pfad}'
+    ipa_zu_gross: .ipa larger than 4 GB when unpacked
+    z_signatur: Signature
+    signatur_da: signed (Xcode export)
+    signatur_fehlt_archiv: 'not signed yet: Xcode archive before export (normal, not a finding)'
+    signatur_fehlt_ipa: 'not signed: development build or .ipa without signature (not a finding)'
+    signatur_archiv_archiv: 'Archive before upload: the Xcode archive is not signed yet. That is normal: Xcode signs on export, and Apple checks the signature on upload. Not a finding.'
+    signatur_archiv_ipa: 'This .ipa is not signed (for example a development build). For the App Store, Xcode signs on export and Apple checks the signature on upload. Not a finding.'
     ohne_archiv: 'iPhone check skipped: no `release_ios` in your settings file.'
     archiv_nicht_gefunden: 'iPhone check skipped: the archive from your settings file was not found (nothing built, nothing touched).'
     archiv_fehlt: iPhone archive missing
@@ -1964,6 +2316,7 @@ texte:
     vollstaendig: complete
     fehlt: 'missing: {liste}'
     sri_fund: third-party {art} from {ursprung} without `integrity`
+    sri_platzhalter: 'The domain seems to still show the hoster''s placeholder page (scripts or stylesheets from {ursprung}). That is not a flaw of your own site. Is your site uploaded yet? Once it is there, Riegel checks it as usual.'
     z_sri: Third-party scripts (Subresource Integrity)
     sri_keine: no third-party scripts without `integrity`
     abruf_fehler_typ: Request failed ({typ})
@@ -2024,8 +2377,17 @@ texte:
     fehler_http: 'The service answered with error {code}'
     fehler_zeit: Timeout, the service did not answer in time
     fehler_netz: Service not reachable (network or name)
-    fehler_antwort: Answer of the service not readable
+    fehler_antwort: Unexpected answer from the service (not readable)
     fehler_sonst: 'unexpected error ({typ})'
+    fehler_name: Name cannot be resolved (DNS does not know the address)
+    fehler_abgelehnt: Connection refused (port closed or service down)
+    fehler_verbindung: No connection to the server (refused, blocked or server down)
+    fehler_tls: No TLS on this port or TLS handshake failed
+    fehler_zertifikat: 'Certificate not valid ({grund})'
+    fehler_dns: 'DNS lookup failed (dig exit code {code})'
+    fehler_programm: 'Program `{name}` is missing on this computer'
+    fehler_testssl_exit: 'testssl.sh stopped without a result (exit code {code}), cause not recognizable in its output'
+    fehler_testssl_meldung: 'testssl.sh reports: {text}'
     rdap_kein_ablauf: no expiry date in the RDAP response
     domain_fund:
       eins: Domain expires on {datum} (in 1 day)
@@ -2102,12 +2464,14 @@ texte:
       projekt: in the project
       naehe_ausser: nearby, but outside the function
       naehe_datei: nearby (call at file level)
+      einstellung: in a settings file
     anbieter:
       lokal_bibliothek: Local model (library)
       lokal_http: Local model (OpenAI-compatible, HTTP)
       kompatibel_unbekannt: OpenAI-compatible (provider unknown)
       ollama: Ollama (local)
     beleg:
+      einstellung: "{ort} (settings file): `{text}` = {wert}"
       werkzeuge_leer: "{ort}: empty tool list"
       opak_beispiel: Arguments of the call cannot be read (for example **kwargs or a variable)
       opak: Arguments of the call cannot be read
@@ -2206,6 +2570,7 @@ texte:
     fehlt_aufrufe: Calls per day missing (`kosten.aufrufe_je_tag_hoechstens`, or `aufrufe_je_geraet_und_tag` with `geraete_hoechstens`)
     tag_bremse: "**Worst day: {betrag}** (hard daily limit from the profile)."
     bremse_nicht_im_code: "No cost limit was found in the code: check that the limit really applies before every call."
+    grenze_einstellung: "Limit found in a settings file (not in the code): {orte}. Please check that the code reads it before every call."
     ohne_bremse: Without the limit, the other limits allow at most {betrag}.
     satz_bremse: daily limit from the profile
     tag_rechnung:

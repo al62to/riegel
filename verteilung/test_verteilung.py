@@ -120,6 +120,45 @@ class VersionenUeberall(unittest.TestCase):
             self.assertEqual(gef[str(Path(t) / "README.md")], {E["version"]})
 
 
+# AP-SEC12b Teil C3: Platzbedarf nur aus der Messdatei (verteilung/groesse_messung.json) und immer als "etwa"/"about".
+GROESSE = re.compile(r"\b(etwa|Etwa|about|About)\s+(\d[\d.,]*)\s*(MB|GB)\b")
+GROESSE_OHNE_ETWA = re.compile(r"(?<!etwa )(?<!Etwa )(?<!about )(?<!About )\b(\d{3,})\s*MB\b")
+
+
+def groesse_dateien() -> list:
+    b = W if (W / "README.md").exists() else W.parent / "oeffentlich_quelle"
+    w = W.parent / "werkzeuge" if not (W / "README.md").exists() else W / "werkzeuge"
+    return [b / "README.md", b / "README.de.md", w / "ANLEITUNG.md", w / "GUIDE.md"]
+
+
+class GroesseAusMessung(unittest.TestCase):
+    def test_messdatei(self):
+        m = json.loads((HIER / "groesse_messung.json").read_text(encoding="utf-8"))
+        self.assertTrue(m["messungen"])
+        for x in m["messungen"]:
+            self.assertRegex(x["datum"], r"^\d{4}-\d{2}-\d{2}$")
+            self.assertTrue(x["wie"])
+        groesste = max(x["mb"] for x in m["messungen"])
+        self.assertEqual(m["anzeige_mb"], round(groesste, -2), "anzeige_mb ist die größte Messung, auf 100 MB gerundet")
+
+    def test_doku_nennt_die_gemessene_zahl(self):
+        m = json.loads((HIER / "groesse_messung.json").read_text(encoding="utf-8"))
+        gesehen = 0
+        for d in groesse_dateien():
+            t = d.read_text(encoding="utf-8")
+            for _, zahl, einheit in GROESSE.findall(t):
+                mb = float(zahl.replace(",", "."))
+                if einheit == "MB" and mb >= 100:   # 25 MB (Python-Download, Dateigrenze) und GB (freier Platz) sind keine Installationsgröße
+                    self.assertEqual(mb, m["anzeige_mb"], f"{d.name}: etwa {zahl} {einheit}")
+                    gesehen += 1
+            self.assertEqual(GROESSE_OHNE_ETWA.findall(t), [], f"{d.name}: Größe ohne 'etwa'")
+        self.assertGreaterEqual(gesehen, 4)
+
+    def test_abweichung_wird_gefunden(self):
+        self.assertEqual(GROESSE.findall("etwa 850 MB"), [("etwa", "850", "MB")])
+        self.assertEqual(GROESSE_OHNE_ETWA.findall("braucht 895 MB Platz"), ["895"])
+
+
 class SkillNachStandard(unittest.TestCase):
     def setUp(self):
         self.pfad = W / "skills" / N / "SKILL.md"

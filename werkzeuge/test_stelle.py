@@ -74,7 +74,41 @@ class Fingerabdruck(Basis):
         self.assertIsNone(einordnung.fingerabdruck(fund(datei="gibt_es_nicht.py"), self.repos))
         self.assertIsNone(einordnung.fingerabdruck(fund(zeile=999), self.repos))
         self.assertIsNone(einordnung.fingerabdruck(fund(datei="../x"), self.repos))
-        self.assertIsNone(einordnung.fingerabdruck(fund(zeile=None), self.repos))
+        self.assertIsNone(einordnung.fingerabdruck(fund(datei="../x", zeile=None), self.repos))
+
+    def test_stelle_ohne_zeile(self):
+        """AP-SEC12b Teil D: Datei ohne Zeile (Schlüsselspeicher) bekommt einen Fingerabdruck aus Pfad und Größe, ohne Inhalt."""
+        p = self.pfad / "app/src/androidTest/assets/test.p12"
+        p.parent.mkdir(parents=True)
+        p.write_bytes(b"ATTRAPPE")
+        f = fund(werkzeug="betterleaks", regel="pkcs12-file", datei="app/src/androidTest/assets/test.p12", zeile=None)
+        a = einordnung.fingerabdruck(f, self.repos)
+        self.assertTrue(a)
+        self.assertEqual(a, einordnung.fingerabdruck(f, self.repos))
+        p.write_bytes(b"ANDERE ATTRAPPE")
+        self.assertNotEqual(a, einordnung.fingerabdruck(f, self.repos))          # andere Datei, andere Größe
+        nicht_kopiert = einordnung.fingerabdruck({**f, "datei": "signatur/nicht_kopiert.p12"}, self.repos)
+        self.assertTrue(nicht_kopiert)                                            # nur Pfad (Ordner-Weg kopiert keine Schlüssel)
+
+    def test_akzeptieren_haelt_bei_datei_ohne_zeile(self):
+        """Fehler aus einem echten Lauf: Akzeptieren mit einer Stelle ohne Zeile hielt nur bis zum nächsten Lauf."""
+        p = self.pfad / "app/src/androidTest/assets/test.p12"
+        p.parent.mkdir(parents=True)
+        p.write_bytes(b"ATTRAPPE")
+        funde = [fund(werkzeug="betterleaks", regel="pkcs12-file", datei="app/src/androidTest/assets/test.p12", zeile=None, schwere="hoch"),
+                 fund(werkzeug="betterleaks", regel="pkcs12-file", datei="db.py", zeile=2, schwere="hoch")]
+        self.lauf(funde)
+        self.assertEqual(len(self.liste["befunde"]), 1)
+        b = self.liste["befunde"][0]
+        self.assertEqual(len(b["stellen_fp"]), 2)
+        b["status"], b["akzeptiert_fp"] = "akzeptiert", list(b["stellen_fp"])   # wie --akzeptieren
+        a = self.lauf(funde)
+        self.assertEqual(b["status"], "akzeptiert")
+        self.assertEqual(a["neu_pruefen"], [])
+        p.write_bytes(b"ANDERE ATTRAPPE")                                          # Datei ersetzt: neu prüfen
+        a = self.lauf(funde)
+        self.assertEqual(b["status"], "offen")
+        self.assertEqual(a["neu_pruefen"], [b["id"]])
 
     def test_mehrzeilige_stelle(self):
         a = einordnung.fingerabdruck(fund(zeile=3, zeile_ende=4), self.repos)

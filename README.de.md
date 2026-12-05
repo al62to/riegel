@@ -6,7 +6,7 @@
   Riegel
 </h1>
 
-**Eine Sicherheitsprüfung für deine eigene App oder dein Repo, mit einem Befehl.** Gebaut für meine eigenen Apps und geteilt für alle, die mit KI-Programmierhelfern bauen. Nur für eigene Systeme verwenden. Version 0.2.0, siehe [CHANGELOG.md](CHANGELOG.md). English version: [README.md](README.md).
+**Eine Sicherheitsprüfung für deine eigene App oder dein Repo, mit einem Befehl.** Gebaut für meine eigenen Apps und geteilt für alle, die mit KI-Programmierhelfern bauen. Nur für eigene Systeme verwenden. Version 0.2.1, siehe [CHANGELOG.md](CHANGELOG.md). English version: [README.md](README.md).
 
 <a href="beispiel/bericht/Beispielbericht.pdf"><img src="beispiel/bericht/Beispielbericht_Seite1.png" width="760" alt="Erste Seite des Beispielberichts"></a>
 
@@ -120,7 +120,7 @@ eine Gemini-CLI-Erweiterung. Der Skill ruft nur den Befehl auf, liest den Berich
     /plugin install riegel@riegel-tools
 
 Danach einfach in eigenen Worten fragen, zum Beispiel „Ist meine App sicher? Bitte prüf sie.“ Beim ersten Mal fragt der Skill,
-bevor er die Prüfprogramme installiert (etwa 850 MB, ohne sudo). Aus einem lokalen Klon den Marktplatz mit dem Ordnerpfad
+bevor er die Prüfprogramme installiert (etwa 900 MB, gemessen; ohne sudo). Aus einem lokalen Klon den Marktplatz mit dem Ordnerpfad
 hinzufügen: `claude plugin marketplace add ~/code/riegel`.
 
 Gemini CLI, noch nicht getestet: die Erweiterung lässt sich so installieren

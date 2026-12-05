@@ -21,7 +21,7 @@ bricht es mit einer klaren Meldung ab (Code 3), löscht die Datei und benutzt si
 Python-Pakete sind mit Hash gesperrt (`werkzeuge/anforderungen/`) und kommen nur als fertige Pakete von PyPI.
 
 **Ohne Administratorrechte.** Kein `sudo`, nichts in Systemordnern, nichts an vorhandenen Programmen geändert. Alles liegt in einem eigenen Benutzerordner:
-`~/.sicherheit-werkzeug` (oder dem Ordner in `$SICHERHEIT_HOME`). Etwa 850 MB. `werkzeuge/pruefen` findet ihn selbst; gibt es ihn nicht, gilt die früher von Hand
+`~/.sicherheit-werkzeug` (oder dem Ordner in `$SICHERHEIT_HOME`). Etwa 900 MB (gemessen, siehe `verteilung/groesse_messung.json`). `werkzeuge/pruefen` findet ihn selbst; gibt es ihn nicht, gilt die früher von Hand
 eingerichtete Umgebung in `werkzeuge/` weiter.
 
 **Wiederholbar.** Ein zweiter Aufruf erkennt Vorhandenes, prüft nur die Prüfsummen und lädt nichts neu (am Mac und im Linux-Test unter 2 Sekunden).
@@ -115,7 +115,7 @@ Er arbeitet ganz ohne KI und verbraucht kein Wochenlimit. Er prüft drei Bereich
    Wann läuft die Domain ab?
 3. **App (Android und iPhone):** Nur wenn es ein neues Release gibt. Dann wird die App mit MobSF untersucht (in einem
    abgeschotteten Behälter ohne Internet) und nach eingebauten Schlüsseln durchsucht. Das iPhone kommt aus einem vorhandenen
-   Xcode-Archiv (`release_ios` in der Einstellungsdatei); gebaut oder signiert wird nie. Dazu die Prüfung von Info.plist,
+   Xcode-Archiv oder einer exportierten `.ipa` (`--app` oder `release_ios` in der Einstellungsdatei); gebaut oder signiert wird nie. Dazu die Prüfung von Info.plist,
    Entitlements und Datenschutz-Manifest (siehe `plugins/app/LIES_MICH.md`). Ist das Release
    gleich wie beim letzten Mal, steht im Bericht „unverändert seit <Datum>“. Beim iPhone prüft er außerdem, wann
    Bereitstellungsprofil und Zertifikat ablaufen: abgelaufen ist ein hoher Befund, 30 Tage vorher kommt ein mittlerer Befund
@@ -216,6 +216,14 @@ Die Begründung muss mindestens 10 Zeichen haben. Riegel schreibt Status „akze
 `berichte/<projekt>/befunde.json` (ohne neuen Lauf). Im nächsten Bericht steht der Befund im Abschnitt **„Bewusst akzeptiert“**
 (mit Datum und Begründung) und zählt nicht zur Note. Ändert sich die Stelle im Code (anderer Fingerabdruck), bekommt der Befund
 die Marke **„neu prüfen“**: dann bitte die Begründung prüfen und neu akzeptieren oder beheben.
+
+**Extern bestätigt.** Manche Fixes sieht Riegel nicht, weil sie nur in einer Konsole stehen (zum Beispiel die Einschränkung
+eines Schlüssels beim Anbieter). Dann mit Beleg und Datum (beides Pflicht):
+
+    werkzeuge/pruefen beispiel-app --extern-bestaetigt X4 "Einschränkung in der Konsole des Anbieters, Bildschirmfoto vom 04.12." 2026-12-04
+
+Der Befund zählt dann wie behoben, auch wenn das Werkzeug die Stelle weiter sieht, und steht im Bericht als „extern bestätigt“
+mit Beleg und Datum. Fehlt eines der beiden (zum Beispiel nach einer Änderung von Hand), gilt das nicht.
 
 ## Kosten am schlimmsten Tag
 
@@ -384,7 +392,10 @@ Der Prüfbefehl braucht für ein neues Projekt keine fertige Einstellungsdatei m
    `git@host:pfad`; mit `--zweig` ein bestimmter Zweig). Zugangsdaten gehören nie in die Adresse; die Anmeldung kommt vom
    Schlüsselbund oder vom ssh-agent. Es wird eine frische flache Kopie geholt.
 3. **Nur Website oder App:** `werkzeuge/pruefen mein-projekt --website beispiel.example --eigene-domains` und/oder
-   `--app pfad/zur/app.aab`. Dann entfallen die Code-Teile (und `ki`); der Bericht sagt „Code nicht geprüft“.
+   `--app pfad/zur/app.aab`. `--app` nimmt Android (`.aab`, `.apk`) und iPhone (`.ipa` oder den Ordner `.xcarchive`); ein
+   Eintrag `release_ios` von Hand ist dafür nicht nötig. Ein noch nicht signiertes Archiv ist normal (Xcode signiert beim Export,
+   Apple prüft beim Hochladen): Das steht als Hinweis im Bericht, nicht als Befund.
+   Dann entfallen die Code-Teile (und `ki`); der Bericht sagt „Code nicht geprüft“.
    `--eigene-domains` bestätigt, dass die Domains dir gehören; ohne diese Bestätigung werden sie nicht angefasst.
    Eine Website auf dem eigenen Rechner geht mit `--website 127.0.0.1:8080` (oder `localhost:PORT`, in der Einstellungsdatei
    `lokale_websites`). Dann ruft Riegel nur diese Adresse über HTTP ab und prüft Sicherheits-Header und fremde Skripte;
@@ -453,6 +464,10 @@ Dependabot-Warnungen, Dependabot-Sicherheitsupdates, Schutz des Hauptzweigs. Das
 `gh`-Kommandozeile); der Zugangsschlüssel von `gh` wird nie gelesen oder gezeigt. Der Bericht hat eine Tabelle (an, aus, nicht verfügbar,
 unbekannt) und je Repo einen Hinweis (G1 ff.) mit Vorschlag. **Es wird nichts eingeschaltet oder geändert**; das entscheidest du.
 „Nicht verfügbar“ heißt meist: Das Konto oder der Tarif bietet es bei privaten Repos nicht an. Tests: `plugins/github/test_github.py`.
+
+Welche Repos: die Quelle `github`, bei `--git` die Adresse, wenn sie auf GitHub zeigt, und bei `--ordner` die Adresse von `origin`
+des Git-Repos, wenn sie auf GitHub zeigt. Fehlt so eine Adresse (kein Git, kein origin, anderer Dienst), sagt Riegel das beim Start
+in einem Satz. Einschalten lässt es sich dann mit `github_einstellungen: [BESITZER/NAME]` in der Einstellungsdatei.
 
 
 ## Angriffstest: Antworten und Bericht

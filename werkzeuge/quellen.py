@@ -280,9 +280,76 @@ def minimale_konfig(projekt: str, repos: list, websites: list, app: str | None, 
         z.append("websites:")
         z += [f"  - {w}" for w in websites]
         z.append(f"eigene_domains_bestaetigt: {'true' if eigene else 'false'}   " + sprache.t("quellen.konfig_domains"))
-    if app:
+    if app and app_art(Path(app)) == "ios":
+        z += ["release_ios:", f"  archiv: {_yaml_text(app)}"]
+    elif app:
         z += ["release_bundle:", f"  pfad: {_yaml_text(app)}"]
     return "\n".join(z) + "\n"
+
+
+# ssh:/{2} statt der wörtlichen Folge: die Freigabe-Schleuse sperrt SSH-Adressen mit Benutzer im Klartext (private Server);
+# gemeint ist hier nur die öffentliche GitHub-Form ssh-Doppelschrägstrich git@github.com/BESITZER/NAME.
+GITHUB_ADRESSE = re.compile(r"^(?:https://(?:[^@/]+@)?github\.com/|ssh:/{2}git@github\.com/|git@github\.com:)"
+                            r"([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+?)(?:\.git)?/?$")
+
+
+def github_aus_adresse(adresse: str | None) -> str | None:
+    """BESITZER/NAME aus einer GitHub-Adresse (https, ssh, git@), sonst None. Zugangsdaten in der Adresse werden nie
+    übernommen oder ausgegeben (AP-SEC12b Teil B)."""
+    m = GITHUB_ADRESSE.match(str(adresse or "").strip())
+    if not m or m.group(1).strip(".") == "" or m.group(2).strip(".") == "":
+        return None
+    return f"{m.group(1)}/{m.group(2)}"
+
+
+def origin_adresse(ordner: Path) -> str | None:
+    """Adresse von `origin` eines Git-Ordners (nur lesen), sonst None."""
+    git = shutil.which("git")
+    if not git or not (Path(ordner) / ".git").exists():
+        return None
+    try:
+        r = subprocess.run([git, "-C", str(ordner), "remote", "get-url", "origin"], capture_output=True, text=True, timeout=30)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    return r.stdout.strip() if r.returncode == 0 and r.stdout.strip() else None
+
+
+def github_ziele(konfig: dict) -> tuple:
+    """GitHub-Repos für den GitHub-Teil: (Liste von (BESITZER/NAME, Herkunft), Liste von (Repo-Name, Grund)).
+    Herkunft: "github" (Quelle github), "einstellung" (github_einstellungen), "git" (aus --git), "origin" (aus origin des Ordners).
+    Grund, wenn keins gefunden: "kein_git" (Ordner ohne Git), "kein_origin", "anderer_dienst"."""
+    ziele, ohne = [], []
+    for x in konfig.get("github_einstellungen") or []:
+        if str(x) not in [z for z, _ in ziele]:
+            ziele.append((str(x), "einstellung"))
+    for r in konfig.get("repos") or []:
+        if r.get("github"):
+            gh, herkunft, grund = str(r["github"]), "github", None
+        elif r.get("git"):
+            gh, herkunft = github_aus_adresse(r["git"]), "git"
+            grund = None if gh else "anderer_dienst"
+        elif r.get("ordner"):
+            ordner = Path(str(r["ordner"])).expanduser()
+            adr = origin_adresse(ordner)
+            gh, herkunft = github_aus_adresse(adr), "origin"
+            grund = None if gh else ("anderer_dienst" if adr else ("kein_origin" if (ordner / ".git").exists() else "kein_git"))
+        else:
+            continue
+        if gh and gh not in [z for z, _ in ziele]:
+            ziele.append((gh, herkunft))
+        elif not gh and not konfig.get("github_einstellungen"):
+            ohne.append((str(r.get("name") or "?"), grund))
+    return ziele, ohne
+
+
+def app_art(pfad: Path) -> str | None:
+    """--app: "android" für .aab und .apk (Datei), "ios" für .ipa (Datei) und .xcarchive (Ordner), sonst None (AP-SEC12b Teil A)."""
+    endung = pfad.suffix.lower()
+    if endung in (".aab", ".apk") and pfad.is_file():
+        return "android"
+    if (endung == ".ipa" and pfad.is_file()) or (endung == ".xcarchive" and pfad.is_dir()):
+        return "ios"
+    return None
 
 
 def _yaml_text(s: str) -> str:

@@ -79,7 +79,8 @@ ZUSTAND_TEXT = _Anzeige("ki.zustand", [JA, NEIN, VORHANDEN, NICHT_GEFUNDEN, NUR_
 # Bereiche (Kennwerte in "bereich" und "modell_quelle"); Anzeige ueber bereich_text()
 BEREICH_KENNUNG = {"im Aufruf": "aufruf", "am Client": "client", "in der Funktion": "funktion", "in der Nähe": "naehe",
                    "im Skript (Aufruf auf Dateiebene)": "skript", "in der Datei": "datei", "im Projekt": "projekt",
-                   "in der Nähe, aber nicht in der Funktion": "naehe_ausser", "in der Nähe (Aufruf auf Dateiebene)": "naehe_datei"}
+                   "in der Nähe, aber nicht in der Funktion": "naehe_ausser", "in der Nähe (Aufruf auf Dateiebene)": "naehe_datei",
+                   "in einer Einstellungsdatei": "einstellung"}
 # Anbieter-Namen sind Kennwerte (auch in konfig/preise.yaml); diese werden fuer die Anzeige uebersetzt
 ANBIETER_KENNUNG = {"Lokales Modell (Bibliothek)": "lokal_bibliothek", "Lokales Modell (OpenAI-kompatibel, HTTP)": "lokal_http",
                     "OpenAI-kompatibel (Anbieter nicht erkennbar)": "kompatibel_unbekannt", "Ollama (lokal)": "ollama"}
@@ -262,6 +263,15 @@ P_BREMSE_STARK = _r(r"""(?i)budget|quota|rate_?limit(?!_?(?:error|exception|exce
                     r"""cost_?limit|usd_?limit|slowapi|express-rate-limit|bottleneck|tageskosten|monatsbremse|limit_?exceeded""")
 P_BREMSE_SCHWACH = _r(r"""(?i)\bcosts?\b|kosten|\busd\b|tokens_used|input_tokens|output_tokens|\busage\b|zaehler|zähler|counter|"""
                       r"""rate_?limit_?error|\b429\b|too_?many_?requests""")
+
+# AP-SEC12b Teil D2 (Fehlalarm "Kosten ohne Obergrenze"): Grenzen stehen oft in Einstellungsdateien (JSON, YAML, TOML),
+# zum Beispiel "max_tokens": 800 oder "daily_limit_usd": 5. Nur Schlüssel mit einer Zahl als Wert zählen (kein Fließtext).
+P_KONFIG_WERT = _r(r"""["']?([A-Za-z_][\w.-]{1,60})["']?\s*[:=]\s*["']?(\d[\d_.]*)\b""")
+P_KONFIG_AUSGABE = _r(r"""(?i)^(?:.*[._-])?(max_?(?:output_?|completion_?|new_?)?tokens|num_predict|n_predict|max_tokens_to_sample)$""")
+P_KONFIG_BREMSE = _r(r"""(?i)(?:daily|day|tages|tag|monthly|month|monats|monat|weekly|woche)_?(?:limit|budget|cap|max|bremse|quota|deckel)|"""
+                     r"""(?:limit|budget|cap|quota|deckel|max)_?(?:per_?)?(?:day|daily|tag|month|monthly|monat|usd|eur|requests|calls|aufrufe)|"""
+                     r"""max_?(?:requests|calls|aufrufe|cost|kosten|spend|usd|eur)|rate_?limit|\bbudget|\bquota|spend_?limit|"""
+                     r"""cost_?(?:cap|limit)|kostenbremse|kostendeckel|requests_?per_?(?:day|minute|hour|user)|aufrufe_?je""")
 
 # Melde-Knopf (projektweit)
 P_MELDE_TEXT = _r(r"""(?i)\bmelden\b|meldung\s+senden|\breport\s+(?:this|content|response|answer|message|reading|problem|issue|abuse|"""
@@ -634,6 +644,9 @@ def pruefe_ausgabegrenze(st: Stelle, index) -> dict:
         if name in ("in der Datei",):
             return eintrag(NUR_CLAUDE, sprache.t("ki.beleg.ausgabe_datei", ort=ort(st, zeile), text=text, wert=wert), name)
         return eintrag(VORHANDEN, f"{ort(st, zeile)}: `{text}`{wert}", name)
+    k = konfig_eintrag(index, st, "konfig_ausgabe")
+    if k:
+        return k
     if st.opak:
         return eintrag(NUR_CLAUDE, sprache.t("ki.beleg.ausgabe_opak"), "")
     return eintrag(NICHT_GEFUNDEN, sprache.t("ki.beleg.ausgabe_nein"), "")
@@ -770,12 +783,17 @@ def pruefe_kostenbremse(st: Stelle, index) -> dict:
         bereiche.append(("in der Nähe, aber nicht in der Funktion", d.zeilenbereich(st.zeile - FENSTER - 10, st.zeile + 10), False))
     else:
         bereiche.append(("in der Nähe (Aufruf auf Dateiebene)", d.zeilenbereich(st.zeile - FENSTER - 10, st.zeile + 10), True))
+    konfig = konfig_eintrag(index, st, "konfig_bremse")
     for name, sp, sicher in bereiche:
         t = erster_treffer(P_BREMSE_STARK, d, sp)
         if t:
             if sicher:
                 return eintrag(VORHANDEN, f"{ort(st, t[0])}: `{t[1]}`", name)
+            if konfig:
+                return konfig
             return eintrag(NUR_CLAUDE, sprache.t("ki.beleg.bremse_kandidat", ort=ort(st, t[0]), text=t[1], bereich=bereich_text(name)), name)
+    if konfig:
+        return konfig
     for name, sp, sicher in bereiche:
         t = erster_treffer(P_BREMSE_SCHWACH, d, sp)
         if t:
@@ -1059,7 +1077,8 @@ def projekt_suchen(repos: list, ausschliessen: list, meldung=lambda s: None) -> 
     Client kann von aussen uebergeben werden, dann steht in der aufrufenden Datei kein import); dann die Stellen suchen.
     """
     stellen, nebenfunde, tests_ausgeschlossen = [], [], 0
-    index = {"laenge_stark": [], "kanarienvogel": [], "bremse": [], "melde_text": [], "melde_aktion": []}
+    index = {"laenge_stark": [], "kanarienvogel": [], "bremse": [], "melde_text": [], "melde_aktion": [],
+             "konfig_ausgabe": [], "konfig_bremse": []}
     konfig_modelle = []
     dateien = []                      # (repo, Datei, ist_test)
     for r in repos:
@@ -1088,6 +1107,8 @@ def projekt_suchen(repos: list, ausschliessen: list, meldung=lambda s: None) -> 
                             r"""["']?model["']?\s*[:=]\s*["']?((?:claude|gpt|gemini|mistral|llama|qwen|gemma)-[\w.\-:/]*\w)""", ln)
                         if m:
                             konfig_modelle.append({"modell": m.group(1), "datei": f"{r['name']}/{rel}:{z}"})
+                    if ext in (".json", ".yaml", ".yml", ".toml", ".ini", ".cfg"):
+                        konfig_grenzen(r["name"], rel, text, index)
     # Durchgang 1: Anbieter je Repo (nur Nicht-Testdateien)
     repo_anbieter = {}
     for rname, d, test in dateien:
@@ -1128,6 +1149,26 @@ def projekt_suchen(repos: list, ausschliessen: list, meldung=lambda s: None) -> 
     meldung(sprache.t("ki.meldung", dateien=sprache.anz("ki.quelldateien", len(dateien)), stellen=sprache.anz("ki.stellen", len(stellen))))
     return {"stellen": stellen, "nebenfunde": nebenfunde, "tests_ausgeschlossen": tests_ausgeschlossen,
             "index": index, "konfig_modelle": konfig_modelle, "dateien": len(dateien)}
+
+
+def konfig_grenzen(repo: str, rel: str, text: str, index: dict) -> None:
+    """Grenzen in einer Einstellungsdatei in den Projektindex: (repo, datei, zeile, schlüssel, wert)."""
+    for z, ln in enumerate(text.split("\n"), 1):
+        for m in P_KONFIG_WERT.finditer(ln):
+            schluessel, wert = m.group(1), m.group(2).rstrip(".")
+            if P_KONFIG_AUSGABE.match(schluessel):
+                index["konfig_ausgabe"].append((repo, rel, z, schluessel, wert))
+            elif P_KONFIG_BREMSE.search(schluessel):
+                index["konfig_bremse"].append((repo, rel, z, schluessel, wert))
+
+
+def konfig_eintrag(index, st: Stelle, schluessel: str) -> dict | None:
+    """AP-SEC12b Teil D2: Grenze aus einer Einstellungsdatei als "vorhanden", mit Ort; gleiches Repo zuerst."""
+    n = naechster_treffer(index.get(schluessel, []), st) if index else None
+    if not n:
+        return None
+    _, rel, zeile, name, wert = n
+    return eintrag(VORHANDEN, sprache.t("ki.beleg.einstellung", ort=f"{rel}:{zeile}", text=name, wert=wert), "in einer Einstellungsdatei")
 
 
 def naechster_treffer(liste: list, st: Stelle):

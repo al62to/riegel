@@ -112,6 +112,48 @@ class Abgleich(unittest.TestCase):
         self.assertEqual(l["befunde"][0]["status"], "offen")
         self.assertIn("M1", a["neu"])
 
+    def test_extern_bestaetigt_bleibt_behoben(self):
+        """AP-SEC12b Teil F3: extern bestätigt (Konsole) zählt wie behoben, auch wenn das Werkzeug die Stelle weiter sieht."""
+        l = self.liste()
+        l["befunde"][0].update(status="behoben", behoben_am="1999-12-30",
+                               extern_bestaetigt={"beleg": "Einschränkung in der Konsole des Anbieters (erfunden)", "datum": "1999-12-30"})
+        a = pruefen.abgleichen(l, [fund()], self.repos, self.laeufe, HEUTE, "Lauf")
+        self.assertEqual(l["befunde"][0]["status"], "behoben")
+        self.assertEqual(a["extern_bestaetigt"], ["M1"])
+        self.assertNotIn("M1", a["neu"])
+        self.assertEqual(pruefen.note_kurz([l["befunde"][0]])[0], "A")
+        d = pruefen.fuer_vorlage(l["befunde"][0])
+        self.assertIn("(extern bestätigt)", d["titel"])
+        self.assertIn("Extern bestätigt am 30.12.1999", d["wie_behoben"])
+        # Pflichtfelder: ohne Beleg oder Datum gilt es nicht, der Befund wird wieder offen
+        for kaputt in ({"beleg": "", "datum": "1999-12-30"}, {"beleg": "Konsole des Anbieters, erfunden", "datum": "gestern"}):
+            l = self.liste()
+            l["befunde"][0].update(status="behoben", extern_bestaetigt=kaputt)
+            pruefen.abgleichen(l, [fund()], self.repos, self.laeufe, HEUTE, "Lauf")
+            self.assertEqual(l["befunde"][0]["status"], "offen", kaputt)
+
+    def test_extern_bestaetigt_aufruf(self):
+        import io
+        import json
+        import shutil
+        from contextlib import redirect_stderr, redirect_stdout
+        name = "probe-extern"
+        ordner = pruefen.BASIS / "berichte" / name
+        ordner.mkdir(parents=True, exist_ok=True)
+        try:
+            (ordner / "befunde.json").write_text(json.dumps(self.liste()))
+            o = io.StringIO()
+            with redirect_stdout(o), redirect_stderr(o):
+                rc_ohne = pruefen.main([name, "--extern-bestaetigt", "M1", "kurz", "04.12.2026", "--sprache", "de"])
+                rc_datum = pruefen.main([name, "--extern-bestaetigt", "M1", "Konsole des Anbieters (erfunden)", "morgen", "--sprache", "de"])
+                rc = pruefen.main([name, "--extern-bestaetigt", "M1", "Konsole des Anbieters (erfunden)", "04.12.2026", "--sprache", "de"])
+            self.assertEqual((rc_ohne, rc_datum, rc), (5, 5, 0), o.getvalue())
+            b = json.loads((ordner / "befunde.json").read_text())["befunde"][0]
+            self.assertEqual((b["status"], b["behoben_am"]), ("behoben", "2026-12-04"))
+            self.assertEqual(b["extern_bestaetigt"], {"beleg": "Konsole des Anbieters (erfunden)", "datum": "2026-12-04"})
+        finally:
+            shutil.rmtree(ordner, ignore_errors=True)
+
     def test_note(self):
         bs = [{"art": "befund", "status": "offen", "schwere": "mittel"}] * 3
         self.assertEqual(pruefen.note_kurz(bs)[0], "B")
@@ -209,6 +251,93 @@ class AussenUndApp(unittest.TestCase):
         laeufe = {"app": {"status": {w: "PASSED" for w in pruefen.SCANNER}}}
         self.assertTrue(pruefen.abgedeckt({"repo": "app", "werkzeug": "zizmor"}, repos, laeufe))
         self.assertFalse(pruefen.abgedeckt({"repo": "app:bundle", "werkzeug": "mobsf"}, repos, laeufe))
+
+
+class AussenJeDomain(unittest.TestCase):
+    """AP-SEC12b F2: Außen-Befunde werden je Domain geführt (Domain im Fingerabdruck und im Stand je Ziel).
+    Nur erfundene Domains."""
+
+    D1, D2 = "beispiel-eins.example", "beispiel-zwei.example"
+
+    def af(self, ziel, regel="dmarc-p-none", werkzeug="dns-dmarc"):
+        return fund(repo=f"aussen:{ziel}", werkzeug=werkzeug, regel=regel, datei=ziel, zeile=None, schwere="mittel", text="t")
+
+    def laeufe(self, **st):
+        return {f"aussen:{z}": {"status": {"dns-dmarc": s}} for z, s in ((self.D1, st.get("d1", "PASSED")), (self.D2, st.get("d2", "PASSED")))}
+
+    def tearDown(self):
+        sprache.setzen("de")
+
+    def test_neue_karten_je_domain_und_nachkontrolle(self):
+        l = {"befunde": [], "kein_befund": []}
+        a = pruefen.abgleichen(l, [self.af(self.D1), self.af(self.D2)], {}, self.laeufe(d1="FAILED", d2="FAILED"), HEUTE, "Lauf 1")
+        self.assertEqual(len(a["neu"]), 2)
+        karte = {b["ziel"]: b for b in l["befunde"]}
+        self.assertEqual(karte[self.D1]["stellen_fp"], [f"aussen|{self.D1}|dns-dmarc|dmarc-p-none"])
+        self.assertEqual(karte[self.D2]["stellen_fp"], [f"aussen|{self.D2}|dns-dmarc|dmarc-p-none"])
+        # Lauf 2: nur noch die zweite Domain hat den Befund
+        a = pruefen.abgleichen(l, [self.af(self.D2)], {}, self.laeufe(d1="PASSED", d2="FAILED"), HEUTE, "Lauf 2")
+        self.assertEqual(a["behoben"], [karte[self.D1]["id"]])
+        self.assertEqual(a["weiter_offen"], [karte[self.D2]["id"]])
+        self.assertEqual(a["neu"], [])
+        self.assertEqual((karte[self.D1]["status"], karte[self.D2]["status"]), ("behoben", "offen"))
+
+    def hand_karte(self, muster=None):
+        return {"befunde": [{"id": "M3", "art": "befund", "schwere": "mittel", "status": "offen", "titel": "Mail",
+                             "muster": muster or [{"repo": f"aussen:{self.D1}", "werkzeug": "dns-dmarc"},
+                                                  {"repo": f"aussen:{self.D2}", "werkzeug": "dns-dmarc"}]}], "kein_befund": []}
+
+    def test_alte_karte_fuer_zwei_domains(self):
+        """Ältere Hand-Karte (ohne Stand je Ziel) für zwei Domains: eine behoben, eine offen."""
+        l = self.hand_karte()
+        b = l["befunde"][0]
+        a = pruefen.abgleichen(l, [self.af(self.D2)], {}, self.laeufe(d1="PASSED", d2="FAILED"), HEUTE, "Lauf 2")
+        self.assertEqual(b["status"], "offen")
+        self.assertEqual(a["weiter_offen"], ["M3"])
+        self.assertEqual(a["behoben"], [])
+        self.assertEqual(a["stellen_behoben"], [("M3", self.D1)])
+        self.assertEqual(a["stellen_offen"], [("M3", self.D2)])
+        self.assertEqual(b["stellen_stand"], {self.D1: "behoben", self.D2: "offen"})
+        self.assertEqual(b["stellen_fp"], [f"aussen|{self.D2}|dns-dmarc|dmarc-p-none"])
+        self.assertIn(f"behoben erkannt für `{self.D1}`", b["verlauf"][-1]["ereignis"])
+        self.assertEqual(pruefen.behoben_ids(a), [f"M3 ({self.D1})"])
+        self.assertEqual(pruefen.T("bericht.anhang.stelle_behoben", id="M3", behoben=f"`{self.D1}`", offen=f"`{self.D2}`"),
+                         f"M3 behoben für `{self.D1}`, weiter offen für `{self.D2}`")
+        sprache.setzen("en")
+        self.assertEqual(pruefen.T("weitergabe.stelle_behoben", id="M3", titel="Mail", behoben="a", offen="b"),
+                         "- **M3** Mail: fixed for a; still open for b")
+        sprache.setzen("de")
+        # Lauf 3: gleicher Stand, nichts Neues je Domain
+        a = pruefen.abgleichen(l, [self.af(self.D2)], {}, self.laeufe(d1="PASSED", d2="FAILED"), HEUTE, "Lauf 3")
+        self.assertNotIn("stellen_behoben", a)
+        # Lauf 4: auch die zweite Domain behoben, ganze Karte behoben
+        a = pruefen.abgleichen(l, [], {}, self.laeufe(), HEUTE, "Lauf 4")
+        self.assertEqual((a["behoben"], b["status"]), (["M3"], "behoben"))
+        self.assertNotIn("stellen_behoben", a)
+
+    def test_ausfall_heisst_nicht_behoben_je_domain(self):
+        l = self.hand_karte()
+        a = pruefen.abgleichen(l, [self.af(self.D2)], {}, self.laeufe(d1="FEHLER", d2="FAILED"), HEUTE, "Lauf")
+        self.assertNotIn("stellen_behoben", a)
+        self.assertEqual(l["befunde"][0]["stellen_stand"], {self.D2: "offen"})
+
+    def test_muster_ohne_domain(self):
+        """Hand-Muster ohne repo (gilt für alle Ziele): Stand je Domain aus den Funden."""
+        l = self.hand_karte([{"werkzeug": "dns-dmarc", "regel": "^dmarc-"}])
+        pruefen.abgleichen(l, [self.af(self.D1), self.af(self.D2)], {}, self.laeufe(d1="FAILED", d2="FAILED"), HEUTE, "Lauf 1")
+        self.assertEqual(l["befunde"][0]["stellen_stand"], {self.D1: "offen", self.D2: "offen"})
+        a = pruefen.abgleichen(l, [self.af(self.D2)], {}, self.laeufe(d1="PASSED", d2="FAILED"), HEUTE, "Lauf 2")
+        self.assertEqual((a["stellen_behoben"], a["weiter_offen"]), ([("M3", self.D1)], ["M3"]))
+
+    def test_akzeptiert_alt_bleibt_neue_domain_neu_pruefen(self):
+        l = self.hand_karte([{"werkzeug": "dns-dmarc"}])
+        b = l["befunde"][0]
+        b.update(status="akzeptiert", akzeptiert_fp=[])   # akzeptiert vor AP-SEC12b: ohne Ziel im Fingerabdruck
+        a = pruefen.abgleichen(l, [self.af(self.D1)], {}, self.laeufe(d1="FAILED"), HEUTE, "Lauf 1")
+        self.assertEqual((b["status"], a["neu_pruefen"]), ("akzeptiert", []))
+        self.assertEqual(b["akzeptiert_fp"], [f"aussen|{self.D1}|dns-dmarc|dmarc-p-none"])
+        a = pruefen.abgleichen(l, [self.af(self.D1), self.af(self.D2)], {}, self.laeufe(d1="FAILED", d2="FAILED"), HEUTE, "Lauf 2")
+        self.assertEqual((b["status"], a["neu_pruefen"]), ("offen", ["M3"]))   # neue Domain: Begründung gilt dafür nicht
 
 
 class Dependabot(unittest.TestCase):

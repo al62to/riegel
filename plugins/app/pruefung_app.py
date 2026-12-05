@@ -245,6 +245,28 @@ def mobsf_uebersetzen(r: dict) -> tuple:
     return funde, zeilen
 
 
+def manifest_holen(kopie: Path, pruefsummen: dict) -> tuple:
+    """Gibt (manifest, quelle, notiz) zurück (AP-SEC12b Teil E). Für .aab zuerst `bundletool dump manifest` (XML-Text,
+    rein lesend); geht das nicht, und für .apk, der eigene Leser (Protobuf bzw. binäres XML, pruefung_leicht).
+    notiz: warum bundletool nicht benutzt wurde, sonst None. Wirft ValueError, OSError oder BadZipFile."""
+    notiz = None
+    if kopie.suffix == ".aab":
+        jar = Path(pruefsummen.get("bundletool_pfad") or "")
+        if not shutil.which("java"):
+            notiz = _t("manifest_ohne_java")
+        elif not jar.is_file() or not pruefsummen.get("bundletool") or sha256(jar) != pruefsummen["bundletool"]:
+            notiz = _t("manifest_ohne_bundletool")
+        else:
+            try:
+                r = lauf(["java", "-jar", str(jar), "dump", "manifest", f"--bundle={kopie}"], 300)
+                if r.returncode != 0:
+                    raise ValueError("Rückgabe " + str(r.returncode))
+                return pruefung_leicht.manifest_aus_xml(r.stdout), "bundletool dump manifest", None
+            except (ValueError, OSError, subprocess.SubprocessError):
+                notiz = _t("manifest_bundletool_fehler")
+    return pruefung_leicht.manifest_aus_paket(kopie), _t("eigener_leser"), notiz
+
+
 # ---------------------------------------------------------------- colima und Docker
 
 class Docker:
@@ -338,6 +360,7 @@ def pruefen(konfig: dict, berichte_ordner: Path, arbeitsordner: Path, pruefsumme
     os.chmod(app, 0o700)
     docker = Docker(meldung)
     status = erg["status"].setdefault(REPO, {})
+    manifest, eigene = None, []   # eigene Manifest-Funde; mit MobSF erst nach dem Abgleich verbucht
     try:
         kopie = app / ("bundle" + bundle.suffix.lower())
         shutil.copyfile(bundle, kopie)
@@ -368,34 +391,26 @@ def pruefen(konfig: dict, berichte_ordner: Path, arbeitsordner: Path, pruefsumme
             erg["werkzeuge"].append((_t("w_betterleaks"), betterleaks_version(betterleaks)))
         shutil.rmtree(entpackt, ignore_errors=True)
 
+        # Manifest direkt lesen, ohne MobSF (Grundstufe AP-SEC8a; seit AP-SEC12b Teil E auch neben MobSF)
+        try:
+            manifest, quelle_m, notiz_m = manifest_holen(kopie, pruefsummen)
+            if quelle_m == "bundletool dump manifest":
+                erg["werkzeuge"].append((_t("w_bundletool_manifest"), "1.18.3"))
+            eigene, mz = pruefung_leicht.manifest_pruefen(manifest)
+            status["manifest-pruefung"] = "FAILED" if eigene else "PASSED"
+            # mit MobSF stehen App, Berechtigungen und Zahl der Meldungen schon in dessen Zeilen
+            erg["zeilen"] += mz if not mobsf else [z for z in mz if z[0] not in (pruefung_leicht._t("z_app"), pruefung_leicht._t("z_berechtigungen"),
+                                                                    pruefung_leicht._t("z_manifest_netz"))]
+            erg["zeilen"].append((_t("z_manifest_gelesen"), quelle_m))
+            if notiz_m:
+                erg["zeilen"].append((_t("z_manifest_bundletool"), notiz_m))
+        except (ValueError, OSError, zipfile.BadZipFile) as e:
+            status["manifest-pruefung"] = "FEHLER"
+            erg["fehler"].append(_t("manifest_nicht_lesbar", grund=schwaerzen(str(e))[:120]))
         if not mobsf:
-            # Grundstufe (AP-SEC8a): Manifest direkt lesen, ohne MobSF und ohne Docker
-            manifest, quelle_m = None, _t("eigener_leser")
-            jar = Path(pruefsummen.get("bundletool_pfad") or "")
-            if kopie.suffix == ".aab" and jar.is_file() and pruefsummen.get("bundletool") and sha256(jar) == pruefsummen["bundletool"] \
-                    and shutil.which("java"):
-                r = lauf(["java", "-jar", str(jar), "dump", "manifest", f"--bundle={kopie}"], 300)
-                if r.returncode == 0:
-                    try:
-                        manifest, quelle_m = pruefung_leicht.manifest_aus_xml(r.stdout), "bundletool dump manifest"
-                        erg["werkzeuge"].append((_t("w_bundletool_manifest"), "1.18.3"))
-                    except Exception:  # noqa: BLE001
-                        manifest = None
-            try:
-                if manifest is None:
-                    manifest = pruefung_leicht.manifest_aus_paket(kopie)
-                mf, mz = pruefung_leicht.manifest_pruefen(manifest)
-                for f in mf:
-                    erg["funde"].append(_fund("manifest-pruefung", f["regel"], f["datei"], None, f["schwere"], f["text"]))
-                status["manifest-pruefung"] = "FAILED" if mf else "PASSED"
-                erg["zeilen"] += mz
-                erg["zeilen"].append((_t("z_manifest_gelesen"), quelle_m))
-            except (ValueError, OSError, zipfile.BadZipFile) as e:
-                status["manifest-pruefung"] = "FEHLER"
-                erg["fehler"].append(_t("manifest_nicht_lesbar", grund=schwaerzen(str(e))[:120]))
+            for f in eigene:
+                erg["funde"].append(_fund("manifest-pruefung", f["regel"], f["datei"], None, f["schwere"], f["text"]))
             erg["zeilen"] += pruefung_leicht.bibliotheken_lesen(kopie)
-            if kopie.suffix == ".aab" and not (jar.is_file() and shutil.which("java")):
-                erg["zeilen"].append((_t("z_ohne_java"), _t("ohne_java")))
             erg["zeilen"].append((_t("z_stufe"), _t("stufe_grund")))
             if all(v in ("PASSED", "FAILED") for v in status.values()):
                 tmp = fp_datei.with_suffix(".json.neu")
@@ -463,8 +478,15 @@ def pruefen(konfig: dict, berichte_ordner: Path, arbeitsordner: Path, pruefsumme
         roh_mobsf.unlink()
         funde, zeilen = mobsf_uebersetzen(bericht)
         del bericht
-        for f in funde:
-            erg["funde"].append(_fund("mobsf", f["regel"], f["datei"], None, f["schwere"], f["text"]))
+        # Abgleich mit der eigenen Manifest-Prüfung: gleicher Fund nur einmal (der von MobSF bleibt)
+        n_eigene = len(eigene)
+        eigene_rest, funde = pruefung_leicht.mit_mobsf_abgleichen(eigene, funde, manifest)
+        eigene = []   # gleich verbucht; im except-Zweig nicht noch einmal
+        for f in funde + [dict(f, werkzeug="manifest-pruefung") for f in eigene_rest]:
+            erg["funde"].append(_fund(f.get("werkzeug", "mobsf"), f["regel"], f["datei"], None, f["schwere"], f["text"]))
+        if "manifest-pruefung" in status:
+            erg["zeilen"].append((_t("z_manifest_abgleich"), _t("manifest_abgleich_wert", eigene=len(eigene_rest),
+                                                                doppelt=n_eigene - len(eigene_rest))))
         status["mobsf"] = "FAILED" if funde else "PASSED"
         erg["zeilen"] += zeilen
         erg["zeilen"].append((_t("z_mobsf_lauf"), _anz("mobsf_lauf_wert", int(time.time() - start))))
@@ -480,6 +502,8 @@ def pruefen(konfig: dict, berichte_ordner: Path, arbeitsordner: Path, pruefsumme
     except Exception as e:  # noqa: BLE001
         status.setdefault("mobsf", "FEHLER")
         erg["fehler"].append(schwaerzen(str(e))[:200])
+        for f in eigene if mobsf else []:   # MobSF ausgefallen: die eigenen Manifest-Funde trotzdem melden
+            erg["funde"].append(_fund("manifest-pruefung", f["regel"], f["datei"], None, f["schwere"], f["text"]))
     finally:
         erg["aufraeumen"] = docker.aufraeumen()
         shutil.rmtree(app, ignore_errors=True)

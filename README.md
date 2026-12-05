@@ -6,7 +6,7 @@
   Riegel
 </h1>
 
-**A security check for your own app or repo, in one command.** Built for my own apps and shared for anyone who builds with AI coding agents. Use it only on systems you own. Version 0.2.0, see [CHANGELOG.md](CHANGELOG.md). German version: [README.de.md](README.de.md).
+**A security check for your own app or repo, in one command.** Built for my own apps and shared for anyone who builds with AI coding agents. Use it only on systems you own. Version 0.2.1, see [CHANGELOG.md](CHANGELOG.md). German version: [README.de.md](README.de.md).
 
 <a href="beispiel/bericht/Beispielbericht.en.pdf"><img src="beispiel/bericht/Beispielbericht_Seite1.en.png" width="760" alt="First page of the example report"></a>
 
@@ -120,7 +120,7 @@ Gemini CLI extension. The skill only calls the command above, reads the report a
     /plugin install riegel@riegel-tools
 
 Then ask in your own words, for example "Is my app secure? Please check it." On first use the skill asks before it installs
-the checking programs (about 850 MB, no sudo). From a local clone, add the marketplace with its folder path instead:
+the checking programs (about 900 MB, measured; no sudo). From a local clone, add the marketplace with its folder path instead:
 `claude plugin marketplace add ~/code/riegel`.
 
 Gemini CLI, not tested yet: the extension installs with

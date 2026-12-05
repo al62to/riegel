@@ -109,6 +109,21 @@ class Web(unittest.TestCase):
         self.assertEqual(pa.sri_bewerten(text, "example.com"),
                          [("script", "https://cdn.example.net"), ("stylesheet", "https://fonts.example.net")])
 
+    def test_platzhalterseite_des_hosters(self):
+        """AP-SEC12b Teil D: Platzhalterseite des Hosters (erfundener Hoster) ist ein Hinweis, kein SRI-Befund."""
+        text = ('<html><head><link rel="stylesheet" href="https://defaultpage.hoster.example/s.css">'
+                '<script src="https://defaultpage.hoster.example/a.js"></script></head></html>')
+        fremd = pa.sri_bewerten(text, "beispiel.example")
+        self.assertTrue(fremd)
+        self.assertTrue(pa.platzhalter_seite(text, fremd))
+        self.assertTrue(pa.platzhalter_seite('<title>Domain is parked</title><script src="https://x.example/a.js"></script>',
+                                             [("script", "https://x.example")]))
+        # eigene Seite mit fremdem Skript bleibt ein Befund
+        eigen = '<title>Beispiel</title><script src="https://cdn.example.net/a.js"></script>'
+        self.assertFalse(pa.platzhalter_seite(eigen, pa.sri_bewerten(eigen, "beispiel.example")))
+        # gemischt: Platzhalter-Host und anderer fremder Host ist keine Platzhalterseite
+        self.assertFalse(pa.platzhalter_seite("", [("script", "https://defaultpage.hoster.example"), ("script", "https://cdn.example.net")]))
+
     def test_ablauf(self):
         self.assertEqual(pa.ablauf_bewerten(-1, "zertifikat"), ("zertifikat-abgelaufen", "hoch"))
         self.assertEqual(pa.ablauf_bewerten(10, "zertifikat"), ("zertifikat-laeuft-bald-ab", "mittel"))
@@ -293,7 +308,8 @@ class Sprachen(unittest.TestCase):
         self.assertEqual(z[("a.example", "Abruf HTTPS")], "Status 200, weiter zu next.example")
         self.assertRegex(z[("a.example", "Zertifikat")], r"^gültig bis \d\d\.\d\d\.\d{4} \(5 Tage\)$")
         self.assertEqual(z[("b.example", "HTTP auf HTTPS")], "keine Umleitung (Status 200)")
-        self.assertIn("a.example testssl: RuntimeError", erg["fehler"])
+        # AP-SEC12b C5: nie nur der Klassenname (vorher: "a.example testssl: RuntimeError")
+        self.assertIn("a.example testssl: unerwarteter Fehler (RuntimeError: x)", erg["fehler"])
         self.assertIn("  a.example (website) …", erg["meldungen"])
         f = {f["regel"]: f for f in erg["funde"]}
         self.assertEqual(f["zertifikat-ungueltig"]["text"], "Zertifikat nicht gültig (self-signed certificate)")   # Werkzeugtext bleibt
@@ -372,6 +388,123 @@ class RdapOhneDienst(unittest.TestCase):
             self.assertEqual(len(rdap), 1, erg["fehler"])
             self.assertIn(wort, rdap[0])
             self.assertNotIn("Error", rdap[0])
+
+
+
+class FehlerArten(unittest.TestCase):
+    """AP-SEC12b C5: verständliche Meldungen je Fehlerart für alle Außen-Werkzeuge (Attrappen, kein Netz)."""
+
+    import socket as _s
+    import ssl as _ssl
+    import urllib.error as _u
+    import http.client as _h
+
+    ARTEN = {   # Fehler -> (deutsch, englisch)
+        "name": (_u.URLError(_s.gaierror(8, "x")), "Name lässt sich nicht auflösen", "Name cannot be resolved"),
+        "abgelehnt": (_u.URLError(ConnectionRefusedError(61, "x")), "Verbindung abgelehnt", "Connection refused"),
+        "tls": (_u.URLError(_ssl.SSLError(1, "x")), "kein TLS auf diesem Port", "No TLS on this port"),
+        "zeit": (_u.URLError(TimeoutError("x")), "Zeitüberschreitung", "Timeout"),
+        "antwort": (_h.RemoteDisconnected("x"), "unerwartete Antwort", "Unexpected answer"),
+    }
+
+    def tearDown(self):
+        sprache.setzen("de")
+
+    def lauf(self, **ersatz):
+        """Fernlauf für beispiel-eins.example mit Attrappen; `ersatz` überschreibt einzelne Abfragen."""
+        with Attrappen():
+            for k, v in ersatz.items():
+                setattr(pa, k, v)
+            ts = Path(tempfile.mkdtemp()) / "testssl.sh"
+            ts.write_text("x")
+            return pa.pruefen({"eigene_domains_bestaetigt": True, "websites": ["beispiel-eins.example"]}, Path(tempfile.mkdtemp()),
+                              ts, None, None, 0, lambda *_: None)
+
+    def werfen(self, e):
+        def f(*a, **k):
+            raise e
+        return f
+
+    def test_jede_art_in_jedem_werkzeug(self):
+        for sp, i in (("de", 1), ("en", 2)):
+            sprache.setzen(sp)
+            for art, (e, *texte) in self.ARTEN.items():
+                erg = self.lauf(abrufen=self.werfen(e), zertifikat_ablauf=self.werfen(e), dig=self.werfen(e),
+                                testssl_laufen=self.werfen(e))
+                fehler = [f for f in erg["fehler"] if f.startswith("beispiel-eins.example ")]
+                for w in ("header", "zertifikat", "dns-cname", "testssl", "dns-spf", "dns-dmarc", "dns-caa"):
+                    zeile = [f for f in fehler if f.startswith(f"beispiel-eins.example {pa.werkzeug_anzeige(w)}:")]
+                    self.assertEqual(len(zeile), 1, (sp, art, w, fehler))
+                    self.assertIn(texte[i - 1], zeile[0], (sp, art, w))
+                    self.assertNotRegex(zeile[0], r"(Error|Exception|Disconnected)\b", (sp, art, w))
+                umleitung = [e3 for z, p, e3 in erg["zeilen"] if z == "beispiel-eins.example" and p == pa._t("z_umleitung")]
+                self.assertIn(texte[i - 1], umleitung[0])
+
+    def test_fehlerantwort_http(self):
+        e = self._u.HTTPError("https://beispiel-eins.example/", 503, "x", {}, None)
+        self.assertEqual(pa.fehler_text(e), "Der Dienst hat mit Fehler 503 geantwortet")
+
+    def test_unbekannt_nie_nur_klassenname(self):
+        self.assertEqual(pa.fehler_text(RuntimeError("kaputt")), "unerwarteter Fehler (RuntimeError: kaputt)")
+        self.assertNotEqual(pa.fehler_text(RuntimeError()), "RuntimeError")
+
+    def test_testssl_ausgabe_und_exitcode(self):
+        """testssl.sh ohne JSON-Ergebnis: Ausgabe wird ausgewertet (erfundene Meldungen im Stil von testssl.sh)."""
+        import subprocess
+        faelle = (
+            ("Fatal error: Can't connect to 'beispiel-eins.example:443'\nMake sure a firewall is not between you", 246,
+             "keine Verbindung zum Server"),
+            ("beispiel-eins.example:443 doesn't seem to be a TLS/SSL enabled server", 247, "kein TLS auf diesem Port"),
+            ("Fatal error: No IPv4/IPv6 address(es) for 'beispiel-eins.example' available", 245, "Name lässt sich nicht auflösen"),
+            ("connect: Connection refused", 246, "Verbindung abgelehnt"),
+            ("Oops: TCP connect problem, connect timed out", 246, "Zeitüberschreitung"),
+            ("etwas ganz anderes", 3, "ohne Ergebnis aufgehört (Exitcode 3)"),
+        )
+        alt = pa.subprocess.run
+        try:
+            for ausgabe, code, wort in faelle:
+                pa.subprocess.run = lambda cmd, **k: subprocess.CompletedProcess(cmd, code, ausgabe, "")
+                with self.assertRaises(pa.AussenFehler) as ctx:
+                    pa.testssl_laufen(Path("testssl.sh"), "beispiel-eins.example", Path(tempfile.mkdtemp()), None)
+                self.assertIn(wort, pa.fehler_text(ctx.exception), ausgabe)
+
+            def zu_lang(cmd, **k):
+                raise subprocess.TimeoutExpired(cmd, 900)
+            pa.subprocess.run = zu_lang
+            with self.assertRaises(pa.AussenFehler) as ctx:
+                pa.testssl_laufen(Path("testssl.sh"), "beispiel-eins.example", Path(tempfile.mkdtemp()), None)
+            self.assertIn("Zeitüberschreitung", pa.fehler_text(ctx.exception))
+
+            def kaputtes_json(cmd, **k):
+                Path(cmd[cmd.index("--jsonfile") + 1]).write_text("{kein json", encoding="utf-8")
+                return subprocess.CompletedProcess(cmd, 0, "", "")
+            pa.subprocess.run = kaputtes_json
+            with self.assertRaises(pa.AussenFehler) as ctx:
+                pa.testssl_laufen(Path("testssl.sh"), "beispiel-eins.example", Path(tempfile.mkdtemp()), None)
+            self.assertIn("unerwartete Antwort", pa.fehler_text(ctx.exception))
+        finally:
+            pa.subprocess.run = alt
+
+    def test_testssl_scanproblem_im_json(self):
+        daten = [{"id": "scanProblem", "severity": "FATAL", "finding": "beispiel-eins.example:443 doesn't seem to be a TLS/SSL enabled server"}]
+        erg = self.lauf(testssl_laufen=lambda *a: daten)
+        self.assertIn("beispiel-eins.example testssl: kein TLS auf diesem Port oder TLS-Handshake fehlgeschlagen", erg["fehler"])
+        daten[0]["finding"] = "something unknown"
+        erg = self.lauf(testssl_laufen=lambda *a: daten)
+        self.assertIn("beispiel-eins.example testssl: testssl.sh meldet: something unknown", erg["fehler"])
+
+    def test_dig_zeit_und_fehler(self):
+        import subprocess
+        alt, altw = pa.subprocess.run, pa.shutil.which
+        try:
+            for code, aus, wort in ((9, ";; connection timed out; no servers could be reached", "Zeitüberschreitung"),
+                                    (10, "", "DNS-Abfrage fehlgeschlagen (dig Exitcode 10)")):
+                pa.subprocess.run = lambda cmd, **k: subprocess.CompletedProcess(cmd, code, aus, "")
+                with self.assertRaises(pa.AussenFehler) as ctx:
+                    pa.dig("beispiel-eins.example", "TXT")
+                self.assertIn(wort, pa.fehler_text(ctx.exception))
+        finally:
+            pa.subprocess.run, pa.shutil.which = alt, altw
 
 
 if __name__ == "__main__":

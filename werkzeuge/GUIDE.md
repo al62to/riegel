@@ -11,7 +11,7 @@ Run this once in the project folder:
 
 It checks that Python (3.10 or newer, with `venv`), `git` and about 3 GB of free space are available, and tells you what is missing.
 Then it downloads the checking tools in fixed versions and verifies every file against a checksum. No `sudo`, nothing in system
-folders: everything goes into `~/.sicherheit-werkzeug` (about 850 MB). To remove it: `werkzeuge/deinstallieren`.
+folders: everything goes into `~/.sicherheit-werkzeug` (about 900 MB, measured). To remove it: `werkzeuge/deinstallieren`.
 macOS and Linux; on Windows use WSL2.
 
 Opengrep runs only with free rule sets, each fetched at a fixed commit and checked with a SHA-256 over its content before every run:
@@ -30,11 +30,20 @@ It only reads the folder and saves a draft in `konfig/`. If it finds no AI call 
     werkzeuge/pruefen my-app --git https://github.com/OWNER/NAME
     werkzeuge/pruefen my-app --website example.com --eigene-domains
     werkzeuge/pruefen my-app --app path/to/app.aab
+    werkzeuge/pruefen my-app --app path/to/App.ipa        # iPhone: .ipa or the .xcarchive folder
 
 The tool works on a copy and changes nothing in your project. Websites and servers are only checked passively and only after you
 confirm with `--eigene-domains` that they are yours. The report lands in `berichte/<name>/`: HTML always, PDF if Chrome or
 Chromium is installed. Next to it, `SECURITY_TASKS.md` lists the open findings as a checklist for working without AI (what to do,
 effort, place); a task counts as fixed only when the next run confirms it.
+
+**GitHub settings.** With `--git` or `--ordner`, Riegel reads the GitHub settings (secret scanning, push protection, Dependabot,
+branch protection; read only) when the Git address or `origin` points to GitHub. Otherwise it says at the start why this part is
+skipped; add `github_einstellungen: [OWNER/NAME]` to the settings file to turn it on.
+
+**App files.** `--app` takes Android (`.aab`, `.apk`) and iPhone (`.ipa` or the `.xcarchive` folder); no `release_ios` entry by hand
+is needed. An archive that is not signed yet is normal (Xcode signs on export, Apple checks on upload): the report lists it as a
+note, not as a finding.
 
 **Folder check.** With `--ordner` in a Git repository, only the files Git knows are copied (tracked and new, not ignored); the
 report names the number of ignored files. Without Git, known folders are skipped: `node_modules`, `build`, `dist`, `target`,
@@ -95,6 +104,11 @@ If a finding is a false alarm or a risk you accept, say so with a reason:
 
 It is then listed with the reason and date under "Accepted on purpose" and does not count toward the grade. This only holds for
 the code as it was: if that location changes, the finding is open again and marked "check again".
+
+Some fixes Riegel cannot see because they live only in a console (for example a key restriction at the provider). Confirm them
+with evidence and date (both required); the finding then counts as fixed and is marked "confirmed externally" in the report:
+
+    werkzeuge/pruefen my-app --extern-bestaetigt X4 "restriction in the provider console, screenshot of 2026-12-04" 2026-12-04
 
 ## The badge
 

@@ -11,8 +11,8 @@ Beispiel-App (Variante 5: nur App (erfundenes iPhone-Archiv))Geprüft am <DATUM>
 GrundstufeKeine kritischen BefundeHöchste offene Schwere: hoch
 Sicherheitsbericht Beispiel-App
 C
-Grundstufe
-Note C (Code nicht geprüft). Offen: 0 kritische und 1 hoher Befund.
+nur AppGrundstufe
+Note für die App: C, Code nicht geprüft. Offen: 0 kritische und 1 hoher Befund.
 Kritisch 0Hoch 1Mittel 3Niedrig 0
 Schlimmster Tag
 nicht geprüft
@@ -30,7 +30,7 @@ Grundstufe. Ohne Docker (auf Wunsch abgeschaltet mit --ohne-docker). Quelle: nur
 Hoch 1Mittel 3
 Kurzfassung
 Code nicht geprüft. Es wurde keine Code-Quelle angegeben; der Bericht gilt nur für die iPhone-App.
-Offen: 0 kritische und 1 hoher Befund. Neu: 4 Befunde (X1 bis X4).
+Offen: 0 kritische und 1 hoher Befund. Neu: 4 Befunde (X1 bis X4) und 1 Hinweis (X5).
 Offen (4): X1 (mittel), X2 (mittel), X3 (hoch), X4 (mittel)
 Stufe: Grundstufe, ohne MobSF (auf Wunsch abgeschaltet mit --ohne-docker). Die App wurde leicht geprüft (iPhone: Info.plist, Entitlements, Datenschutz-Manifest, Geheimnisse). Mit Docker (am Mac auch colima) käme die tiefe Prüfung mit MobSF dazu.
 App: iPhone-Archiv (erste Prüfung) in der Grundstufe (ohne MobSF) mit Betterleaks geprüft.
@@ -177,7 +177,28 @@ Schwere: vom Werkzeug, nicht von Hand geprüft.
 Niedrig (0)
 Keine belegbaren Befunde.
 Hinweise
-Keine Hinweise.
+HinweisX5: iPhone-App: iPhone-Archiv noch nicht signiert (normal vor dem Hochladen)neu
+Was kann passieren
+Geprüft wurde ein Archiv vor dem Export oder ein Entwicklungs-Build. Xcode signiert erst beim Export, Apple prüft die Signatur beim Hochladen. Für die geprüfte Datei ist das kein Mangel.
+Was tun
+Nichts zu tun. Wer die ausgelieferte App prüfen will, nimmt die exportierte, signierte .ipa (--app App.ipa).
+Aufwand
+klein
+Ort
+iPhone-App (Release-Datei): Hauptprogramm
+Beleg
+iPhone-Prüfung, Regel ios-signatur-archiv, 1 Stelle. Archiv vor dem Hochladen: Das Xcode-Archiv ist noch nicht signiert. Das ist normal, Xcode signiert beim Export, und Apple prüft die Signatur beim Hochladen. Kein Befund.
+Quelle
+Beispiel-Lauf vom <DATUM>
+Erstmals gefunden
+<DATUM>
+Zuletzt gesehen
+<DATUM>
+Fix-Auftrag (für Claude oder eine andere KI, zum Kopieren)
+Nichts ändern. Wenn gewünscht, die exportierte `.ipa` mit `werkzeuge/pruefen beispiel-app --app <Datei>.ipa` prüfen.
+Regeln für diesen Auftrag: Vorher einen Sicherungspunkt setzen (Commit oder Kopie). Jede Änderung vor dem Einbau zeigen und erst nach Freigabe einbauen. Nie einen Schlüssel, ein Passwort oder einen Zugangscode ausgeben, auch nicht teilweise. Schlüssel tauscht nur der Besitzer selbst; schreib ihm dafür die Schritte auf.
+Fix-Auftrag kopieren
+Schwere: vom Werkzeug, nicht von Hand geprüft.
 Kein Befund (mit Begründung)
 Keine Einträge.
 Kosten
@@ -206,7 +227,7 @@ Entfallen (kein Fehler): Code (Geheimnisse, Abhängigkeiten, GitHub-Abläufe, Co
 Änderungen in diesem Lauf
 Behoben erkannt: keine
 Weiter offen (wieder gefunden): keine
-Neu: X1, X2, X3, X4
+Neu: X1, X2, X3, X4, X5
 Neu prüfen (Einordnung gilt nicht mehr für die Stelle): keine
 Nicht in diesem Lauf geprüft: keine
 Braucht Code-Prüfung durch einen Menschen oder eine KI: keine
@@ -217,6 +238,7 @@ App: Ergebnisse dieses Laufs
 Archiv: Version 1.0 (Build 1), Fingerabdruck <COMMIT>…
 Ablauf Bereitstellungsprofil: läuft am <DATUM> ab, in 17 Tagen
 Ablauf Signaturzertifikat: kein Zertifikat im Profil
+Signatur: noch nicht signiert: Xcode-Archiv vor dem Export (normal, kein Befund)
 App Transport Security: Ausnahmen gesetzt: alles erlaubt
 URL-Schemata der App: keine eigenen
 Abfragbare fremde Schemata: keine
@@ -245,4 +267,4 @@ E
 Niedrige Befunde und Hinweise ändern die Note nicht. „Offen“ heißt Status neu oder offen; behobene und bewusst akzeptierte Befunde zählen nicht.
 Bewusst akzeptiert: Der Besitzer kann einen Befund mit Begründung annehmen (werkzeuge/pruefen <projekt> --akzeptieren <Kennung> "Begründung"). Er steht dann mit Begründung und Datum unter „Bewusst akzeptiert“ und zählt nicht zur Note. Das gilt nur für die Stelle von damals: Ändert sie sich, wird der Befund wieder offen und als „neu prüfen“ gekennzeichnet.
 Schwere: Bei automatisch gefundenen Befunden stammt die Schwere vom Werkzeug und ist nicht von Hand geprüft. Ist ein Werkzeug ausgefallen, steht neben der Note „unvollständig“.
-Beispielbericht der Galerie von Riegel: erfundene Beispiel-App, Variante 5: nur App (erfundenes iPhone-Archiv). Riegel 0.2.0. Grundprüfung ohne Garantie. Nur belegbare Befunde; der Rest steht als Hinweis.
+Beispielbericht der Galerie von Riegel: erfundene Beispiel-App, Variante 5: nur App (erfundenes iPhone-Archiv). Riegel 0.2.1. Grundprüfung ohne Garantie. Nur belegbare Befunde; der Rest steht als Hinweis.

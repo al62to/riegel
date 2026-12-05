@@ -47,7 +47,7 @@ def laden(sprache: str | None = None, ordner: Path = ORDNER) -> dict:
             # Varianten, die nur die Fremdsprache hat (zum Beispiel vorschlag_ios), kommen dazu
             d["arten"][k].update({x: v for x, v in f.items() if _textfeld(x) and x not in a and v})
     for k, a in (d.get("arten") or {}).items():
-        a["_muster"] = [(t.get("werkzeug"), re.compile(t["regel"], re.I) if t.get("regel") else None, t.get("festgelegt"))
+        a["_muster"] = [(t.get("werkzeug"), re.compile(t["regel"], re.I) if t.get("regel") else None, t.get("festgelegt"), t.get("schwere"))
                         for t in a.get("treffer") or []]
     _CACHE[schluessel] = d
     return d
@@ -58,8 +58,10 @@ def art_fuer(fund: dict, d: dict | None = None) -> str:
     d = d or laden()
     w, r = str(fund.get("werkzeug") or ""), str(fund.get("regel") or "")
     for k, a in d["arten"].items():
-        for werkzeug, regel, festgelegt in a["_muster"]:
+        for werkzeug, regel, festgelegt, schwere in a["_muster"]:
             if werkzeug and werkzeug != w:
+                continue
+            if schwere is not None and str(fund.get("schwere") or "") != schwere:   # zum Beispiel nur Hinweise (AP-SEC12b)
                 continue
             if regel is not None and not regel.search(r):
                 continue
@@ -140,4 +142,28 @@ def texte(b: dict, projekt: str, d: dict | None = None) -> dict:
            "fix_auftrag": ersetzen(feld("fix"), w).strip() + "\n\n" + str(d.get("fix_regel") or "").strip()}
     out["kleingedruckt"] = d.get("kleingedruckt_schwere") or ""
     out["allgemein"] = k == "allgemein"
+    # AP-SEC12b C4: Opengrep-Fund ohne eigene Art: statt „noch keine eigene Erklärung“ die Meldung der Regel (kurz, eine Zeile)
+    # und ein allgemeiner Satz zur Einschätzung. {meldung} wird erst nach den Platzhaltern eingesetzt, damit nichts darin ersetzt wird.
+    meldung = meldung_kurz(b.get("werkzeugtext"))
+    out["meldung"] = bool(k == "allgemein" and meldung and ist_opengrep(b) and a.get("risiko_meldung"))
+    if out["meldung"]:
+        out["risiko"] = ersetzen(a["risiko_meldung"], w).replace("{meldung}", meldung)
     return out
+
+
+MELDUNG_LAENGE = 300
+
+
+def meldung_kurz(text, laenge: int = MELDUNG_LAENGE) -> str:
+    """Meldung der Regel für die Karte: ohne Zeilenumbrüche und doppelte Leerzeichen, gekürzt am Wortende (etwa 300 Zeichen).
+    Quelle ist nur der Text der Regel (Werkzeugtext), nie der gefundene Code."""
+    t = " ".join(str(text or "").split())
+    if len(t) <= laenge:
+        return t
+    kurz = t[:laenge].rsplit(" ", 1)[0].rstrip(",;:.-")
+    return kurz + " …"
+
+
+def ist_opengrep(b: dict) -> bool:
+    """Stammt die Karte von Opengrep (Stellen oder, bei alten Karten, Muster)?"""
+    return any(str(x.get("werkzeug") or "") == "opengrep" for x in (b.get("stellen") or []) + (b.get("muster") or []))

@@ -34,8 +34,270 @@ allgemein:
     (Werkzeugtext unten). Erkläre mir zuerst in zwei Sätzen, ob das ein echtes Problem ist und warum. Wenn ja,
     schlage die kleinste Änderung vor, die es behebt, und zeige sie mir. Danach `werkzeuge/pruefen {projekt}`
     laufen lassen und bestätigen, dass die Meldung weg ist.
+  # AP-SEC12b C4: Opengrep-Fund ohne eigene Art, aber mit Meldung der Regel. {meldung} = Meldung der Regel, eine Zeile,
+  # höchstens etwa 300 Zeichen (werkzeuge/erklaerungen.py); nie Werte aus dem Code.
+  risiko_meldung: >-
+    Opengrep sagt dazu (englisch): „{meldung}“ So schätzt du das ein: Steht die Stelle nur in Tests, Beispielen
+    oder Hilfsskripten, die nicht ausgeliefert werden, ist das Risiko meist gering. Sonst prüfen, ob Eingaben von
+    außen oder Nutzerdaten an dieser Stelle ankommen; nur dann ist es meist ein echtes Problem.
 
 arten:
+
+  # ------------------------------------------------------------ Häufige Opengrep-Regeln (AP-SEC12b C4)
+  # Genaue Regelkennungen der freien Regelsätze (patched, mobsfscan, njsscan); stehen vorn, damit sie vor den groben
+  # Mustern weiter unten gewinnen (zum Beispiel „hardcoded“ bei Geheimnissen). (^|\.) erlaubt einen Pfad vor der Kennung.
+  og_assert:
+    treffer:
+      - {werkzeug: opengrep, regel: "(^|\\.)python_assert_rule-assert-used$"}
+    titel: "`assert` prüft etwas im Programmcode"
+    risiko: >-
+      Python lässt `assert`-Zeilen weg, wenn das Programm mit Optimierung (`python -O`) läuft. Prüft so eine Zeile
+      etwas Wichtiges (Rechte, Eingaben), fällt die Prüfung im Betrieb still weg. In Tests und Hilfsskripten ist das harmlos.
+    vorschlag: "Wichtige Prüfungen mit `if …: raise …` schreiben; `assert` nur für Tests und eigene Annahmen beim Entwickeln."
+    aufwand: klein
+    fix: >-
+      Im Projekt `{repo}`, {orte}: Opengrep meldet {regeln}. Sag mir je Stelle, ob das `assert` etwas Sicherheitsrelevantes
+      prüft (Rechte, Eingaben, Daten von außen). Nur diese Stellen durch `if not …: raise ValueError(…)` oder eine passende
+      Ausnahme ersetzen; die übrigen nennen, damit der Besitzer sie bewusst akzeptieren kann. Änderungen zeigen, dann
+      `werkzeuge/pruefen {projekt}`.
+
+  og_urlopen:
+    treffer:
+      - {werkzeug: opengrep, regel: "(^|\\.)python_urlopen_rule-urllib-urlopen$"}
+    titel: Adresse zum Laden steht nicht fest im Code
+    risiko: >-
+      Der Code öffnet mit `urllib` eine Adresse, die erst beim Ablauf feststeht. Kommt sie von außen, kann ein Angreifer
+      andere Ziele aufrufen lassen, auch lokale Dateien (`file://`) oder interne Server. Ist die Adresse fest oder geprüft, ist es harmlos.
+    vorschlag: "Nur `https://` erlauben und den Server gegen eine feste Liste prüfen; bei fester Adresse bewusst akzeptieren."
+    aufwand: klein
+    fix: >-
+      Im Projekt `{repo}`, {orte}: Opengrep meldet {regeln}. Zeige mir, woher die Adresse kommt. Kann sie von außen kommen,
+      vor dem Öffnen prüfen: Schema nur `https`, Server aus einer festen Liste. Ist sie fest im Code, erkläre das in zwei
+      Sätzen zum Akzeptieren. Änderungen zeigen, dann `werkzeuge/pruefen {projekt}`.
+
+  og_xml:
+    treffer:
+      - {werkzeug: opengrep, regel: "(^|\\.)python_xml_rule-(element|celement|etree|expatbuilder|expatreader|minidom|pulldom|sax)$"}
+    titel: XML wird mit einem ungeschützten Leser gelesen
+    risiko: >-
+      Die eingebauten XML-Leser von Python sind gegen präparierte Dateien nicht geschützt. Eine böswillige XML-Datei kann
+      das Programm lahmlegen oder Inhalte nachladen. Liest der Code nur eigene, feste Dateien, ist das Risiko gering.
+    vorschlag: "Für fremde XML-Daten `defusedxml` benutzen (gleiche Aufrufe, zum Beispiel `defusedxml.ElementTree.parse`)."
+    aufwand: klein
+    fix: >-
+      Im Projekt `{repo}`, {orte}: Opengrep meldet {regeln}. Prüfe, ob dort XML von außen ankommt (Upload, Netz, fremde
+      Datei). Wenn ja: auf `defusedxml` umstellen und die Abhängigkeit mit fester Version eintragen. Wenn nur eigene
+      Dateien gelesen werden, erkläre das in zwei Sätzen. Änderungen zeigen, dann `werkzeuge/pruefen {projekt}`.
+
+  og_prozess:
+    treffer:
+      - {werkzeug: opengrep, regel: "(^|\\.)python_exec_rule-(subprocess-call|start-process-with-no-shell)$"}
+    titel: Programm startet andere Programme
+    risiko: >-
+      Der Code startet ein anderes Programm. Sind Befehl und Argumente fest und als Liste übergeben, ist das meist harmlos.
+      Kommen Teile davon von außen, kann ein Angreifer andere Programme oder Argumente unterschieben.
+    vorschlag: "Befehl als Liste übergeben, ohne Shell; Werte von außen gegen feste Listen prüfen."
+    aufwand: klein
+    fix: >-
+      Im Projekt `{repo}`, {orte}: Opengrep meldet {regeln}. Zeige mir je Stelle, ob Befehl oder Argumente von außen kommen
+      können. Wenn ja: als Liste übergeben, ohne `shell=True`, Werte gegen eine feste Liste prüfen. Wenn alles fest ist,
+      erkläre das in zwei Sätzen zum Akzeptieren. Änderungen zeigen, dann `werkzeuge/pruefen {projekt}`.
+
+  og_shell:
+    treffer:
+      - {werkzeug: opengrep, regel: "(^|\\.)(python_exec_rule-subprocess-popen-shell-true|python_exec_rule-subprocess-shell-true|generic_os_command_exec)$"}
+    titel: Befehl läuft über die Shell
+    risiko: >-
+      Der Befehl wird als Text an die Shell gegeben. Steckt darin ein Wert von außen, kann ein Angreifer mit Zeichen wie
+      `;` oder `$(…)` eigene Befehle anhängen und auf dem Rechner ausführen.
+    vorschlag: "Ohne Shell starten: Argumentliste statt Text (Python `subprocess.run([...])`, Node `execFile` oder `spawn`)."
+    aufwand: klein
+    fix: >-
+      Im Projekt `{repo}`, {orte}: Opengrep meldet {regeln}. Ersetze den Aufruf über die Shell durch einen Aufruf mit
+      Argumentliste (Python `subprocess.run([...])` ohne `shell=True`, Node `execFile`/`spawn` ohne `shell`). Prüfe Werte
+      von außen gegen eine feste Liste. Änderungen zeigen, dann `werkzeuge/pruefen {projekt}`.
+
+  og_eval:
+    treffer:
+      - {werkzeug: opengrep, regel: "(^|\\.)(javascript_eval_rule-eval-with-expression|python_eval_rule-eval|python_exec_rule-exec-used)$"}
+    titel: Text wird als Programmcode ausgeführt
+    risiko: >-
+      `eval`, `exec` oder `Function()` führt Text als Code aus. Kommt der Text ganz oder teilweise von außen, kann ein
+      Angreifer beliebigen Code im Programm ausführen. Fester, eigener Text ist harmlos, aber schwer zu prüfen.
+    vorschlag: "Ohne `eval` auskommen: Daten mit JSON lesen (`json.loads`, `JSON.parse`), sonst `ast.literal_eval` oder eine feste Zuordnung."
+    aufwand: mittel
+    fix: >-
+      Im Projekt `{repo}`, {orte}: Opengrep meldet {regeln}. Zeige mir, welcher Text dort ausgeführt wird und woher er kommt.
+      Ersetze `eval`/`exec`/`Function()` durch einen sicheren Weg (JSON lesen, `ast.literal_eval`, Tabelle erlaubter
+      Funktionen). Schreibe einen kleinen Test mit einer böswilligen Eingabe. Änderungen zeigen, dann `werkzeuge/pruefen {projekt}`.
+
+  og_hash:
+    treffer:
+      - {werkzeug: opengrep, regel: "(^|\\.)(python_crypto_rule-(crypto-|crypto\\.hazmat-)?hash-(md5|sha1)|android_kotlin_(md5|sha1|weak_hash)|weak_hash|ios_weak_hash|node_md5)$"}
+    titel: Veraltetes Prüfsummen-Verfahren (MD5 oder SHA-1)
+    risiko: >-
+      MD5 und SHA-1 gelten als gebrochen: Man kann zwei verschiedene Inhalte mit gleicher Prüfsumme bauen. Für Passwörter,
+      Signaturen oder Echtheitsprüfungen ist das unsicher; für Dateinamen, Zwischenspeicher oder Vergleiche ohne Angreifer harmlos.
+    vorschlag: "Für Sicherheit SHA-256 benutzen, für Passwörter bcrypt, scrypt oder Argon2; andere Stellen in Python mit `usedforsecurity=False` kennzeichnen."
+    aufwand: klein
+    fix: >-
+      Im Projekt `{repo}`, {orte}: Opengrep meldet {regeln}. Sag mir je Stelle, wofür die Prüfsumme dient. Bei Passwörtern,
+      Signaturen oder Echtheitsprüfungen: auf SHA-256 bzw. ein Passwort-Verfahren (bcrypt, scrypt, Argon2) umstellen und an
+      gespeicherte alte Werte denken. Sonst in Python `usedforsecurity=False` setzen oder zum Akzeptieren begründen. Änderungen zeigen.
+
+  og_tmp:
+    treffer:
+      - {werkzeug: opengrep, regel: "(^|\\.)python_tmpdir_rule-(hardcodedtmp|mktemp-q)$"}
+    titel: Feste Datei im gemeinsamen Temp-Ordner
+    risiko: >-
+      Der Code legt Dateien mit festem Namen in `/tmp` oder einem ähnlichen Ordner an, den alle Benutzer des Rechners teilen.
+      Ein anderer Benutzer kann die Datei vorher anlegen, mitlesen oder umlenken. Auf einem Rechner nur für dich ist das Risiko gering.
+    vorschlag: "Python `tempfile.mkstemp()` oder `tempfile.TemporaryDirectory()` benutzen; keine festen Namen, nie `mktemp`."
+    aufwand: klein
+    fix: >-
+      Im Projekt `{repo}`, {orte}: Opengrep meldet {regeln}. Ersetze feste Pfade unter `/tmp` durch `tempfile.mkstemp()` bzw.
+      `tempfile.TemporaryDirectory()` und `mktemp` durch `mkstemp`. Achte darauf, dass die Dateien danach wieder gelöscht
+      werden. Änderungen zeigen, dann `werkzeuge/pruefen {projekt}`.
+
+  og_app_log:
+    treffer:
+      - {werkzeug: opengrep, regel: "(^|\\.)(android_logging|android_kotlin_logging|ios_log)$"}
+    titel: App schreibt Meldungen ins Geräte-Protokoll
+    risiko: >-
+      Die App schreibt Text ins System-Protokoll (Android `Log`, iPhone `print`, `NSLog`, `os_log`). Wer Zugriff auf das
+      Gerät oder dessen Protokoll hat, kann das lesen. Gefährlich ist es nur, wenn Anmeldedaten, Codes oder persönliche Daten darin landen.
+    vorschlag: "In der Release-Fassung keine Nutzerdaten protokollieren; Protokolle nur im Debug-Build (`BuildConfig.DEBUG`, `#if DEBUG`)."
+    aufwand: klein
+    fix: >-
+      Im Projekt `{repo}`, {orte}: Opengrep meldet {regeln}. Zeige mir die Protokoll-Zeilen, die Anmeldedaten, Codes, Kennungen
+      oder persönliche Daten ausgeben könnten, und entferne sie oder schalte sie nur im Debug-Build ein (Android
+      `BuildConfig.DEBUG`, iPhone `#if DEBUG`). Harmlose Meldungen nennen, damit der Besitzer sie akzeptieren kann. Änderungen zeigen.
+
+  og_pinning:
+    treffer:
+      - {werkzeug: opengrep, regel: "(^|\\.)(android_ssl_pinning|ios_cert_pinning)$"}
+    titel: App prüft das Server-Zertifikat nicht zusätzlich (kein Pinning)
+    risiko: >-
+      Die App vertraut jedem Zertifikat, dem das Gerät vertraut. Das ist für die meisten Apps üblich und reicht. Nur bei
+      besonders heiklen Daten schützt Pinning zusätzlich gegen gefälschte Zertifikate auf manipulierten Geräten.
+    vorschlag: "Meist bewusst akzeptieren. Pinning nur bei heiklen Daten einbauen, dann mit Ersatz-Schlüssel für den Zertifikatswechsel."
+    aufwand: mittel
+    fix: >-
+      Im Projekt `{repo}`, {orte}: Opengrep meldet {regeln}. Erkläre mir in zwei Sätzen, ob die App heikle Daten überträgt
+      (Zahlungen, Gesundheit, Zugangsdaten anderer Dienste). Nur dann Pinning vorschlagen (Android Network Security Config
+      mit `pin-set`, iPhone `NSPinnedDomains`), mit Ersatz-Schlüssel und Ablaufdatum. Sonst zum Akzeptieren begründen. Änderungen zeigen.
+
+  og_keychain:
+    treffer:
+      - {werkzeug: opengrep, regel: "(^|\\.)ios_keychain_weak_(accessibility_value|acl_device_passcode)$"}
+    titel: Schlüsselbund-Eintrag mit schwachem Schutz
+    risiko: >-
+      Ein Eintrag im iPhone-Schlüsselbund ist auch bei gesperrtem Gerät lesbar oder wandert in Sicherungen auf andere Geräte
+      (zum Beispiel `kSecAttrAccessibleAlways`, `AfterFirstUnlock`). Bei Anmeldedaten oder Schlüsseln erleichtert das den Zugriff.
+    vorschlag: "`kSecAttrAccessibleWhenUnlockedThisDeviceOnly` benutzen, außer der Eintrag muss im Hintergrund gelesen werden."
+    aufwand: klein
+    fix: >-
+      Im Projekt `{repo}`, {orte}: Opengrep meldet {regeln}. Zeige mir je Eintrag, was gespeichert wird und ob die App ihn im
+      Hintergrund braucht. Wenn nicht: `kSecAttrAccessibleWhenUnlockedThisDeviceOnly` setzen, bei sehr heiklen Daten zusätzlich
+      eine Zugriffsregel mit `.biometryCurrentSet` oder `.devicePasscode`. An vorhandene Einträge denken (neu speichern). Änderungen zeigen.
+
+  og_biometrie:
+    treffer:
+      - {werkzeug: opengrep, regel: "(^|\\.)ios_biometric_(acl|bool)$"}
+    titel: Anmeldung per Face ID oder Touch ID lässt sich umgehen
+    risiko: >-
+      Die App fragt Face ID oder Touch ID nur als Ja oder Nein ab oder erlaubt neu hinzugefügte Gesichter und Finger. Auf
+      einem manipulierten Gerät lässt sich das Ja fälschen, oder wer den Gerätecode kennt, fügt eigene Biometrie hinzu.
+    vorschlag: "Geheime Daten im Schlüsselbund mit der Zugriffsregel `.biometryCurrentSet` speichern statt nur `evaluatePolicy` abzufragen."
+    aufwand: mittel
+    fix: >-
+      Im Projekt `{repo}`, {orte}: Opengrep meldet {regeln}. Zeige mir, was die Biometrie schützt. Stelle so um, dass das
+      Geheimnis im Schlüsselbund mit `SecAccessControl` und `.biometryCurrentSet` liegt und nur nach erfolgreicher Prüfung
+      gelesen werden kann. Änderungen zeigen und auf einem Gerät testen.
+
+  og_sql_app:
+    treffer:
+      - {werkzeug: opengrep, regel: "(^|\\.)(android_kotlin_sql_raw_query|sqlite_injection)$"}
+    titel: App setzt Datenbank-Abfragen selbst zusammen
+    risiko: >-
+      Die App schickt eine selbst gebaute SQL-Abfrage an ihre Datenbank (`rawQuery`, `execSQL`). Steckt darin Text von außen
+      (Eingabe, Link, Server-Antwort), kann er die Abfrage verändern. Feste Abfragen ohne fremde Werte sind harmlos.
+    vorschlag: "Platzhalter `?` mit Argument-Liste benutzen oder die Abfrage-Methoden von Room bzw. `query()`."
+    aufwand: klein
+    fix: >-
+      Im Projekt `{repo}`, {orte}: Opengrep meldet {regeln}. Zeige mir je Abfrage, ob Werte hineingeklebt werden. Wenn ja:
+      auf Platzhalter `?` mit `selectionArgs` bzw. `bindArgs` umstellen. Feste Abfragen nennen, damit der Besitzer sie
+      akzeptieren kann. Änderungen zeigen, dann `werkzeuge/pruefen {projekt}`.
+
+  og_pending_intent:
+    treffer:
+      - {werkzeug: opengrep, regel: "(^|\\.)(android_kotlin_pending_intent_not_immutable|android_pending_intent_not_immutable)$"}
+    titel: PendingIntent ohne FLAG_IMMUTABLE
+    risiko: >-
+      Die App gibt anderen Apps einen PendingIntent (zum Beispiel für eine Benachrichtigung), den diese verändern dürfen. Eine
+      bösartige App könnte damit Aktionen mit den Rechten dieser App auslösen. Ab Android 12 ist die Angabe ohnehin Pflicht.
+    vorschlag: "`PendingIntent.FLAG_IMMUTABLE` setzen; `FLAG_MUTABLE` nur, wo es nötig ist, dann mit festem Ziel im Intent."
+    aufwand: klein
+    fix: >-
+      Im Projekt `{repo}`, {orte}: Opengrep meldet {regeln}. Ergänze bei jedem `PendingIntent.get…` das Flag
+      `PendingIntent.FLAG_IMMUTABLE`. Wo die App eine Antwort im Intent braucht (zum Beispiel Antwort aus der Benachrichtigung),
+      `FLAG_MUTABLE` mit festem Ziel (`setClass`/`setPackage`). Änderungen zeigen und die App testen.
+
+  og_webview:
+    treffer:
+      - {werkzeug: opengrep, regel: "(^|\\.)(android_kotlin_webview\\w*|webview_\\w+|android_(kotlin_)?deeplink_to_webview|ignore_ssl_certificate_errors)$"}
+    titel: WebView mit riskanter Einstellung
+    risiko: >-
+      Die App zeigt Webseiten in einem WebView mit einer riskanten Einstellung (Brücke zu App-Funktionen, Dateizugriff,
+      Fehlersuche, gemischte Inhalte, Adressen aus Links). Lädt es fremde Seiten, können diese Daten der App lesen oder Funktionen auslösen.
+    vorschlag: "Nur eigene `https://`-Seiten laden; Dateizugriff und Fehlersuche in Release aus; Brücke nur für eigene Seiten."
+    aufwand: mittel
+    fix: >-
+      Im Projekt `{repo}`, {orte}: Opengrep meldet {regeln}. Zeige mir, welche Seiten das WebView lädt. Dann: nur eigene
+      `https://`-Adressen zulassen, `setAllowFileAccess(false)`, Fehlersuche nur im Debug-Build, keine gemischten Inhalte,
+      Zertifikatsfehler nie übergehen, `addJavascriptInterface` nur für eigene Seiten. Änderungen zeigen und die App testen.
+
+  og_world_readable:
+    treffer:
+      - {werkzeug: opengrep, regel: "(^|\\.)(android_kotlin_)?world_readable$"}
+    titel: Datei ist für alle Apps lesbar
+    risiko: >-
+      Die App legt eine Datei mit `MODE_WORLD_READABLE` an. Jede andere App auf dem Gerät kann sie lesen. Neue
+      Android-Versionen verbieten das, auf älteren Geräten liegen die Daten offen.
+    vorschlag: "`MODE_PRIVATE` benutzen; zum Teilen einen FileProvider mit Lese-Erlaubnis nur für die eine Datei."
+    aufwand: klein
+    fix: >-
+      Im Projekt `{repo}`, {orte}: Opengrep meldet {regeln}. Ersetze `MODE_WORLD_READABLE` bzw. `MODE_WORLD_WRITEABLE`
+      durch `MODE_PRIVATE`. Muss eine andere App die Datei lesen, einen `FileProvider` mit `FLAG_GRANT_READ_URI_PERMISSION`
+      benutzen. Änderungen zeigen und die App testen.
+
+  og_regex_dos:
+    treffer:
+      - {werkzeug: opengrep, regel: "(^|\\.)regex_dos$"}
+    titel: Suchmuster kann an bösen Eingaben hängen bleiben
+    risiko: >-
+      Ein Suchmuster (regulärer Ausdruck) prüft Eingaben von außen und ist so gebaut, dass bestimmte Texte die Prüfung sehr
+      lange dauern lassen. Ein Angreifer kann so den Server mit wenigen Anfragen auslasten.
+    vorschlag: "Eingaben vorher in der Länge begrenzen und verschachtelte Wiederholungen wie `(a+)+` vermeiden."
+    aufwand: klein
+    fix: >-
+      Im Projekt `{repo}`, {orte}: Opengrep meldet {regeln}. Zeige mir das Muster und erkläre, welche Eingabe es langsam macht.
+      Begrenze die Länge der Eingabe vor der Prüfung und schreibe das Muster ohne verschachtelte Wiederholungen um. Einen Test
+      mit einer langen bösen Eingabe ergänzen. Änderungen zeigen.
+
+  og_weiterleitung:
+    treffer:
+      - {werkzeug: opengrep, regel: "(^|\\.)express_open_redirect2?$"}
+    titel: Weiterleitung an eine Adresse aus der Anfrage
+    risiko: >-
+      Der Server leitet auf eine Adresse weiter, die aus der Anfrage stammt. Ein Angreifer kann Links bauen, die mit deiner
+      Adresse beginnen, aber auf eine fremde Seite führen, etwa auf eine gefälschte Anmeldeseite.
+    vorschlag: "Nur relative Pfade oder Adressen aus einer festen Liste als Ziel erlauben."
+    aufwand: klein
+    fix: >-
+      Im Projekt `{repo}`, {orte}: Opengrep meldet {regeln}. Prüfe das Ziel der Weiterleitung vor dem Senden: nur Pfade, die
+      mit einem einzelnen `/` beginnen, oder Adressen aus einer festen Liste; sonst auf die Startseite. Einen Test mit
+      `//fremd.example` ergänzen. Änderungen zeigen.
 
   # ------------------------------------------------------------ Geheimnisse
   geheimnis_verlauf:
@@ -444,6 +706,30 @@ arten:
       `X-Frame-Options: DENY`, `Permissions-Policy: camera=(), microphone=(), geolocation=()`. Zuerst auf einer
       Testkopie prüfen, ob die Seite noch funktioniert. Änderungen zeigen.
 
+  platzhalterseite:
+    # Platzhalterseite des Hosters statt der eigenen Seite: nur Hinweis (AP-SEC12b Teil D)
+    treffer:
+      - {werkzeug: sri, regel: "platzhalterseite", schwere: hinweis}
+    titel: "Platzhalterseite des Hosters ({ziel})"
+    risiko: >-
+      Unter der Domain liegt noch die Seite, die der Hoster vor dem ersten Hochladen zeigt. Deren Skripte kommen
+      vom Hoster. Das ist kein Mangel deiner eigenen Seite; Besucher sehen nur noch nicht deine Inhalte.
+    vorschlag: "Prüfen, ob die eigene Seite hochgeladen ist; danach prüft Riegel sie wie üblich."
+    aufwand: klein
+    fix: "Für `{ziel}`: nachsehen, ob die eigene Seite beim Hoster liegt und die Domain darauf zeigt. Nichts ändern ohne Rückfrage."
+
+  ios_signatur_archiv:
+    # Xcode-Archiv vor dem Export oder Entwicklungs-Build ohne Signatur: nur Hinweis (AP-SEC12b Teil A)
+    treffer:
+      - {werkzeug: ios-pruefung, regel: "signatur-archiv"}
+    titel: iPhone-Archiv noch nicht signiert (normal vor dem Hochladen)
+    risiko: >-
+      Geprüft wurde ein Archiv vor dem Export oder ein Entwicklungs-Build. Xcode signiert erst beim Export, Apple prüft
+      die Signatur beim Hochladen. Für die geprüfte Datei ist das kein Mangel.
+    vorschlag: "Nichts zu tun. Wer die ausgelieferte App prüfen will, nimmt die exportierte, signierte `.ipa` (`--app App.ipa`)."
+    aufwand: klein
+    fix: "Nichts ändern. Wenn gewünscht, die exportierte `.ipa` mit `werkzeuge/pruefen {projekt} --app <Datei>.ipa` prüfen."
+
   fremde_skripte:
     treffer:
       - {werkzeug: sri}
@@ -536,7 +822,7 @@ arten:
   # ------------------------------------------------------------ App
   app_exportiert:
     treffer:
-      - {werkzeug: manifest-pruefung, regel: "exportiert|provider-uri"}
+      - {werkzeug: manifest-pruefung, regel: "export|provider-uri"}
       - {werkzeug: mobsf, regel: "exported|export"}
     titel: Teile der Android-App sind für andere Apps offen
     risiko: >-
@@ -548,9 +834,9 @@ arten:
 
   app_klartext:
     treffer:
-      - {werkzeug: manifest-pruefung, regel: "klartext"}
+      - {werkzeug: manifest-pruefung, regel: "klartext|clear_text"}
       - {werkzeug: ios-pruefung, regel: "ats-"}
-      - {werkzeug: mobsf, regel: "cleartext|ats"}
+      - {werkzeug: mobsf, regel: "cleartext|clear_text|ats"}
     titel: App erlaubt unverschlüsselte Verbindungen
     risiko: >-
       Die App darf Daten ohne Verschlüsselung senden. Im selben WLAN kann jemand mitlesen oder Antworten fälschen.
@@ -564,9 +850,9 @@ arten:
 
   app_debug:
     treffer:
-      - {werkzeug: manifest-pruefung, regel: "debuggable|test-only"}
+      - {werkzeug: manifest-pruefung, regel: "debuggable|test-only|test_mode"}
       - {werkzeug: ios-pruefung, regel: "get-task-allow|push-entwicklung"}
-      - {werkzeug: mobsf, regel: "debug"}
+      - {werkzeug: mobsf, regel: "debug|test_mode"}
     titel: App ist als Testfassung gebaut
     risiko: >-
       Die Release-Datei ist für die Fehlersuche eingestellt. Damit kann man sich auf jedem Gerät an die laufende
@@ -578,6 +864,19 @@ arten:
     fix_android: "Im Build der App ({orte}): für die Release-Fassung `debuggable` bzw. `testOnly` entfernen (Build-Typ `release`). Nichts selbst hochladen. Änderungen zeigen."
     vorschlag_ios: "Die Release-Fassung mit dem Verteilungs-Profil archivieren."
     fix_ios: "Im Build der App ({orte}): mit dem Verteilungs-Profil archivieren (kein `get-task-allow`, `aps-environment` = production). Nichts selbst hochladen. Änderungen zeigen."
+
+  app_sicherung_begrenzt:
+    # allowBackup an, aber mit eigenen Regeln (dataExtractionRules, fullBackupContent): nur Hinweis (AP-SEC12b Teil E)
+    treffer:
+      - {werkzeug: manifest-pruefung, regel: "backup", schwere: hinweis}
+      - {werkzeug: mobsf, regel: "backup", schwere: hinweis}
+    titel: App-Sicherung ist an, aber durch eigene Regeln begrenzt
+    risiko: >-
+      Die App erlaubt Sicherungen, legt aber selbst fest, welche Dateien hinein dürfen. Das ist eine bewusste
+      Einstellung. Es bleibt nur zu prüfen, ob die Regeln Anmeldedaten, Schlüssel und private Daten ausschließen.
+    vorschlag: "Die Regeln in `dataExtractionRules` bzw. `fullBackupContent` einmal durchsehen; heikle Dateien ausschließen."
+    aufwand: klein
+    fix: "In der App ({orte}): die Datei aus `android:dataExtractionRules` (und `android:fullBackupContent` für ältere Android-Versionen) lesen und prüfen, ob Anmeldung, Schlüssel und Datenbank mit privaten Daten ausgeschlossen sind. Nur zeigen, was fehlt; nichts ändern ohne Rückfrage."
 
   app_sicherung:
     treffer:
@@ -854,8 +1153,8 @@ texte:
         der Stufe; mit einer App käme in der vollen Stufe MobSF dazu.
       v2: Gleicher Ordner und gleiche Einstellung, Docker abgeschaltet (`--ohne-docker`). Mit einer App käme in der vollen Stufe MobSF dazu.
       v3: Git-Ablage auf dem eigenen Rechner (`file://`). Die GitHub-Einstellungen sind eine ERFUNDENE Beispiel-Antwort.
-      v4: Kleiner Server nur auf 127.0.0.1, nur für diesen Lauf. Kein Code angegeben.
-      v5: Ein von Hand angelegtes, erfundenes iPhone-Archiv (nichts gebaut, nichts signiert). Kein Code angegeben.
+      v4: Kleiner Server nur auf 127.0.0.1, nur für diesen Lauf. Kein Code angegeben, die Note gilt nur für die Website.
+      v5: Ein von Hand angelegtes, erfundenes iPhone-Archiv (nichts gebaut, nichts signiert). Kein Code angegeben, die Note gilt nur für die App; die fehlende Signatur ist bei einem Archiv nur ein Hinweis.
       v6: Betterleaks fehlt absichtlich. Note mit „unvollständig“.
   bericht:
     status_heute_zuerst: weiter offen (heute zuerst gefunden)
@@ -939,8 +1238,10 @@ texte:
       akzeptieren_aufgehoben: Akzeptieren aufgehoben, Stelle geändert ({lauf})
       wieder: wieder aufgetaucht ({lauf})
       behoben: behoben erkannt ({lauf})
+      stelle_behoben: 'behoben erkannt für `{ziel}` ({lauf}); die Karte bleibt offen, solange ein anderes Ziel betroffen ist'
       neu: neu gefunden ({lauf})
       akzeptiert: 'bewusst akzeptiert: {begruendung}'
+      extern: 'extern bestätigt am {datum}: {beleg}'
     neu_pruefen_akzeptiert: 'Neu prüfen: Die Stelle hat sich seit dem Akzeptieren geändert; die Begründung gilt dafür nicht mehr.'
     neu_pruefen_neu: 'Neu prüfen: {gruende}. Die Stelle hat sich geändert, ist verschoben oder neu; die frühere Einordnung gilt dafür nicht mehr.'
     behoben_beleg: Nicht mehr gefunden im {lauf}
@@ -968,9 +1269,12 @@ texte:
     guarddog_beleg: 'GuardDog, {paket}: {regeln}.'
     guarddog_ausnahme: '`{regel}` ist sonst doppeldeutig, hier eindeutig: Die gemeldete Stelle liest {grund}.'
     kleingedruckt_allgemein: 'Allgemeiner Baustein: für diese Regel gibt es noch keine eigene Erklärung.'
+    kleingedruckt_meldung: 'Allgemeiner Baustein: „Was kann passieren“ gibt die Meldung der Regel wieder, gekürzt und nicht von Hand geprüft.'
     behoben_von_unbekannt: nicht bekannt
     ohne_begruendung: (ohne Begründung)
     akzeptiert_am: '{begruendung} (am {datum})'
+    extern_marke: ' (extern bestätigt)'
+    extern_wie: 'Extern bestätigt am {datum} (nur in einer Konsole sichtbar, Riegel sieht es nicht selbst): {beleg}'
     stand_ordner: '`{name}` lokaler Ordner `{ordner}`, kopiert {zeit} (Stand unbekannt, nicht aus einem Git-Dienst geholt)'
     stand_git: '`{name}` Git-Adresse, {zweig} @ {commit}'
     stand_github: '`{name}` {zweig} @ {commit}'
@@ -1126,6 +1430,7 @@ texte:
       aenderungen: Änderungen in diesem Lauf
       keine: keine
       behoben: 'Behoben erkannt: {ids}'
+      stelle_behoben: '{id} behoben für {behoben}, weiter offen für {offen}'
       weiter_offen: 'Weiter offen (wieder gefunden): {ids}'
       neu: 'Neu: {ids}'
       neu_pruefen: 'Neu prüfen (Einordnung gilt nicht mehr für die Stelle): {ids}'
@@ -1152,6 +1457,16 @@ texte:
     titel: Sicherheitsbericht {projekt}
     ergebnis: Note {note}{zusatz}. {satz}
     ergebnis_ohne_code: ' (Code nicht geprüft)'
+    ergebnis_bereich: '{text}. {satz}'
+    bereich_note: 'Note für {bereiche}: {note}, Code nicht geprüft'
+    note_bereich:
+      website: die Website
+      app: die App
+      website_app: Website und App
+    note_bereich_kurz:
+      website: nur Website
+      app: nur App
+      website_app: Website und App
     teil_lauf: 'Teil-Lauf: nur {teile} geprüft, keine Note.'
     teil_lauf_unvollstaendig: 'Dazu unvollständig: ein Werkzeug ist ausgefallen.'
     teil_lauf_hinweis: 'Die Gesamtnote kommt nur aus einem vollen Lauf (ohne --teile); dessen Bericht bleibt unverändert.'
@@ -1199,6 +1514,7 @@ texte:
       zahl: '{titel} ({n})'
       begruendung: ' – Begründung: {text}'
       behoben_am: ' – behoben am {datum}'
+      extern: ' – extern bestätigt am {datum}: {beleg}'
       github: GitHub-Einstellungen (nur gelesen)
       auto: Kein Befund (automatisch eingeordnet) ({meldungen}, {stellen})
       meldungen:
@@ -1213,6 +1529,7 @@ texte:
     von: Von der PL Sicherheit an die {pl}. Nur Änderungen seit dem letzten Stand. Keine Geheimnisse.
     pruefstand: 'Prüfstand: {stand}'
     bestaetigt: Als behoben bestätigt
+    stelle_behoben: '- **{id}** {titel}: behoben für {behoben}; weiter offen für {offen}'
     weiter_offen: Noch gefunden (weiter offen)
     widerspruch: Widerspruch zur Meldung der PL
     widerspruch_eintrag: '- **{id}**: laut PL erledigt, im Lauf aber noch gefunden.'
@@ -1290,6 +1607,11 @@ texte:
     stufe:
       Grundstufe: Grundstufe
       volle Stufe: Volle Stufe
+  extern:
+    datum: 'Datum „{datum}“ nicht lesbar; bitte als JJJJ-MM-TT oder TT.MM.JJJJ.'
+    beleg_fehlt: 'Bitte einen Beleg angeben (mindestens ein kurzer Satz, wo es sichtbar ist), zum Beispiel: werkzeuge/pruefen {projekt} --extern-bestaetigt {kennung} "Einschränkung in der Konsole des Anbieters, Bildschirmfoto vom Besitzer" 2026-12-04'
+    status: '{kennung} hat den Status „{status}“; extern bestätigen geht nur bei neu oder offen.'
+    ok: '{kennung} ist extern bestätigt ({datum}): {beleg}. Zählt wie behoben, im Bericht als „extern bestätigt“ gekennzeichnet.'
   akzeptieren:
     begruendung_fehlt: 'Bitte eine Begründung angeben (mindestens ein kurzer Satz), zum Beispiel: werkzeuge/pruefen {projekt} --akzeptieren {kennung} "Nur im Testordner, wird nie ausgeliefert"'
     keine_liste: 'Keine Befundliste: berichte/{projekt}/befunde.json. Erst einmal werkzeuge/pruefen {projekt} laufen lassen.'
@@ -1360,6 +1682,8 @@ texte:
     ordner_fehlt: 'Ordner nicht gefunden: {pfad}'
     datei_fehlt: 'Datei nicht gefunden: {pfad}'
     konfig_fehlt: 'Einstellungsdatei fehlt: konfig/{projekt}.yaml (Name und --ordner, --git, --website oder --app genügen, dann wird eine minimale Einstellung angelegt).'
+    konfig_anlegen: 'Für „{projekt}“ gibt es noch keine Einstellungsdatei. Riegel legt sie jetzt an: {pfad} (im Riegel-Ordner, nicht in deinem Projekt; der Projektname ist der Dateiname). Darin merkt sich Riegel Quelle und Ziele, damit der nächste Lauf ohne Angaben geht und die Befunde vergleichbar bleiben.'
+    app_endung: '--app nimmt eine Android-Datei (.aab oder .apk) oder eine iPhone-Datei (.ipa oder den Ordner .xcarchive): {pfad}'
     konfig_angelegt: 'Minimale Einstellungsdatei angelegt: konfig/{projekt}.yaml'
     nichts: 'Nichts zu prüfen: keine Code-Quelle und kein Ziel (--ordner, --git, --website, --app).'
     ki: KI-Stellen (nur Muster, ohne KI) …
@@ -1372,6 +1696,11 @@ texte:
     warnung: '  WARNUNG: {text}'
     app_voll: App … (volle Stufe mit MobSF)
     app_grund: 'App … (Grundstufe, ohne MobSF: {grund})'
+    github_aus_git: 'GitHub-Einstellungen: aus der Git-Adresse abgeleitet ({repo}), nur lesen.'
+    github_aus_origin: 'GitHub-Einstellungen: aus der Adresse von origin im Ordner abgeleitet ({repo}), nur lesen.'
+    github_ohne_kein_git: 'GitHub-Einstellungen entfallen für {name}: Der Ordner ist kein Git-Repo, also gibt es keine GitHub-Adresse. Einschalten: in konfig/{projekt}.yaml die Zeile `github_einstellungen: [BESITZER/NAME]` eintragen.'
+    github_ohne_kein_origin: 'GitHub-Einstellungen entfallen für {name}: Das Git-Repo hat kein origin. Einschalten: origin auf GitHub setzen oder in konfig/{projekt}.yaml `github_einstellungen: [BESITZER/NAME]` eintragen.'
+    github_ohne_anderer_dienst: 'GitHub-Einstellungen entfallen für {name}: Die Git-Adresse zeigt nicht auf GitHub. Liegt eine Kopie auf GitHub: in konfig/{projekt}.yaml `github_einstellungen: [BESITZER/NAME]` eintragen.'
     github_attrappe: 'GitHub-Einstellungen: ERFUNDENE Antwort aus einer Beispieldatei (kein Zugriff auf GitHub) …'
     github: GitHub-Einstellungen (nur lesen) …
     unvollstaendig: 'UNVOLLSTÄNDIG: Diese Werkzeuge sind ausgefallen, die Note kann besser aussehen, als es ist:'
@@ -1382,6 +1711,7 @@ texte:
       mehr: '{n} Stellen'
     bauen_fehler: 'Bericht bauen fehlgeschlagen: {text}'
     fertig: 'Fertig. Note {note} ({stufe}). Behoben: {behoben}; neu: {neu}; weiter offen: {offen}.'
+    fertig_bereich: 'Fertig. {text} ({stufe}). Behoben: {behoben}; neu: {neu}; weiter offen: {offen}.'
     fertig_teil: 'Fertig. {text} Behoben: {behoben}; neu: {neu}; weiter offen: {offen}. Der letzte volle Bericht bleibt unverändert.'
   hilfe:
     beschreibung: 'Prueft ein Projekt anhand von konfig/<projekt>.yaml (ohne KI): Code, Websites und Server (nur passiv), App (MobSF nur bei geaendertem Release).'
@@ -1398,6 +1728,9 @@ texte:
     akzeptieren: einen offenen Befund bewusst annehmen, mit Begründung (Pflicht) und Datum; kein Lauf. Zählt dann nicht zur Note; ändert sich die Stelle, wird er wieder offen („neu prüfen“)
     akzeptieren_kennung: KENNUNG
     akzeptieren_begruendung: BEGRÜNDUNG
+    extern_bestaetigt: 'einen Fix bestätigen, den Riegel nicht sehen kann (nur in einer Konsole sichtbar), mit Beleg und Datum (Pflicht); kein Lauf. Zählt wie behoben, im Bericht als „extern bestätigt“'
+    extern_beleg: BELEG
+    extern_datum: DATUM
     plakette: nach dem Lauf eine freiwillige Plakette erzeugen (SVG, PNG, Text) in berichte/<projekt>/plakette/; nicht bei „unvollständig“
     belegt_ordner: 'nur für einen gemeinsam genutzten Rechner: Ordner mit mac_belegt.txt und mac_warteliste.txt (Standard: aus; dauerhaft über belegt_ordner in konfig/lokal.yaml, siehe ANLEITUNG „Gemeinsamer Rechner“)'
     belegt_name: "Name in der Belegt-Zeile (Standard: Name des Riegel-Ordners)"
@@ -1410,7 +1743,7 @@ texte:
     zweig: 'mit --git: Zweig (Standard: der Standardzweig des Dienstes)'
     website: Website oder Server nur passiv prüfen (mehrfach); ohne Code-Quelle ist der Bericht „Code nicht geprüft“
     eigene_domains: 'mit --website: du bestätigst, dass die Domains dir gehören (sonst läuft der Außen-Teil nicht)'
-    app: Android-Bundle oder -APK (.aab) prüfen, ohne Code-Quelle
+    app: 'App-Datei prüfen, ohne Code-Quelle: Android .aab oder .apk, iPhone .ipa oder .xcarchive'
     funde_json: alle Roh-Funde (ohne Werte) und die automatisch eingeordneten als JSON ablegen
     steckbrief: Steckbrief und eigene Fälle (AP-SEC5c, ohne KI, ohne Netz außer der Kopie von GitHub)
     einrichten: 'Einrichtungs-Assistent: KI-Stellen erkennen, Steckbrief vorschlagen'
@@ -1691,12 +2024,14 @@ texte:
       B02: "Lokales Bau-Werkzeug baut SQL aus festen eigenen Listen (Tabellen- und Spaltennamen), keine Eingabe von außen; wird nicht ausgeliefert."
       B03: "Bau-Prüfwerkzeug: Ausdrücke und Pfade entstehen aus eigenen Listen und Dateien im Repo, nicht aus Eingaben von außen; wird nicht ausgeliefert."
       B04: "Lokales Hilfsskript (Abruf fester Adressen, Aufruf eigener Programme, Prüfsummen zum Vergleich); keine Eingabe von außen und nicht ausgeliefert."
+      B05: "Ausgabe in einem Werkzeug für den Rechner (zum Beispiel Upload- oder Prüfskript), nicht in der App auf dem Gerät; Handy-Protokolle sind hier nicht betroffen."
       I01: "Reine Informationsregel: AES-GCM wird nur erkannt, damit man prüft, ob der Startwert nie doppelt benutzt wird. Meldet keine Schwachstelle."
       I02: "Nur Stil in GitHub-Ablaeufen (Ablauf ohne Anzeigenamen, Rechte ohne Kommentar). Keine Wirkung auf die Sicherheit."
       I03: "MobSF weist bei jeder App mit aelterem Mindest-Android darauf hin. Betrifft die Wahl der Mindestversion, keine Schwachstelle der App selbst."
       I04: "Standard bei einem Xcode-Archiv: übliche Suchpfade von Xcode; die Verschlüsselung setzt Apple erst beim Vertrieb. Keine Schwachstelle."
       T01: "Treffer steht in einer Testdatei oder in Beispielen; nicht im ausgelieferten Paket, Testdaten sind erfunden."
       T02: "Manifest der Testfassung (debug oder Test); nicht im Store-Paket."
+      T03: "Treffer steht nur in einem Test (zum Beispiel Gerätetest mit lokalem Testserver und Wegwerf-Zertifikat); Tests sind nicht im ausgelieferten Paket. Steht dieselbe Regel im App-Code, bleibt sie ein Befund."
       F01: "Die Prüfung hat das Manifest gelesen: jede exportierte Aktivität ist eine Start-Aktivität (Intent MAIN); kein exportierter Dienst, Empfänger oder Provider. Eine Start-Aktivität muss exportiert sein."
       F02: "Die Prüfung hat die Zeile gelesen: es ist ein <link rel=\"canonical\">, das nichts lädt. Subresource Integrity gilt nur für geladene Skripte und Stylesheets."
       F03: "Standard-Komponente von AndroidX, geschützt mit der Berechtigung DUMP; wird von Google-Werkzeugen aufgerufen."
@@ -1773,8 +2108,12 @@ texte:
     w_bundletool_manifest: bundletool (nur Manifest lesen)
     z_manifest_gelesen: Manifest gelesen mit
     manifest_nicht_lesbar: 'Manifest nicht lesbar: {grund}'
-    z_ohne_java: Ohne Java
-    ohne_java: 'bundletool nicht benutzt: es entfällt nur die APK aus dem Bundle (nicht nötig für die Grundstufe)'
+    z_manifest_bundletool: bundletool für das Manifest
+    manifest_ohne_java: 'nicht benutzt, weil Java fehlt; Manifest mit dem eigenen Leser gelesen (gleiches Ergebnis)'
+    manifest_ohne_bundletool: 'nicht benutzt, weil bundletool fehlt oder die Prüfsumme nicht stimmt; Manifest mit dem eigenen Leser gelesen'
+    manifest_bundletool_fehler: 'dump manifest ging nicht; Manifest mit dem eigenen Leser gelesen'
+    z_manifest_abgleich: Eigene Manifest-Prüfung neben MobSF
+    manifest_abgleich_wert: '{eigene} zusätzliche Meldungen, {doppelt} schon von MobSF gemeldet (nur einmal gezählt)'
     z_stufe: Stufe
     stufe_grund: 'Grundstufe, ohne MobSF (kein Docker): Betterleaks über das Bundle, Manifest, Bibliotheken aus dem Paket'
     bundletool_fehlt: bundletool fehlt oder Prüfsumme stimmt nicht
@@ -1807,6 +2146,7 @@ texte:
     zu_gross: Manifest zu groß
     kein_manifest: Im Paket steht kein AndroidManifest.xml
     doctype: Manifest-Text mit DOCTYPE abgelehnt
+    xml_kaputt: 'Manifest-Text ist kein gültiges XML ({grund})'
     z_app: App
     z_app_wert: '{paket}, Version {version} (Code {code}), Ziel-SDK {ziel}, Mindest-SDK {min}'
     z_berechtigungen: Berechtigungen
@@ -1825,6 +2165,8 @@ texte:
     aus: aus
     nicht_gesetzt: 'nicht gesetzt (Standard: an)'
     eigene_regeln: ', eigene Regeln vorhanden'
+    backup: 'allowBackup ist an: Daten der App landen in Geräte- und Cloud-Sicherungen, auch Anmeldedaten, wenn sie nicht ausgeschlossen sind.'
+    backup_regeln: 'allowBackup ist an, aber die App hat eigene Regeln (dataExtractionRules oder fullBackupContent), die die Sicherung begrenzen. Nur prüfen, ob heikle Dateien ausgeschlossen sind.'
     provider_uri: Provider {name} ist exportiert und vergibt Uri-Rechte ohne Berechtigung.
     art:
       activity: Aktivität
@@ -1833,7 +2175,7 @@ texte:
       provider: Provider
     exportiert: '{art} {name} ist exportiert und nicht durch eine Berechtigung geschützt (jede andere App auf dem Gerät kann sie ansprechen).'
     z_exportiert: Exportierte Komponenten
-    exportiert_wert: '{export} (davon Start-Aktivität oder Web-Links: erlaubt und nicht gemeldet; ohne Schutz gemeldet: {n})'
+    exportiert_wert: '{export} (Aktivitäten {aktivitaeten}, Dienste {dienste}, Empfänger {empfaenger}, Provider {provider}; Start-Aktivität und Web-Links sind erlaubt und nicht gemeldet; ohne Schutz gemeldet: {n})'
     z_manifest_netz: Manifest und Netzwerk
     meldungen:
       eins: '{n} Meldung (eigene Leichtprüfung, ohne MobSF)'
@@ -1917,6 +2259,16 @@ texte:
     nicht_lesbar: nicht lesbar
     openssl_fehlt: ' (openssl fehlt)'
     kein_zertifikat: kein Zertifikat im Profil
+    ipa_nicht_lesbar: 'iPhone-Prüfung übersprungen: .ipa nicht lesbar ({fehler}).'
+    ipa_ohne_app: in der .ipa steht nicht genau eine App unter Payload/
+    ipa_pfad: 'ungültiger Pfad in der .ipa: {pfad}'
+    ipa_zu_gross: .ipa entpackt größer als 4 GB
+    z_signatur: Signatur
+    signatur_da: signiert (Xcode-Export)
+    signatur_fehlt_archiv: 'noch nicht signiert: Xcode-Archiv vor dem Export (normal, kein Befund)'
+    signatur_fehlt_ipa: 'nicht signiert: Entwicklungs-Build oder .ipa ohne Signatur (kein Befund)'
+    signatur_archiv_archiv: 'Archiv vor dem Hochladen: Das Xcode-Archiv ist noch nicht signiert. Das ist normal, Xcode signiert beim Export, und Apple prüft die Signatur beim Hochladen. Kein Befund.'
+    signatur_archiv_ipa: 'Diese .ipa ist nicht signiert (zum Beispiel ein Entwicklungs-Build). Für den App Store signiert Xcode beim Export, Apple prüft die Signatur beim Hochladen. Kein Befund.'
     ohne_archiv: 'iPhone-Prüfung übersprungen: kein `release_ios` in der Einstellungsdatei.'
     archiv_nicht_gefunden: 'iPhone-Prüfung übersprungen: Archiv aus der Einstellungsdatei nicht gefunden (nicht gebaut, nichts angefasst).'
     archiv_fehlt: iPhone-Archiv fehlt
@@ -1983,6 +2335,7 @@ texte:
     vollstaendig: vollständig
     fehlt: 'fehlt: {liste}'
     sri_fund: fremdes {art} von {ursprung} ohne `integrity`
+    sri_platzhalter: 'Unter der Domain liegt offenbar noch die Platzhalterseite des Hosters (Skripte oder Stylesheets von {ursprung}). Das ist kein Mangel deiner eigenen Seite. Ist deine Seite schon hochgeladen? Sobald sie dort liegt, prüft Riegel sie wie üblich.'
     z_sri: Fremde Skripte (Subresource Integrity)
     sri_keine: keine fremden Skripte ohne `integrity`
     abruf_fehler_typ: Abruf fehlgeschlagen ({typ})
@@ -2043,8 +2396,17 @@ texte:
     fehler_http: 'Der Dienst hat mit Fehler {code} geantwortet'
     fehler_zeit: Zeitüberschreitung, der Dienst hat nicht rechtzeitig geantwortet
     fehler_netz: Dienst nicht erreichbar (Netz oder Name)
-    fehler_antwort: Antwort des Dienstes nicht lesbar
+    fehler_antwort: unerwartete Antwort des Dienstes (nicht lesbar)
     fehler_sonst: 'unerwarteter Fehler ({typ})'
+    fehler_name: Name lässt sich nicht auflösen (DNS kennt die Adresse nicht)
+    fehler_abgelehnt: Verbindung abgelehnt (Port geschlossen oder Dienst aus)
+    fehler_verbindung: keine Verbindung zum Server (abgelehnt, gesperrt oder Server aus)
+    fehler_tls: kein TLS auf diesem Port oder TLS-Handshake fehlgeschlagen
+    fehler_zertifikat: 'Zertifikat nicht gültig ({grund})'
+    fehler_dns: 'DNS-Abfrage fehlgeschlagen (dig Exitcode {code})'
+    fehler_programm: 'Programm `{name}` fehlt auf diesem Rechner'
+    fehler_testssl_exit: 'testssl.sh hat ohne Ergebnis aufgehört (Exitcode {code}), Ursache in der Ausgabe nicht erkennbar'
+    fehler_testssl_meldung: 'testssl.sh meldet: {text}'
     rdap_kein_ablauf: kein Ablaufdatum in der RDAP-Antwort
     domain_fund:
       eins: Domain läuft am {datum} ab ({n} Tag)
@@ -2121,12 +2483,14 @@ texte:
       projekt: im Projekt
       naehe_ausser: in der Nähe, aber nicht in der Funktion
       naehe_datei: in der Nähe (Aufruf auf Dateiebene)
+      einstellung: in einer Einstellungsdatei
     anbieter:
       lokal_bibliothek: Lokales Modell (Bibliothek)
       lokal_http: Lokales Modell (OpenAI-kompatibel, HTTP)
       kompatibel_unbekannt: OpenAI-kompatibel (Anbieter nicht erkennbar)
       ollama: Ollama (lokal)
     beleg:
+      einstellung: "{ort} (Einstellungsdatei): `{text}` = {wert}"
       werkzeuge_leer: "{ort}: leere Werkzeugliste"
       opak_beispiel: Argumente des Aufrufs nicht lesbar (zum Beispiel **kwargs oder eine Variable)
       opak: Argumente des Aufrufs nicht lesbar
@@ -2225,6 +2589,7 @@ texte:
     fehlt_aufrufe: Aufrufe je Tag fehlen (`kosten.aufrufe_je_tag_hoechstens` oder `aufrufe_je_geraet_und_tag` mit `geraete_hoechstens`)
     tag_bremse: "**Schlimmster Tag: {betrag}** (harte Tagesbremse laut Steckbrief)."
     bremse_nicht_im_code: "Im Code wurde keine Kostenbremse erkannt: bitte nachsehen, ob die Bremse wirklich vor jedem Aufruf greift."
+    grenze_einstellung: "Grenze in einer Einstellungsdatei gefunden (nicht im Code): {orte}. Bitte prüfen, ob der Code sie vor jedem Aufruf liest."
     ohne_bremse: Ohne Bremse wären es nach den Grenzen höchstens {betrag}.
     satz_bremse: Tagesbremse laut Steckbrief
     tag_rechnung:

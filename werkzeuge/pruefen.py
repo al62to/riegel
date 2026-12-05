@@ -689,6 +689,70 @@ def datei_fehlt_treffer(muster: dict, repos: dict) -> bool:
     return bool(r and r.get("ok") and not (r["pfad"] / muster["datei"]).exists())
 
 
+AUSSEN = "aussen:"
+
+
+def aussen_fp(f: dict) -> str | None:
+    """AP-SEC12b F2: Fingerabdruck eines Außen-Funds = Ziel (Domain oder Host), Werkzeug und Regel. Damit wird eine Karte je
+    Ziel geführt (zum Beispiel DMARC bei zwei Domains: eine behoben, eine offen). Lesbar, ohne Geheimnis (Ziel steht schon im Muster)."""
+    repo = str(f.get("repo") or "")
+    if not repo.startswith(AUSSEN):
+        return None
+    return "|".join(["aussen", repo[len(AUSSEN):], str(f.get("werkzeug") or ""), str(f.get("regel") or "")])
+
+
+def aussen_stellen(b: dict, muster: list, treffer: list, laeufe: dict, vorher: str | None, heute: str, lauf_name: str,
+                   aenderungen: dict) -> None:
+    """AP-SEC12b F2: Stand je Ziel (`stellen_stand`: {ziel: offen|behoben}) für Karten mit Außen-Mustern.
+
+    Ein Ziel ist offen, wenn heute ein Fund für dieses Ziel passt; behoben, wenn die Prüfung für dieses Ziel gelaufen ist
+    und nichts passt; sonst (nicht geprüft) bleibt der alte Stand. Ältere Karten (vor AP-SEC12b, ohne `stellen_stand`) gelten
+    beim ersten Lauf für jedes Ziel ihrer Muster als offen, wenn die Karte offen war. Neu behobene Ziele einer weiter offenen
+    Karte stehen in aenderungen["stellen_behoben"], die übrigen offenen Ziele dieser Karte in aenderungen["stellen_offen"]."""
+    alt = b.get("stellen_stand") or {}
+    ziele = {str(m["repo"])[len(AUSSEN):] for m in muster if str(m.get("repo") or "").startswith(AUSSEN)}
+    ziele |= {str(f["repo"])[len(AUSSEN):] for f in treffer if str(f.get("repo") or "").startswith(AUSSEN)}
+    ziele |= set(alt)
+    if not ziele:
+        return
+    stand = {}
+    for z in sorted(ziele):
+        if any(f.get("repo") == AUSSEN + z for f in treffer):
+            stand[z] = "offen"
+            continue
+        ms = [dict(m, repo=AUSSEN + z) for m in muster
+              if m.get("typ") != "datei_fehlt" and (m.get("repo") == AUSSEN + z or not m.get("repo"))]
+        if ms and all(abgedeckt(m, {}, laeufe) for m in ms):
+            stand[z] = "behoben"
+        elif z in alt:
+            stand[z] = alt[z]
+    b["stellen_stand"] = stand
+    if b.get("status") not in ("neu", "offen"):
+        return   # ganze Karte behoben oder akzeptiert: steht schon in den Änderungen der Karte
+    war_offen = (lambda z: alt.get(z) == "offen") if alt else (lambda z: vorher in ("neu", "offen"))
+    neu_behoben = [z for z, s in stand.items() if s == "behoben" and war_offen(z)]
+    for z in neu_behoben:
+        aenderungen.setdefault("stellen_behoben", []).append((b["id"], z))
+        b.setdefault("verlauf", []).append({"datum": heute, "ereignis": T("bericht.verlauf.stelle_behoben", ziel=z, lauf=lauf_name)})
+    if neu_behoben:
+        aenderungen.setdefault("stellen_offen", []).extend((b["id"], z) for z, s in stand.items() if s == "offen")
+
+
+def stellen_je_karte(aend: dict) -> dict:
+    """AP-SEC12b F2: {id: (behobene Ziele, weiter offene Ziele)} für Karten, die nur an einem Teil ihrer Ziele behoben sind."""
+    out: dict = {}
+    for schl, i in (("stellen_behoben", 0), ("stellen_offen", 1)):
+        for kid, ziel in aend.get(schl) or []:
+            out.setdefault(kid, ([], []))[i].append(ziel)
+    return out
+
+
+def behoben_ids(aend: dict, code: bool = False) -> list:
+    """Behobene Karten und behobene Ziele einer weiter offenen Karte (AP-SEC12b F2), zum Beispiel `M3 (beispiel-eins.example)`."""
+    q = "`" if code else ""
+    return list(aend["behoben"]) + [f"{i} ({', '.join(q + z + q for z in b)})" for i, (b, _) in stellen_je_karte(aend).items() if b]
+
+
 GUARDDOG_BAUSTEINE = {"verdaechtiges_paket", "paket_schwaches_signal", "paket_bekannt", "paket_bekannt_eindeutig"}
 SIGNAL_NAME = ("schwach", "eindeutig", "doppeldeutig", "stark", "beleg")   # Anzeige: bericht.signal.<klasse>
 
@@ -772,6 +836,7 @@ def abgleichen(liste: dict, funde: list, repos: dict, laeufe: dict, heute: str, 
             b["zuletzt"] = heute
             b["lauf_treffer"] = len(treffer) + (1 if fehlt else 0)
             fps = [einordnung.fingerabdruck(f, repos) for f in treffer if einordnung.ist_code_stelle(f, repos)]
+            fps += [x for f in treffer if (x := aussen_fp(f))]   # AP-SEC12b F2: Außen-Funde mit Ziel im Fingerabdruck
             if fps:
                 b["stellen_fp"] = sorted({x for x in fps if x})
             if vorher in ("neu", "offen"):
@@ -781,6 +846,11 @@ def abgleichen(liste: dict, funde: list, repos: dict, laeufe: dict, heute: str, 
             elif vorher == "akzeptiert":
                 # AP-SEC9b Teil D: Akzeptiert gilt nur für die Stellen von damals (Fingerabdruck). Neue oder geänderte Stelle: neu prüfen.
                 bekannt = set(b.get("akzeptiert_fp") or [])
+                aus_fps = {x for x in fps if x and x.startswith("aussen|")}
+                if aus_fps and not any(str(x).startswith("aussen|") for x in bekannt):
+                    # AP-SEC12b F2: vor AP-SEC12b akzeptiert (ohne Ziel-Fingerabdruck): heutige Ziele einmal übernehmen statt neu prüfen
+                    bekannt |= aus_fps
+                    b["akzeptiert_fp"] = sorted(bekannt)
                 if fps and (None in fps or not set(fps) <= bekannt):
                     b["status"] = "offen"
                     b["neu_pruefen"] = T("bericht.neu_pruefen_akzeptiert")
@@ -789,6 +859,10 @@ def abgleichen(liste: dict, funde: list, repos: dict, laeufe: dict, heute: str, 
                     aenderungen["weiter_offen"].append(b["id"])
                 else:
                     aenderungen.setdefault("akzeptiert", []).append(b["id"])
+            elif vorher == "behoben" and extern_gueltig(b):
+                # AP-SEC12b Teil F3: extern bestätigt (Fix nur in einer Konsole sichtbar): das Werkzeug sieht die Stelle weiter,
+                # der Befund bleibt behoben, solange Beleg und Datum da sind.
+                aenderungen.setdefault("extern_bestaetigt", []).append(b["id"])
             elif vorher == "behoben":
                 b["status"] = "offen"
                 b.pop("behoben_am", None)
@@ -808,6 +882,7 @@ def abgleichen(liste: dict, funde: list, repos: dict, laeufe: dict, heute: str, 
             b["in_diesem_lauf"] = False
             if vorher in ("neu", "offen"):
                 nicht_geprueft(b)
+        aussen_stellen(b, muster, treffer, laeufe, vorher, heute, lauf_name, aenderungen)   # AP-SEC12b F2: Stand je Domain
 
     for k in (liste.get("kein_befund", []) if hand_einordnung else []):
         n = 0
@@ -862,7 +937,7 @@ def abgleichen(liste: dict, funde: list, repos: dict, laeufe: dict, heute: str, 
         for f in sorted(g, key=lambda x: (x["datei"] or "", int(x["zeile"]) if str(x.get("zeile") or "").isdigit() else 0)):
             st = {"repo": f["repo"], "datei": f["datei"], "zeile": f.get("zeile"), "werkzeug": f["werkzeug"], "regel": f["regel"],
                   "werkzeug_anzeige": werkzeug_name(f["werkzeug"])}
-            fp = einordnung.fingerabdruck(f, repos) if einordnung.ist_code_stelle(f, repos) else None
+            fp = einordnung.fingerabdruck(f, repos) if einordnung.ist_code_stelle(f, repos) else aussen_fp(f)
             if fp:
                 st["fp"] = fp
             if st not in stellen:
@@ -922,6 +997,8 @@ def abgleichen(liste: dict, funde: list, repos: dict, laeufe: dict, heute: str, 
         if neu_pruefen:
             eintrag["neu_pruefen"] = T("bericht.neu_pruefen_neu", gruende="; ".join(neu_pruefen))
         eintrag["stellen_fp"] = sorted({x["fp"] for x in stellen if x.get("fp")})
+        if erst["repo"].startswith(AUSSEN):
+            eintrag["stellen_stand"] = {str(f["repo"])[len(AUSSEN):]: "offen" for f in g}   # AP-SEC12b F2
         eintrag["titel"] = titel_mit_app(eintrag, erklaerungen.texte(eintrag, projekt, erkl)["titel"])
         liste.setdefault("befunde", []).append(eintrag)
         aenderungen["neu"].append(eintrag["id"])
@@ -983,6 +1060,13 @@ def baustein_ergaenzen(b: dict, erkl: dict | None = None) -> None:
                         for x in b.get("muster") or [] if x.get("datei")]
 
 
+def extern_gueltig(b: dict) -> bool:
+    """AP-SEC12b Teil F3: Status „extern bestätigt“ gilt nur mit den Pflichtfeldern Beleg und Datum (JJJJ-MM-TT)."""
+    e = b.get("extern_bestaetigt")
+    return (b.get("status") == "behoben" and isinstance(e, dict) and len(str(e.get("beleg") or "").strip()) >= 10
+            and bool(re.fullmatch(r"\d{4}-\d{2}-\d{2}", str(e.get("datum") or ""))))
+
+
 def fuer_vorlage(b: dict, projekt: str = "") -> dict:
     felder = ["id", "titel", "schwere", "status", "ort", "beleg", "risiko", "vorschlag", "aufwand", "fix_auftrag",
               "behoben_am", "behoben_von", "wie_behoben", "erstmals", "zuletzt", "quelle", "begruendung_akzeptiert",
@@ -998,8 +1082,14 @@ def fuer_vorlage(b: dict, projekt: str = "") -> dict:
                 d[k] = t[k]
         if not b.get("titel_hand"):
             d["titel"] = titel_mit_app(b, t["titel"])
-        d["kleingedruckt"] = t["kleingedruckt"] + (" " + T("bericht.kleingedruckt_allgemein") if t["allgemein"] else "")
-    if b.get("status") == "behoben":
+        d["kleingedruckt"] = t["kleingedruckt"] + (" " + T("bericht.kleingedruckt_meldung" if t.get("meldung") else "bericht.kleingedruckt_allgemein")
+                                                   if t["allgemein"] else "")
+    if extern_gueltig(b):
+        e = b["extern_bestaetigt"]
+        d["titel"] = d.get("titel", b.get("titel", "")) + T("bericht.extern_marke")
+        d["wie_behoben"] = T("bericht.extern_wie", datum=datum_anzeige(e["datum"]), beleg=e["beleg"])
+        d.setdefault("behoben_von", b.get("behoben_von") or T("bericht.behoben_von_unbekannt"))
+    elif b.get("status") == "behoben":
         d.setdefault("behoben_von", b.get("behoben_von") or T("bericht.behoben_von_unbekannt"))
         wie = b.get("wie_behoben") or ""
         if b.get("behoben_beleg"):
@@ -1159,8 +1249,8 @@ def bericht_daten(liste: dict, konfig: dict, repos: list, laeufe: dict, aend: di
         return ", ".join(f"`{x}`" for x in xs)
 
     teile = [satz_offen(z)]
-    if aend["behoben"]:
-        teile.append(T("bericht.kurz.behoben", ids=ids(aend["behoben"])))
+    if behoben_ids(aend):
+        teile.append(T("bericht.kurz.behoben", ids=ids(behoben_ids(aend, True))))
     teile.append(satz_neu(list(aend["neu"]), liste))
     # Angegeben war (ohne Code): nur das nennen (AP-SEC9c Teil D6)
     ang = [angegeben_name(b) for b in angegeben(uebers)] if uebers else [T("bericht.angegeben_alle")]
@@ -1313,6 +1403,8 @@ def bericht_daten(liste: dict, konfig: dict, repos: list, laeufe: dict, aend: di
         {"titel": T("bericht.anhang.wie"), "punkte": wie + ([T("bericht.wie.entfallen", saetze=" ".join(entf))] if entf else [])},
         {"titel": T("bericht.anhang.aenderungen"), "punkte": [
             T("bericht.anhang.behoben", ids=ids(aend["behoben"]) or keine),
+            *[T("bericht.anhang.stelle_behoben", id=i, behoben=code_ziele(b), offen=code_ziele(o) or keine)
+              for i, (b, o) in stellen_je_karte(aend).items() if b],
             T("bericht.anhang.weiter_offen", ids=ids(aend["weiter_offen"]) or keine),
             T("bericht.anhang.neu", ids=ids(aend["neu"]) or keine),
             T("bericht.anhang.neu_pruefen", ids=ids(aend.get("neu_pruefen", [])) or keine),
@@ -1377,8 +1469,14 @@ def bericht_daten(liste: dict, konfig: dict, repos: list, laeufe: dict, aend: di
         "projekt": konfig.get("projekt_anzeige") or konfig.get("projekt"),
         "datum": datum_anzeige(heute),
         "pl": lauf_name,
-        "ergebnis": T("bericht.ergebnis", note=werkzeugstatus.note_mit_zusatz(note, zs["unvollstaendig"]),
-                      zusatz=T("bericht.ergebnis_ohne_code") if extra.get("code_nicht_geprueft") else "", satz=teile[0]),
+        "ergebnis": (T("bericht.ergebnis_bereich", text=bereich_note_text(extra, werkzeugstatus.note_mit_zusatz(note, zs["unvollstaendig"])),
+                       satz=teile[0]) if bereich_note_text(extra, note) else
+                     T("bericht.ergebnis", note=werkzeugstatus.note_mit_zusatz(note, zs["unvollstaendig"]),
+                       zusatz=T("bericht.ergebnis_ohne_code") if extra.get("code_nicht_geprueft") else "", satz=teile[0])),
+        "bereich_note": ({"text": bereich_note_text(extra, werkzeugstatus.note_mit_zusatz(note, zs["unvollstaendig"])),
+                          "bereiche": extra.get("note_bereiche"),
+                          "kurz": T("bericht.note_bereich_kurz." + "_".join(b for b in ("website", "app") if b in (extra.get("note_bereiche") or [])))}
+                         if bereich_note_text(extra, note) else None),
         "unvollstaendig": [werkzeugstatus.anzeige(x) for x in zs["ausgefallen"]],
         "unvollstaendig_satz": T("bericht.unvollstaendig_satz"),
         "stufe": extra.get("stufe_text") or stufe_daten(extra.get("stufe"), app is not None),
@@ -1426,7 +1524,9 @@ def markdown(daten: dict, aend: dict, liste: dict, repos: list) -> str:
                 f" ({b.get('lauf_hinweis') or T('bericht.lauf_hinweis.nicht_geprueft')})"
             z.append(f"- **{b['id']}** ({schwere_text(b.get('schwere'))}, {status_text(b.get('status'), b.get('erstmals'))}){lauf}: {titel_von.get(b['id']) or b['titel']}"
                      + (T("weitergabe.md.begruendung", text=b.get("begruendung_akzeptiert")) if b.get("status") == "akzeptiert" else "")
-                     + (T("weitergabe.md.behoben_am", datum=b.get("behoben_am")) if b.get("status") == "behoben" else ""))
+                     + (T("weitergabe.md.extern", datum=datum_anzeige(b["extern_bestaetigt"]["datum"]), beleg=b["extern_bestaetigt"]["beleg"])
+                        if extern_gueltig(b) else
+                        T("weitergabe.md.behoben_am", datum=b.get("behoben_am")) if b.get("status") == "behoben" else ""))
         z.append("")
     if daten.get("github_tabelle"):
         t = daten["github_tabelle"]
@@ -1472,7 +1572,10 @@ def weitergabe(daten: dict, aend: dict, liste: dict, konfig: dict, heute: str, a
     z = [T("weitergabe.titel", projekt=konfig.get("projekt"), art=art_t, datum=datum_anzeige(heute)), "",
          T("weitergabe.von", pl=konfig.get("pl", "PL")),
          "", T("weitergabe.pruefstand", stand=daten["pruefstand"]), "", daten["ergebnis"], "", f"## {T('weitergabe.bestaetigt')}", ""]
-    z += [f"- **{i}** {nach_id[i]['titel']}" for i in aend["behoben"]] or [keine]
+    z += ([f"- **{i}** {nach_id[i]['titel']}" for i in aend["behoben"]]
+          + [T("weitergabe.stelle_behoben", id=i, titel=nach_id[i]["titel"], behoben=", ".join(f"`{x}`" for x in b),
+               offen=", ".join(f"`{x}`" for x in o) or T("bericht.anhang.keine"))
+             for i, (b, o) in stellen_je_karte(aend).items() if b and i in nach_id]) or [keine]
     z += ["", f"## {T('weitergabe.weiter_offen')}", ""]
     if not aend["weiter_offen"]:
         z.append(keine)
@@ -1615,6 +1718,26 @@ def schluessel_hinweise(repos: list) -> list:
              "text": [T("bericht.schluessel_lokal_text", liste=liste)]}]
 
 
+def note_bereiche(teile: set, konfig: dict, ziele: dict, code_nicht_geprueft: bool) -> list:
+    """AP-SEC12b Teil F4: Lauf ohne Code: welche Bereiche die Note trägt (Kennwerte "website", "app"). Leer bei Läufen mit Code."""
+    if not code_nicht_geprueft:
+        return []
+    b = []
+    if "aussen" in teile and (ziele.get("websites") or ziele.get("server")):
+        b.append("website")
+    if "app" in teile and (konfig.get("release_bundle") or konfig.get("release_ios")):
+        b.append("app")
+    return b
+
+
+def bereich_note_text(extra: dict, note: str) -> str:
+    """„Note für die Website: A, Code nicht geprüft“ (nicht als Gesamtnote). Leer, wenn der Lauf Code enthält."""
+    b = extra.get("note_bereiche") or []
+    if not b or extra.get("teil_lauf"):
+        return ""
+    return T("bericht.bereich_note", bereiche=T("bericht.note_bereich." + "_".join(b)), note=note)
+
+
 def teil_lauf_daten(daten: dict, teile: list, unvollstaendig: bool) -> str:
     """Teil-Lauf (AP-SEC12a Teil F): keine Gesamtnote. Oben im Bericht deutlich „Teil-Lauf: nur … geprüft, keine Note“;
     die Warnung „unvollständig“ bleibt, wenn ein Werkzeug ausgefallen ist. Gibt den Satz zurück."""
@@ -1700,6 +1823,46 @@ def echtheit_hinweis(ergebnis: dict, repos: list, projekt: str) -> list:
     return [{"id": "E1", "titel": t["titel"], "status": "offen", "ort": T("bericht.echtheit_ort", repo=repo), "beleg": ergebnis["text"],
              "risiko": t["risiko"], "vorschlag": t["vorschlag"], "aufwand": t["aufwand"], "fix_auftrag": t["fix_auftrag"],
              "kleingedruckt": T("bericht.echtheit_kleingedruckt")}]
+
+
+def extern_modus(a) -> int:
+    """`--extern-bestaetigt KENNUNG "Beleg" DATUM` (AP-SEC12b Teil F3): Fix, der nur in einer Konsole sichtbar ist (zum Beispiel
+    eine Schlüssel-Einschränkung beim Anbieter). Zählt wie behoben, im Bericht als „extern bestätigt“ gekennzeichnet. Kein Lauf."""
+    kennung, beleg, datum = (x.strip() for x in a.extern_bestaetigt)
+    m = re.fullmatch(r"(\d{1,2})\.(\d{1,2})\.(\d{4})", datum)
+    if m:
+        datum = f"{m.group(3)}-{int(m.group(2)):02d}-{int(m.group(1)):02d}"
+    try:
+        dt.date.fromisoformat(datum)
+    except ValueError:
+        print(T("extern.datum", datum=datum), file=sys.stderr)
+        return 5
+    if len(beleg) < 10:
+        print(T("extern.beleg_fehlt", projekt=a.projekt, kennung=kennung), file=sys.stderr)
+        return 5
+    liste_pfad = BASIS / "berichte" / a.projekt / "befunde.json"
+    if not liste_pfad.exists():
+        print(T("akzeptieren.keine_liste", projekt=a.projekt), file=sys.stderr)
+        return 4
+    liste = json.loads(liste_pfad.read_text(encoding="utf-8"))
+    b = next((x for x in liste.get("befunde", []) if str(x.get("id")) == kennung), None)
+    if b is None:
+        print(T("akzeptieren.unbekannt", kennung=kennung, offen=", ".join(x["id"] for x in liste.get("befunde", []) if offen(x))), file=sys.stderr)
+        return 4
+    if b.get("status") not in ("neu", "offen"):
+        print(T("extern.status", kennung=kennung, status=status_text(b.get("status"))), file=sys.stderr)
+        return 4
+    b["status"] = "behoben"
+    b["behoben_am"] = datum
+    b["extern_bestaetigt"] = {"beleg": beleg, "datum": datum}
+    b.pop("neu_pruefen", None)
+    b.setdefault("verlauf", []).append({"datum": a.datum or dt.date.today().isoformat(),
+                                        "ereignis": T("bericht.verlauf.extern", beleg=beleg, datum=datum_anzeige(datum))})
+    tmp = liste_pfad.with_suffix(".json.neu")
+    tmp.write_text(json.dumps(liste, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    os.replace(tmp, liste_pfad)
+    meldung(T("extern.ok", kennung=kennung, datum=datum_anzeige(datum), beleg=beleg))
+    return 0
 
 
 def akzeptieren_modus(a) -> int:
@@ -1943,6 +2106,8 @@ def main(argv=None) -> int:
     ap.add_argument("--hand-umstellen", action="store_true", help=H("hand_umstellen"))
     ap.add_argument("--behalten", action="store_true", help=H("behalten"))
     ap.add_argument("--akzeptieren", nargs=2, metavar=(H("akzeptieren_kennung"), H("akzeptieren_begruendung")), help=H("akzeptieren"))
+    ap.add_argument("--extern-bestaetigt", nargs=3, metavar=(H("akzeptieren_kennung"), H("extern_beleg"), H("extern_datum")),
+                    help=H("extern_bestaetigt"))
     ap.add_argument("--plakette", action="store_true", help=H("plakette"))
     ap.add_argument("--belegt-ordner", "--mac-ordner", dest="belegt_ordner", type=Path, default=None, metavar=H("ordner_meta"),
                     help=H("belegt_ordner"))
@@ -1976,6 +2141,13 @@ def main(argv=None) -> int:
             print(str(e), file=sys.stderr)
             return 5
         return akzeptieren_modus(a)
+    if a.extern_bestaetigt:
+        try:
+            quellen.projekt_name_pruefen(a.projekt)
+        except ValueError as e:
+            print(str(e), file=sys.stderr)
+            return 5
+        return extern_modus(a)
 
     teile_lauf = {t.strip() for t in a.teile.split(",") if t.strip()}
     if not teile_lauf or teile_lauf - set(TEILE):
@@ -2016,15 +2188,23 @@ def main(argv=None) -> int:
     except ValueError as e:
         print(str(e), file=sys.stderr)
         return 5
-    if a.app and not a.app.expanduser().is_file():
-        print(T("konsole.datei_fehlt", pfad=a.app), file=sys.stderr)
-        return 5
+    app_art = None
+    if a.app:   # AP-SEC12b Teil A: .aab und .apk (Android), .ipa und .xcarchive (iPhone)
+        if not a.app.expanduser().exists():
+            print(T("konsole.datei_fehlt", pfad=a.app), file=sys.stderr)
+            return 5
+        app_art = quellen.app_art(a.app.expanduser())
+        if app_art is None:
+            print(T("konsole.app_endung", pfad=a.app), file=sys.stderr)
+            return 5
     konfig_pfad = BASIS / "konfig" / f"{a.projekt}.yaml"
     heute = a.datum or dt.date.today().isoformat()
     if not konfig_pfad.exists():
         if not (cli_repo or cli_websites or cli_lokal or a.app):
             print(T("konsole.konfig_fehlt", projekt=a.projekt), file=sys.stderr)
             return 5
+        # AP-SEC12b Teil C1: vorher sagen, wo die Datei entsteht und warum
+        meldung(T("konsole.konfig_anlegen", projekt=a.projekt, pfad=konfig_pfad))
         konfig_pfad.write_text(quellen.minimale_konfig(a.projekt, [cli_repo] if cli_repo else [], cli_websites,
                                                        str(a.app.expanduser().resolve()) if a.app else None,
                                                        a.eigene_domains, heute), encoding="utf-8")
@@ -2039,7 +2219,9 @@ def main(argv=None) -> int:
         konfig["websites"] = sorted(set(cli_websites) | {str(x) for x in konfig.get("websites") or [] if isinstance(x, str)})
         if a.eigene_domains:
             konfig["eigene_domains_bestaetigt"] = True
-    if a.app:
+    if a.app and app_art == "ios":
+        konfig["release_ios"] = {"archiv": str(a.app.expanduser().resolve()), "version": "unbekannt", "build": "unbekannt"}
+    elif a.app:
         konfig["release_bundle"] = {"pfad": str(a.app.expanduser().resolve()), "version": "unbekannt", "paket": "unbekannt"}
     # Teile, die ohne Code-Quelle oder ohne Ziel nicht gehen, entfallen ohne Fehlermeldung (Anhang "Wie geprüft").
     entfallen = []
@@ -2053,6 +2235,13 @@ def main(argv=None) -> int:
         print(T("konsole.nichts"), file=sys.stderr)
         return 5
     code_nicht_geprueft = not hat_repos
+    # AP-SEC12b Teil B: GitHub-Teil auch bei --ordner und --git, wenn die Adresse (origin) auf GitHub zeigt; sonst beim Start sagen, warum nicht
+    gh_ziele, gh_ohne = quellen.github_ziele(konfig) if "github" in teile_lauf else ([], [])
+    for gh, herkunft in gh_ziele:
+        if herkunft in ("git", "origin"):
+            meldung(T(f"konsole.github_aus_{herkunft}", repo=gh))
+    for name, grund in gh_ohne:
+        meldung(T(f"konsole.github_ohne_{grund}", name=name, projekt=a.projekt))
     roh = BASIS / "roh" / a.projekt
     berichte = BASIS / "berichte" / a.projekt
     berichte.mkdir(parents=True, exist_ok=True)
@@ -2132,7 +2321,7 @@ def main(argv=None) -> int:
 
         github = None
         if "github" in teile_lauf:
-            gh_repos = [r["github"] for r in konfig.get("repos") or [] if r.get("github")]
+            gh_repos = [z for z, _ in gh_ziele]
             attrappe = os.environ.get("SICHERHEIT_GITHUB_ATTRAPPE")
             if attrappe and konfig.get("github_einstellungen"):
                 # Nur für das Beispiel (Galerie, Variante 3): erfundene Antworten aus einer Datei statt `gh api`, im Bericht gekennzeichnet.
@@ -2238,7 +2427,8 @@ def main(argv=None) -> int:
 
         extra = {"teile": teile_lauf, "aussen": aussen, "app": app, "app_android": app_android, "app_ios": app_ios, "ki": ki, "github": github, "entfallen": entfallen + entfallene_teile(repos, laeufe), "stufe": stufe,
                  "code_nicht_geprueft": code_nicht_geprueft, "werkzeugstatus": wstatus, "uebersicht": uebers, "stufe_text": stufe_t,
-                 "kosten": kosten_erg, "zusatz_hinweise": zusatz, "projekt_slug": a.projekt}
+                 "kosten": kosten_erg, "zusatz_hinweise": zusatz, "projekt_slug": a.projekt, "teil_lauf": bool(teil_lauf),
+                 "note_bereiche": note_bereiche(teile_lauf, konfig, ziele, code_nicht_geprueft)}
         if e_erg.get("zeilen"):
             extra.setdefault("anhang_extra", []).append({"titel": T("bericht.anhang.echtheit"), "punkte": [f"{x}: {y}" for x, y in e_erg["zeilen"]]})
         if ki is not None:
@@ -2281,7 +2471,7 @@ def main(argv=None) -> int:
             if a.plakette:
                 meldung(T("plakette.teil_lauf"))
             meldung("")
-            meldung(T("konsole.fertig_teil", text=teil_text, behoben=", ".join(aend["behoben"]) or "-", neu=", ".join(aend["neu"]) or "-",
+            meldung(T("konsole.fertig_teil", text=teil_text, behoben=", ".join(behoben_ids(aend)) or "-", neu=", ".join(aend["neu"]) or "-",
                       offen=", ".join(aend["weiter_offen"]) or "-"))
             for p in ausgaben:
                 meldung(f"  {p.relative_to(BASIS) if p.is_relative_to(BASIS) else p}")
@@ -2294,9 +2484,11 @@ def main(argv=None) -> int:
                 ausgaben += plakette_bauen(daten, berichte / "plakette", heute, note, T(f"plakette.stufe.{stufe_k}"),
                                            False, vorlage_bauen.chrome_finden(), plakette_umfang(uebers))
         meldung("")
-        meldung(T("konsole.fertig", note=werkzeugstatus.note_mit_zusatz(note, wstatus["unvollstaendig"]),
+        bnote = bereich_note_text(extra, werkzeugstatus.note_mit_zusatz(note, wstatus["unvollstaendig"]))
+        meldung(T("konsole.fertig_bereich" if bnote else "konsole.fertig", note=werkzeugstatus.note_mit_zusatz(note, wstatus["unvollstaendig"]),
+                  text=bnote,
                   stufe=T("bericht.stufe.voll_name") if mit_docker else T("bericht.stufe.grund_name"),
-                  behoben=", ".join(aend["behoben"]) or "-", neu=", ".join(aend["neu"]) or "-", offen=", ".join(aend["weiter_offen"]) or "-"))
+                  behoben=", ".join(behoben_ids(aend)) or "-", neu=", ".join(aend["neu"]) or "-", offen=", ".join(aend["weiter_offen"]) or "-"))
         for p in ausgaben:
             meldung(f"  {p.relative_to(BASIS) if p.is_relative_to(BASIS) else p}")
         return 0

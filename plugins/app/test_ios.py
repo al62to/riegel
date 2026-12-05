@@ -268,6 +268,102 @@ class MiniApp(unittest.TestCase):
             self.assertIn(("Betterleaks über die iPhone-App (eigenes Plugin)", "1.10.1"), r["werkzeuge"])
 
 
+class ArchivUndIpa(unittest.TestCase):
+    """AP-SEC12b Teil A: .ipa und .xcarchive über --app; fehlende Signatur bei Archiven nur Hinweis (erfundene Mini-App)."""
+
+    BL = ('#!/bin/sh\nif [ "$1" = "--version" ]; then echo "betterleaks version 1.10.1"; exit 0; fi\n'
+          'while [ $# -gt 0 ]; do if [ "$1" = "--report-path" ]; then echo "[]" > "$2"; fi; shift; done\nexit 0\n')
+
+    def bl(self, t: Path) -> Path:
+        b = t / "bl"
+        b.write_text(self.BL)
+        b.chmod(0o755)
+        return b
+
+    def lauf(self, t: Path, archiv: Path) -> dict:
+        return pi.pruefen({"release_ios": {"archiv": str(archiv)}}, t, t / "roh", {}, self.bl(t), None, "2030-01-01", "T",
+                          meldung=lambda *_: None, mobsf=False)
+
+    def test_unsigniertes_archiv_nur_hinweis(self):
+        with tempfile.TemporaryDirectory() as t:
+            t = Path(t)
+            r = self.lauf(t, MiniApp().bauen(t))
+            sig = [f for f in r["funde"] if f["regel"] == "ios-signatur-archiv"]
+            self.assertEqual(len(sig), 1)
+            self.assertEqual(sig[0]["schwere"], "hinweis")
+            self.assertIn("Archiv vor dem Hochladen", sig[0]["text"])
+            self.assertIn(("Signatur", "noch nicht signiert: Xcode-Archiv vor dem Export (normal, kein Befund)"), r["zeilen"])
+
+    def test_signiertes_archiv_ohne_hinweis(self):
+        with tempfile.TemporaryDirectory() as t:
+            t = Path(t)
+            arch = MiniApp().bauen(t)
+            cs = arch / "Products" / "Applications" / "Beispiel.app" / "_CodeSignature"
+            cs.mkdir()
+            (cs / "CodeResources").write_bytes(plistlib.dumps({"files": {}}))
+            r = self.lauf(t, arch)
+            self.assertFalse([f for f in r["funde"] if f["regel"] == "ios-signatur-archiv"])
+            self.assertIn(("Signatur", "signiert (Xcode-Export)"), r["zeilen"])
+
+    def ipa_bauen(self, t: Path, signiert=True, boese=None) -> Path:
+        arch = MiniApp().bauen(t)
+        app = arch / "Products" / "Applications" / "Beispiel.app"
+        if signiert:
+            (app / "_CodeSignature").mkdir()
+            (app / "_CodeSignature" / "CodeResources").write_bytes(b"x")
+        ipa = t / "Beispiel.ipa"
+        pi.ipa_verpacken(app, ipa)
+        if boese:
+            with zipfile.ZipFile(ipa, "a") as z:
+                z.writestr(boese, b"x")
+        return ipa
+
+    def test_ipa_wird_entpackt_und_geprueft(self):
+        with tempfile.TemporaryDirectory() as t:
+            t = Path(t)
+            ipa = self.ipa_bauen(t)
+            r = self.lauf(t, ipa)
+            self.assertIsNone(r["uebersprungen"])
+            self.assertIn("ios-pruefung", r["status"]["app:ios"])
+            self.assertIn(("Signatur", "signiert (Xcode-Export)"), r["zeilen"])
+            self.assertFalse((t / "roh" / "ios_ipa").exists())   # Entpacktes wird gelöscht
+            self.assertTrue((t / "ios_fingerabdruck.json").exists())
+
+    def test_unsignierte_ipa_hinweis(self):
+        with tempfile.TemporaryDirectory() as t:
+            t = Path(t)
+            r = self.lauf(t, self.ipa_bauen(t, signiert=False))
+            sig = [f for f in r["funde"] if f["regel"] == "ios-signatur-archiv"]
+            self.assertEqual([f["schwere"] for f in sig], ["hinweis"])
+            self.assertIn("Entwicklungs-Build", sig[0]["text"])
+
+    def test_ipa_mit_pfad_nach_aussen(self):
+        with tempfile.TemporaryDirectory() as t:
+            t = Path(t)
+            r = self.lauf(t, self.ipa_bauen(t, boese="Payload/Beispiel.app/../../ausbruch.txt"))
+            self.assertIn("nicht lesbar", r["uebersprungen"])
+            self.assertFalse((t / "ausbruch.txt").exists())
+            self.assertFalse((t / "roh" / "ios_ipa").exists())
+
+    def test_mobsf_signatur_meldungen_gelten_als_archiv_normal(self):
+        for regel, text in (("macho-code-signature", "This binary does not have a code signature."),
+                            ("macho-encrypted", "This binary is not encrypted.")):
+            self.assertTrue(pi.ARCHIV_NORMAL.search(regel + " " + text))
+        self.assertFalse(pi.ARCHIV_NORMAL.search("ats-nsallowsarbitraryloads App Transport Security is disabled"))
+
+    def test_app_art(self):
+        import quellen
+        with tempfile.TemporaryDirectory() as t:
+            t = Path(t)
+            for name, art in (("a.aab", "android"), ("a.apk", "android"), ("a.ipa", "ios"), ("a.zip", None)):
+                (t / name).write_bytes(b"x")
+                self.assertEqual(quellen.app_art(t / name), art, name)
+            (t / "B.xcarchive").mkdir()
+            self.assertEqual(quellen.app_art(t / "B.xcarchive"), "ios")
+            self.assertIn("release_ios:\n  archiv:", quellen.minimale_konfig("b", [], [], str(t / "B.xcarchive"), False, "2030-01-01"))
+            self.assertIn("release_bundle:\n  pfad:", quellen.minimale_konfig("b", [], [], str(t / "a.aab"), False, "2030-01-01"))
+
+
 class MobsfUebersetzen(unittest.TestCase):
     def test_nur_warnungen_und_zahlen(self):
         r = {"app_name": "Beispiel", "bundle_id": "test.beispiel", "app_version": "1.0", "min_os_version": "17.0",

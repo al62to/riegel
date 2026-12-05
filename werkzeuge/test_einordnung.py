@@ -56,6 +56,22 @@ class Gruppen(unittest.TestCase):
         self.assertIsNone(ein(fund(datei="server/app.py")))
         self.assertIsNone(ein(fund(datei="src/tools_extra/x.py")))
 
+    def test_fehlalarme_12b(self):
+        """AP-SEC12b Teil D: Logging in Rechner-Werkzeugen (B05), TLS-Testserver und Logging nur in Tests (T03); erfunden."""
+        self.assertEqual(ein(fund(datei="tools/Hochladen.java", regel="android_logging", schwere="niedrig")), "B05")
+        self.assertEqual(ein(fund(datei="tools/probe/Kamera.java", regel="android_logging", schwere="niedrig")), "B05")
+        self.assertIsNone(ein(fund(datei="app/src/main/java/com/beispiel/Haupt.java", regel="android_logging", schwere="niedrig")))
+        for datei in ("app/src/androidTest/kotlin/com/beispiel/GeraetTest.kt", "kern/src/commonTest/kotlin/AbrufTest.kt",
+                      "ios/BeispielTests/UebertragenTests.swift"):
+            for regel in ("android_ssl_pinning", "android_kotlin_logging", "ios_log"):
+                self.assertEqual(ein(fund(datei=datei, regel=regel, schwere="niedrig")), "T03", (datei, regel))
+        # dieselben Regeln im App-Code bleiben Befund
+        self.assertIsNone(ein(fund(datei="app/src/main/kotlin/com/beispiel/Abruf.kt", regel="android_ssl_pinning", schwere="niedrig")))
+        self.assertIsNone(ein(fund(datei="ios/Beispiel/KarteView.swift", regel="ios_log", schwere="niedrig")))
+        # Geheimnisse bleiben in Testordnern Befund (auch ein Testschlüssel; nur mit Akzeptieren)
+        self.assertIsNone(ein(fund(werkzeug="betterleaks", datei="app/src/androidTest/assets/test.p12", regel="pkcs12-file",
+                                   zeile=None, schwere="hoch")))
+
     def test_informationsregeln_positiv_und_negativ(self):
         self.assertEqual(ein(fund(regel="kotlin.gcm-detection", datei="a/Kryp.kt", schwere="hinweis")), "I01")
         self.assertEqual(ein(fund(werkzeug="zizmor", regel="zizmor/anonymous-definition", datei=".github/workflows/a.yml")), "I02")
