@@ -20,6 +20,13 @@ dem Gradle-Format entspricht (``gruppe:name:version=konfigurationen``), werden i
 stehen die Konfigurationen dabei; kommt das Paket nur in Bau- oder Werkzeug-Konfigurationen vor,
 ist das vermerkt (``nur_bauen``), die Schwere bleibt. Daneben schreibt das Plugin eine Liste aller
 gelesenen Abhaengigkeitsdateien (Pfad, Oekosysteme, Anzahl Pakete) nach ``abhaengigkeiten.json``.
+
+Nichts still verwerfen (AP-SEC13b): Fehlerhafte Zeilen einer Gradle-Lockfile werden uebersprungen, der Rest wird
+normal geprueft (ueber eine bereinigte Kopie im privaten Ergebnisordner). Zwei Eintraege ohne Zeilenumbruch werden
+getrennt und beide geprueft, wenn das eindeutig geht. Jede fehlerhafte Zeile ergibt einen niedrigen Befund
+``riegel-abhaengigkeitsliste-fehlerhaft`` (Datei und Zeile; der Inhalt der Zeile steht nur in den Eigenschaften).
+Jede Abhaengigkeitsdatei, die der OSV-Scanner gefunden, aber nicht gelesen hat (Meldung ``Error during extraction``
+im Fehlerprotokoll), steht in ``abhaengigkeiten.json`` als "nicht geprueft" mit Grund.
 """
 
 from __future__ import annotations
@@ -76,25 +83,127 @@ def ist_gradle_lockfile_name(pfad: str) -> bool:
     return Path(pfad).name.lower().endswith(".lockfile")
 
 
-def gradle_konfigurationen(text: str) -> Optional[Dict[str, List[str]]]:
-    """``gruppe:name`` -> Konfigurationen, oder None, wenn der Text nicht dem Gradle-Format entspricht.
+REGEL_FEHLERHAFT = "riegel-abhaengigkeitsliste-fehlerhaft"
+ZEILENINHALT_MAX = 200
+_GRADLE_ANFANG = re.compile(r"[A-Za-z0-9_.\-]+:[A-Za-z0-9_.\-]+:[^=\s:]+=")
+_KONF_NAME = re.compile(r"^[A-Za-z0-9_\-]+$")
 
-    Erlaubt sind Kommentare (#), Leerzeilen, ``empty=...`` und Zeilen ``gruppe:name:version=konfigurationen``;
-    mindestens eine Paketzeile muss da sein.
+
+def _konf_liste(text: str) -> Optional[List[str]]:
+    """``a,b,c`` -> [a, b, c]; leer -> []; None, wenn ein Name nicht passt."""
+    if not text:
+        return []
+    teile = text.split(",")
+    return teile if all(_KONF_NAME.match(t) for t in teile) else None
+
+
+def _zerlegungen(rest: str, bekannte: set, tiefe: int = 0, grenze: int = 3) -> List[List[tuple]]:
+    """Alle Zerlegungen von ``rest`` in Eintraege ``g:n:v=konf`` ohne Trennzeichen (hoechstens ``grenze`` Stueck zaehlen).
+
+    Der vordere Eintrag braucht mindestens eine Konfiguration, und die letzte (die direkt an die naechste Gruppe
+    stoesst) muss in ``bekannte`` stehen (aus den gueltigen Zeilen derselben Datei); nur so ist die Grenze zwischen
+    Konfiguration und naechster Gruppe bestimmbar.
     """
-    pakete: Dict[str, List[str]] = {}
-    for zeile in text.splitlines():
+    m = _GRADLE_ANFANG.match(rest)
+    if not m or tiefe > 50:
+        return []
+    kopf = rest[:m.end() - 1]
+    g, n, v = kopf.split(":", 2)
+    nach = rest[m.end():]
+    out: List[List[tuple]] = []
+    ganz = _konf_liste(nach)
+    if ganz is not None:
+        out.append([(g, n, v, ganz)])
+    for k in range(1, len(nach)):
+        if len(out) >= grenze:
+            break
+        konf_text, weiter = nach[:k], nach[k:]
+        if konf_text.endswith(","):
+            continue
+        konf = _konf_liste(konf_text)
+        if not konf or konf[-1] not in bekannte or not _GRADLE_ANFANG.match(weiter):
+            continue
+        for z in _zerlegungen(weiter, bekannte, tiefe + 1, grenze):
+            out.append([(g, n, v, konf)] + z)
+            if len(out) >= grenze:
+                break
+    return out
+
+
+def zusammengeklebt_trennen(zeile: str, bekannte: set) -> Optional[List[tuple]]:
+    """Trennt eine Zeile mit mehreren Eintraegen ohne Zeilenumbruch, aber nur, wenn genau eine Zerlegung moeglich ist."""
+    if not bekannte or zeile.count("=") < 2:
+        return None
+    z = [x for x in _zerlegungen(zeile, bekannte) if len(x) >= 2]
+    return z[0] if len(z) == 1 else None
+
+
+def gradle_lesen(text: str) -> Dict[str, Any]:
+    """Liest eine Gradle-Lockfile tolerant (AP-SEC13b).
+
+    Rueckgabe: ``eintraege`` [(zeile, gruppe, name, version, [konfigurationen])], ``leer`` (Konfigurationen der Zeile
+    ``empty=``), ``fehler`` [{"zeile", "inhalt", "getrennt"}] und ``kopf`` (Kopfkommentar von Gradle vorhanden).
+    Fehlerhaft ist jede Zeile, die nicht ``gruppe:name:version=konfigurationen`` ist (Kommentare, Leerzeilen und
+    ``empty=`` ausgenommen). Lassen sich zwei Eintraege eindeutig trennen, stehen beide in ``eintraege`` und die
+    Zeile trotzdem in ``fehler`` (mit ``getrennt``).
+    """
+    eintraege: List[tuple] = []
+    leer: List[str] = []
+    roh_fehler: List[Tuple[int, str]] = []
+    kopf = False
+    for nr, zeile in enumerate(text.splitlines(), start=1):
         z = zeile.strip()
-        if not z or z.startswith("#") or _GRADLE_LEER.match(z):
+        if not z:
+            continue
+        if z.startswith("#"):
+            kopf = kopf or "gradle" in z.lower()
+            continue
+        if _GRADLE_LEER.match(z):
+            leer += [k for k in z[len("empty="):].split(",") if k]
             continue
         m = _GRADLE_ZEILE.match(z)
-        if not m:
-            return None
-        konf = pakete.setdefault(f"{m.group(1)}:{m.group(2)}", [])
-        for k in m.group(4).split(","):
-            if k and k not in konf:
+        if m:
+            eintraege.append((nr, m.group(1), m.group(2), m.group(3), [k for k in m.group(4).split(",") if k]))
+        else:
+            roh_fehler.append((nr, z))
+    bekannte = {k for e in eintraege for k in e[4]} | set(leer)
+    fehler = []
+    for nr, z in roh_fehler:
+        teile = zusammengeklebt_trennen(z, bekannte)
+        if teile:
+            eintraege += [(nr, g, n, v, konf) for g, n, v, konf in teile]
+        fehler.append({"zeile": nr, "inhalt": z[:ZEILENINHALT_MAX] + (" …" if len(z) > ZEILENINHALT_MAX else ""),
+                       "getrennt": bool(teile)})
+    eintraege.sort(key=lambda e: e[0])
+    return {"eintraege": eintraege, "leer": leer, "fehler": fehler, "kopf": kopf}
+
+
+def gradle_konfigurationen(text: str) -> Optional[Dict[str, List[str]]]:
+    """``gruppe:name`` -> Konfigurationen, oder None, wenn keine Paketzeile lesbar ist.
+
+    Seit AP-SEC13b tolerant: fehlerhafte Zeilen werden uebersprungen (siehe ``gradle_lesen``).
+    """
+    pakete: Dict[str, List[str]] = {}
+    for _, g, n, _, konf_liste in gradle_lesen(text)["eintraege"]:
+        konf = pakete.setdefault(f"{g}:{n}", [])
+        for k in konf_liste:
+            if k not in konf:
                 konf.append(k)
     return pakete or None
+
+
+def ist_gradle_inhalt(lesung: Dict[str, Any]) -> bool:
+    """Eine Datei ``*.lockfile`` mit eigenem Namen gilt als Gradle-Lockfile, wenn mindestens ein Eintrag lesbar ist
+    oder der Kopfkommentar von Gradle dasteht (dann auch, wenn alle Zeilen fehlerhaft sind)."""
+    return bool(lesung["eintraege"]) or (lesung["kopf"] and bool(lesung["fehler"]))
+
+
+def gradle_bereinigt(lesung: Dict[str, Any]) -> str:
+    """Text einer bereinigten Lockfile: nur gueltige und eindeutig getrennte Eintraege, dazu ``empty=``."""
+    z = ["# Bereinigte Kopie von Riegel (AP-SEC13b): fehlerhafte Zeilen weggelassen."]
+    z += [f"{g}:{n}:{v}={','.join(k)}" for _, g, n, v, k in lesung["eintraege"]]
+    z.append("empty=" + ",".join(lesung["leer"]))
+    return "\n".join(z) + "\n"
 
 
 def ist_bau_konfiguration(name: str) -> bool:
@@ -112,14 +221,17 @@ def nur_bauen(konfigurationen: List[str]) -> bool:
     return bool(konfigurationen) and all(ist_bau_konfiguration(k) for k in konfigurationen)
 
 
-def eigene_gradle_lockfiles(wurzel: Path, auslassen: List[Path] | None = None) -> List[Path]:
-    """Dateien ``*.lockfile`` mit eigenem Namen und Gradle-Inhalt unter ``wurzel`` (ohne Links, ohne .git)."""
+def gradle_lockfiles(wurzel: Path, auslassen: List[Path] | None = None) -> List[Tuple[Path, Dict[str, Any]]]:
+    """Alle Gradle-Lockfiles unter ``wurzel`` (Standardnamen und eigene Namen mit Gradle-Inhalt), je mit Lesung.
+
+    Ohne Links, ohne .git und ohne die Ordner in ``auslassen``.
+    """
     raus = {Path(os.path.realpath(p)) for p in (auslassen or [])}
-    gefunden: List[Path] = []
+    gefunden: List[Tuple[Path, Dict[str, Any]]] = []
     for ordner, unter, dateien in os.walk(wurzel, followlinks=False):
         unter[:] = sorted(u for u in unter if u not in _NIE_BETRETEN and Path(os.path.realpath(Path(ordner) / u)) not in raus)
         for d in sorted(dateien):
-            if not d.lower().endswith(".lockfile") or d.lower() in GRADLE_STANDARD:
+            if not d.lower().endswith(".lockfile"):
                 continue
             p = Path(ordner) / d
             try:
@@ -128,9 +240,57 @@ def eigene_gradle_lockfiles(wurzel: Path, auslassen: List[Path] | None = None) -
                 text = p.read_text(encoding="utf-8", errors="replace")
             except OSError:
                 continue
-            if gradle_konfigurationen(text) is not None:
-                gefunden.append(p)
+            lesung = gradle_lesen(text)
+            if d.lower() in GRADLE_STANDARD or ist_gradle_inhalt(lesung):
+                gefunden.append((p, lesung))
     return gefunden
+
+
+def eigene_gradle_lockfiles(wurzel: Path, auslassen: List[Path] | None = None) -> List[Path]:
+    """Dateien ``*.lockfile`` mit eigenem Namen und Gradle-Inhalt unter ``wurzel`` (ohne Links, ohne .git)."""
+    return [p for p, _ in gradle_lockfiles(wurzel, auslassen) if p.name.lower() not in GRADLE_STANDARD]
+
+
+# Zeilen im Fehlerprotokoll des OSV-Scanners (--verbosity info), AP-SEC13b
+_OSV_GELESEN = re.compile(r"^Scanned (.+) file and found (\d+) packages?$")
+_OSV_FEHLER = re.compile(r"^Error during extraction: \(extracting as ([^)]+)\) (.+?): (.+)$")
+
+
+def osv_protokoll_lesen(text: str) -> Dict[str, Any]:
+    """Liest aus dem Fehlerprotokoll des OSV-Scanners, welche Dateien gelesen wurden und welche nicht.
+
+    ``gelesen``: Pfad -> Anzahl Pakete; ``fehler``: Pfad -> (Leser, Meldung ohne Pfad). Meldungen ohne Datei (zum
+    Beispiel zur Datenbank, Leser ``vulnmatch/...``) zaehlen nicht.
+    """
+    gelesen: Dict[str, int] = {}
+    fehler: Dict[str, Tuple[str, str]] = {}
+    for zeile in (text or "").splitlines():
+        z = zeile.strip()
+        m = _OSV_GELESEN.match(z)
+        if m:
+            gelesen[m.group(1)] = int(m.group(2))
+            continue
+        m = _OSV_FEHLER.match(z)
+        if m and not m.group(1).startswith("vulnmatch"):
+            pfad = m.group(2)
+            meldung = m.group(3).replace(pfad, "…").replace("/" + pfad, "…")
+            fehler[pfad] = (m.group(1), meldung[:200])
+    return {"gelesen": gelesen, "fehler": fehler}
+
+
+def _pfad_im_baum(pfad: str, wurzel: Optional[Path], cwd: Optional[Path] = None) -> Optional[str]:
+    """Pfad aus einer Meldung des OSV-Scanners -> Pfad relativ zu ``wurzel`` (oder der Pfad selbst ohne Wurzel).
+
+    Der OSV-Scanner schreibt absolute Pfade manchmal ohne fuehrenden Schraegstrich."""
+    if wurzel is None:
+        return pfad
+    basis = os.path.realpath(wurzel)
+    kandidaten = [pfad] if os.path.isabs(pfad) else ["/" + pfad] + ([str(cwd / pfad)] if cwd else [])
+    for k in kandidaten:
+        echt = os.path.realpath(k)
+        if echt == basis or echt.startswith(basis + os.sep):
+            return os.path.relpath(echt, basis)
+    return None
 
 
 def abhaengigkeiten_liste(daten: Any, wurzel: Optional[Path] = None) -> List[dict]:
@@ -153,6 +313,70 @@ def abhaengigkeiten_liste(daten: Any, wurzel: Optional[Path] = None) -> List[dic
         e["pakete"] += len({((p.get("package") or {}).get("name"), (p.get("package") or {}).get("version")) for p in pakete})
         e["oekosysteme"] = sorted(set(e["oekosysteme"]) | set(oeko))
     return sorted(liste.values(), key=lambda e: e["pfad"])
+
+
+def abhaengigkeiten_gesamt(daten: Any, wurzel: Optional[Path], protokoll: Dict[str, Any],
+                           gradle_fehler: Dict[str, Dict[str, Any]], uebergeben: List[str] | None = None,
+                           cwd: Optional[Path] = None) -> List[dict]:
+    """Liste aller gefundenen Abhaengigkeitsdateien fuer den Bericht und die Weitergabe (AP-SEC13b).
+
+    Aus der OSV-Ausgabe (mit Paketen), dazu Dateien, die der OSV-Scanner gelesen hat, ohne ein Paket zu finden
+    (0 Pakete), und Dateien, die er gefunden, aber nicht gelesen hat (``nicht_geprueft`` mit ``grund`` und ``detail``).
+    ``gradle_fehler``: relativer Pfad -> Lesung der Gradle-Lockfile mit fehlerhaften Zeilen.
+    """
+    liste = {e["pfad"]: e for e in abhaengigkeiten_liste(daten, wurzel)}
+    for pfad, n in (protokoll.get("gelesen") or {}).items():
+        rel = _pfad_im_baum(pfad, wurzel, cwd)
+        if rel is not None and rel not in liste:
+            liste[rel] = {"pfad": rel, "art": "lockfile", "oekosysteme": [], "pakete": n, "gradle": ist_gradle_lockfile_name(rel)}
+    for pfad, (leser, meldung) in (protokoll.get("fehler") or {}).items():
+        rel = _pfad_im_baum(pfad, wurzel, cwd)
+        if rel is None:
+            continue
+        e = liste.setdefault(rel, {"pfad": rel, "art": "lockfile", "oekosysteme": [], "pakete": 0,
+                                   "gradle": ist_gradle_lockfile_name(rel)})
+        if not e.get("pakete"):
+            e["nicht_geprueft"] = True
+            e["grund"] = "lesefehler"
+            e["detail"] = f"{leser}: {meldung}"
+    for rel, lesung in sorted(gradle_fehler.items()):
+        e = liste.setdefault(rel, {"pfad": rel, "art": "lockfile", "oekosysteme": ["Maven"], "pakete": 0, "gradle": True})
+        e["fehlerhafte_zeilen"] = [f["zeile"] for f in lesung["fehler"]]
+        e["getrennte_zeilen"] = [f["zeile"] for f in lesung["fehler"] if f["getrennt"]]
+        if not lesung["eintraege"]:
+            e["nicht_geprueft"] = True
+            e["grund"] = "keine_zeile"
+    for rel in uebergeben or []:
+        if rel not in liste:
+            liste[rel] = {"pfad": rel, "art": "lockfile", "oekosysteme": [], "pakete": 0, "gradle": ist_gradle_lockfile_name(rel),
+                          "nicht_geprueft": True, "grund": "unbekannt"}
+    return sorted(liste.values(), key=lambda e: e["pfad"])
+
+
+def fehlerhaft_ergebnisse(gradle_fehler: Dict[str, Dict[str, Any]], wurzel: Optional[Path]) -> Tuple[dict, List[dict]]:
+    """Ein niedriger Befund je fehlerhafter Zeile einer Gradle-Lockfile (AP-SEC13b). Der Inhalt der Zeile steht nur in
+    der Eigenschaft ``zeileninhalt`` (fuer HTML und PDF), nie im Meldungstext."""
+    ergebnisse: List[dict] = []
+    for rel, lesung in sorted(gradle_fehler.items()):
+        uri = str(Path(wurzel) / rel) if wurzel else rel
+        n = len(lesung["fehler"])
+        for f in lesung["fehler"]:
+            text = (f"Abhängigkeitsliste fehlerhaft: Zeile {f['zeile']} nicht lesbar ({n} fehlerhafte Zeilen in der Datei). "
+                    "Die Pakete darin wurden nicht auf Lücken geprüft.")
+            if f["getrennt"]:
+                text = (f"Abhängigkeitsliste fehlerhaft: Zeile {f['zeile']} enthält mehrere Einträge ohne Zeilenumbruch; "
+                        "Riegel hat sie getrennt und alle geprüft.")
+            ergebnisse.append({
+                "ruleId": REGEL_FEHLERHAFT,
+                "level": "note",
+                "message": {"text": text},
+                "locations": [ort(uri, f["zeile"])],
+                "properties": {"issue_severity": "LOW", "tags": ["abhaengigkeit", "abhaengigkeitsliste-fehlerhaft"],
+                               "zeileninhalt": f["inhalt"], "getrennt": f["getrennt"], "fehlerhafte_zeilen": n,
+                               "nicht_geprueft": not lesung["eintraege"]},
+            })
+    regel = {"name": REGEL_FEHLERHAFT, "shortDescription": {"text": "Abhängigkeitsliste fehlerhaft"}} if ergebnisse else None
+    return ({REGEL_FEHLERHAFT: regel} if regel else {}), ergebnisse
 
 
 def schwere_aus_cvss(wert: Any) -> str:
@@ -354,7 +578,8 @@ class OsvScanner(ScannerPluginBase[OsvConfig]):
             "--output-file",
             roh.as_posix(),
             "--verbosity",
-            "error",
+            # info: das Protokoll nennt jede gelesene Datei; so faellt eine nicht gelesene auf (AP-SEC13b).
+            "info",
         ]
         if not self.config.options.aufloesen:
             args.append("--no-resolve")
@@ -364,10 +589,73 @@ class OsvScanner(ScannerPluginBase[OsvConfig]):
         for innen in innen_liste:
             args += ["--x-exclude", innen.as_posix()]
         # AP-SEC13a: Gradle-Lockfiles mit eigenem Namen erkennt OSV nicht selbst, deshalb ausdruecklich uebergeben.
-        for lf in eigene_gradle_lockfiles(self._wurzel, innen_liste):
-            args += ["-L", "gradle.lockfile:" + lf.as_posix()]
+        # AP-SEC13b: Hat eine Gradle-Lockfile fehlerhafte Zeilen, bekommt OSV eine bereinigte Kopie (im privaten
+        # Ergebnisordner); die Ergebnisse der Originaldatei werden spaeter durch die der Kopie ersetzt.
+        self._ordner = ordner
+        self._ersatz: Dict[str, str] = {}
+        self._gradle_fehler: Dict[str, Dict[str, Any]] = {}
+        self._uebergeben: List[str] = []
+        ersatz_ordner = None
+        for lf, lesung in gradle_lockfiles(self._wurzel, innen_liste):
+            rel = os.path.relpath(lf, self._wurzel)
+            eigen = lf.name.lower() not in GRADLE_STANDARD
+            if lesung["fehler"]:
+                self._gradle_fehler[rel] = lesung
+                if not lesung["eintraege"]:
+                    continue   # nichts lesbar: "nicht geprueft" in der Liste, Befund je Zeile
+                if ersatz_ordner is None:
+                    ersatz_ordner = privater_ordner(ordner / "gradle_bereinigt")
+                kopie = ersatz_ordner / f"{len(self._ersatz) + 1}.lockfile"
+                fd = os.open(kopie, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+                with os.fdopen(fd, "w", encoding="utf-8") as h:
+                    h.write(gradle_bereinigt(lesung))
+                self._ersatz[os.path.realpath(kopie)] = str(lf)
+                args += ["-L", "gradle.lockfile:" + kopie.as_posix()]
+            elif eigen:
+                args += ["-L", "gradle.lockfile:" + lf.as_posix()]
+                self._uebergeben.append(rel)
         args.append(self._wurzel.as_posix())
         return args, roh, None
+
+    def _ersatz_einsetzen(self, daten: Any) -> Any:
+        """Ergebnisse der bereinigten Kopien bekommen den Pfad der Originaldatei; OSVs eigene (unvollstaendige) Lesung
+        der Originaldatei faellt weg (AP-SEC13b)."""
+        ersatz = getattr(self, "_ersatz", {}) or {}
+        if not ersatz or not isinstance(daten, dict):
+            return daten
+        originale = {os.path.realpath(o) for o in ersatz.values()}
+        neu = []
+        for block in daten.get("results") or []:
+            quelle = block.get("source") or {}
+            echt = os.path.realpath(str(quelle.get("path") or ""))
+            if echt in ersatz:
+                block = dict(block, source=dict(quelle, path=ersatz[echt]))
+            elif echt in originale:
+                continue
+            neu.append(block)
+        return dict(daten, results=neu)
+
+    def _protokoll(self) -> Dict[str, Any]:
+        """Fehlerprotokoll des OSV-Scanners (von ASH in den Ergebnisordner geschrieben), hoechstens 2 MB."""
+        ordner = getattr(self, "_ordner", None)
+        if ordner is None:
+            return {"gelesen": {}, "fehler": {}}
+        text = ""
+        for log in sorted(Path(ordner).glob("*.stderr.log")):
+            try:
+                if log.is_symlink() or not log.is_file():
+                    continue
+                with open(log, "rb") as h:
+                    text += h.read(2 * 1024 * 1024).decode("utf-8", errors="replace") + "\n"
+            except OSError:
+                continue
+        prot = osv_protokoll_lesen(text)
+        ersatz = getattr(self, "_ersatz", {}) or {}
+        originale = {os.path.realpath(o) for o in ersatz.values()}
+        for teil in ("gelesen", "fehler"):
+            prot[teil] = {k: v for k, v in prot[teil].items()
+                          if os.path.realpath(k if os.path.isabs(k) else "/" + k) not in set(ersatz) | originale}
+        return prot
 
     def _requirements_lesen(self, pfad: str) -> Optional[str]:
         try:
@@ -381,16 +669,32 @@ class OsvScanner(ScannerPluginBase[OsvConfig]):
             roh = super()._read_results_file(results_file)
         finally:
             rohdatei_loeschen(results_file)
+            for kopie in getattr(self, "_ersatz", {}) or {}:   # bereinigte Kopien (AP-SEC13b) nach dem Lauf loeschen
+                rohdatei_loeschen(Path(kopie))
         if roh is None:
             return None
+        roh = self._ersatz_einsetzen(roh)
+        wurzel = getattr(self, "_wurzel", None)
+        gradle_fehler = getattr(self, "_gradle_fehler", {}) or {}
+        # Nicht geprueft wird nur, wer weder in der Ausgabe noch im Protokoll als gelesen steht (AP-SEC13b).
+        prot = self._protokoll()
+        gelesen_rel = {_pfad_im_baum(p, wurzel, results_file.parent) for p in prot["gelesen"]}
+        uebergeben = [r for r in getattr(self, "_uebergeben", []) if r not in gelesen_rel]
         try:
             ziel = results_file.parent / ABHAENGIGKEITEN_DATEI
             fd = os.open(ziel, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
             with os.fdopen(fd, "w", encoding="utf-8") as h:
-                json.dump(abhaengigkeiten_liste(roh, getattr(self, "_wurzel", None)), h, ensure_ascii=False)
+                json.dump(abhaengigkeiten_gesamt(roh, wurzel, prot, gradle_fehler, uebergeben, results_file.parent), h,
+                          ensure_ascii=False)
         except OSError:
             pass   # die Liste ist nur fuer den Anhang; die Funde gehen trotzdem weiter
-        return osv_zu_sarif(roh, self._requirements_lesen)
+        bericht = osv_zu_sarif(roh, self._requirements_lesen)
+        regeln, ergebnisse = fehlerhaft_ergebnisse(gradle_fehler, wurzel)
+        if ergebnisse:
+            treiber = bericht["runs"][0]["tool"]["driver"]
+            treiber["rules"] = sorted(treiber["rules"] + [{"id": k, **v} for k, v in regeln.items()], key=lambda r: r["id"])
+            bericht["runs"][0]["results"] += ergebnisse
+        return bericht
 
 
 ASH_SCANNERS = [OsvScanner]

@@ -195,6 +195,8 @@ def befund(b, offen, hinweis=False):
         # Original des Werkzeugs: im deutschen Bericht mit dem Hinweis „Original, englisch“, im englischen ohne (AP-SEC9e A7)
         vorn = f'<span class="leer">{esc(u("werkzeugtext_hinweis"))}</span> ' if u("werkzeugtext_hinweis") else ""
         dl += f'<dt>{esc(u("werkzeugtext"))}</dt><dd>{vorn}<q lang="en" class="orig">{inline(b["werkzeugtext"])}</q></dd>'
+    if b.get("zeileninhalt"):   # AP-SEC13b: nicht lesbare Zeilen einer Abhängigkeitsliste, nur im HTML- und PDF-Bericht
+        dl += f'<dt>{esc(u("zeileninhalt"))}</dt><dd>{"".join(f"<p>{inline(x)}</p>" for x in b["zeileninhalt"])}</dd>'
     if b.get("text"):   # alte Hinweise ohne Felder
         dl += f'<dt>{esc(u("hinweis"))}</dt><dd>{"".join(f"<p>{inline(x)}</p>" for x in ([b["text"]] if isinstance(b["text"], str) else b["text"]))}</dd>'
     fix = ""

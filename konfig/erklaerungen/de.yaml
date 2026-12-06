@@ -361,6 +361,21 @@ arten:
       Danach `werkzeuge/pruefen {projekt}` laufen lassen.
 
   # ------------------------------------------------------------ Abhängigkeiten
+  # AP-SEC13b: eigener Befund des OSV-Plugins, steht vor den Abhängigkeits-Arten (sonst passt „nicht festgelegt“)
+  abhaengigkeitsliste_fehlerhaft:
+    treffer:
+      - {werkzeug: osv-scanner, regel: "^riegel-abhaengigkeitsliste-fehlerhaft$"}
+    titel: Abhängigkeitsliste fehlerhaft
+    risiko: >-
+      Diese Zeilen konnte Riegel nicht lesen. Die Pakete darin wurden nicht auf Lücken geprüft. Der Rest der Datei ist
+      normal geprüft.
+    vorschlag: "Die Datei neu erzeugen lassen (bei Gradle: `./gradlew dependencies --write-locks`) statt sie von Hand zu ändern."
+    aufwand: klein
+    fix: >-
+      Im Projekt `{repo}` ist die Abhängigkeitsliste {orte} an diesen Zeilen fehlerhaft (zum Beispiel zwei Einträge ohne
+      Zeilenumbruch). Erzeuge die Datei mit dem Werkzeug des Projekts neu (bei Gradle `./gradlew dependencies --write-locks`),
+      ändere sie nicht von Hand und zeige mir den Unterschied. Danach `werkzeuge/pruefen {projekt}` laufen lassen.
+
   abhaengigkeit_fest:
     treffer:
       - {werkzeug: osv-scanner, festgelegt: true}
@@ -1065,6 +1080,7 @@ texte:
       behoben_am: Behoben am
       behoben_von: Behoben von
       wie_behoben: Wie behoben
+    zeileninhalt: Nicht lesbare Zeilen (nur in diesem Bericht)
     werkzeugtext: Werkzeugtext
     werkzeugtext_hinweis: "Original des Werkzeugs, englisch, nicht übersetzt:"
     fix_auftrag: Fix-Auftrag
@@ -1254,6 +1270,32 @@ texte:
       eins: 'OSV-Scanner, {n} bekannte Lücke: {kennungen}; behoben ab {ab}.'
       mehr: 'OSV-Scanner, {n} bekannte Lücken: {kennungen}; behoben ab {ab}.'
     beleg_osv_konfig: 'Konfigurationen in der Lockfile: {liste}.'
+    beleg_abh_fehlerhaft:
+      eins: 'Riegel, Datei {datei}: {n} fehlerhafte Zeile ({zeilen}), davon {uebersprungen} übersprungen. Diese Zeilen konnte Riegel nicht lesen. Die Pakete darin wurden nicht auf Lücken geprüft.'
+      mehr: 'Riegel, Datei {datei}: {n} fehlerhafte Zeilen ({zeilen}), davon {uebersprungen} übersprungen. Diese Zeilen konnte Riegel nicht lesen. Die Pakete darin wurden nicht auf Lücken geprüft.'
+    beleg_abh_getrennt: 'In Zeile {zeilen} standen mehrere Einträge ohne Zeilenumbruch; Riegel hat sie getrennt und alle geprüft.'
+    beleg_abh_nichts_lesbar: 'Keine Zeile der Datei war lesbar; die Datei ist nicht geprüft.'
+    abh_zeileninhalt: 'Zeile {zeile}: `{inhalt}`'
+    abh_grund:
+      lesefehler: 'Der OSV-Scanner konnte die Datei nicht lesen (Meldung, englisch: {detail})'
+      keine_zeile: 'keine Zeile lesbar'
+      unbekannt: 'vom OSV-Scanner nicht gelesen, Grund unbekannt'
+    abh_stand:
+      geprueft: geprüft
+      getrennt: 'geprüft (Zeile {zeilen} getrennt, siehe Befund)'
+      nicht_geprueft: 'gefunden, aber nicht geprüft: {grund}'
+      teilweise:
+        eins: 'teilweise geprüft, {n} Zeile übersprungen ({zeilen})'
+        mehr: 'teilweise geprüft, {n} Zeilen übersprungen ({zeilen})'
+    nur_test:
+      entfernt: 'Nur in Testversionen (im Release entfernt): {stellen}.'
+      grund_debug_zweig: '`{datei}` Zeile {zeile} (im Zweig `if (BuildConfig.DEBUG)` ab Zeile {bedingung_zeile})'
+      grund_ios_debug: '`{datei}` Zeile {zeile} (im Block `#if DEBUG` ab Zeile {bedingung_zeile})'
+      grund_r8: '`{datei}` Zeile {zeile} (R8 entfernt `Log.{methode}`: Regel `-assumenosideeffects` in `{regel_datei}` Zeile {regel_zeile})'
+      r8_aus: 'Für `{datei}` Zeile {zeile} gilt „nur in Testversionen“ nicht: Die Regel `-assumenosideeffects` für `Log.{methode}` steht in `{regel_datei}` Zeile {regel_zeile}, ist im Release aber nicht eingeschaltet ({build}).'
+      build_aus: 'Verkleinern im Release-Build ausgeschaltet, `{datei}` Zeile {zeile}'
+      build_fehlt: 'kein `minifyEnabled true` im Release-Build gefunden, der Standard ist aus'
+      schwere: 'Die Schwere bleibt gleich; der Hinweis hilft nur bei der Einordnung.'
     beleg_osv_nur_bauen: 'Nur beim Bauen, nicht in der laufenden App (Bau- oder Werkzeug-Konfiguration); die Schwere bleibt, das hilft nur bei der Einordnung.'
     beleg_regel: '{werkzeuge}, Regel {regeln}, {stellen}.'
     betterleaks_text: 'Möglicher Schlüssel der Art {regel} (Wert geschwärzt, nicht im Bericht).'
@@ -1325,6 +1367,10 @@ texte:
       grund_mit_app: 'die App bekam nur die leichte Prüfung. '
       grund_ohne_app: 'in diesem Lauf gab es keine App. '
     kurz:
+      abh_nicht_geprueft:
+        eins: '**Abhängigkeiten nicht vollständig geprüft:** {n} Abhängigkeitsdatei wurde gefunden, aber nicht geprüft: {liste}.'
+        mehr: '**Abhängigkeiten nicht vollständig geprüft:** {n} Abhängigkeitsdateien wurden gefunden, aber nicht geprüft: {liste}.'
+      abh_deckel: 'Deshalb höchstens Note B: Lücken in diesen Paketen kann Riegel nicht ausschließen.'
       behoben: 'In diesem Lauf als behoben erkannt: {ids}.'
       unvollstaendig:
         eins: '**Unvollständig:** {n} Werkzeug ist ausgefallen (Liste oben und im Anhang). Die Note kann besser aussehen, als es ist. Kein Befund dieser Werkzeuge gilt als behoben; die Befunde bleiben mit dem letzten bekannten Stand stehen.'
@@ -1448,10 +1494,10 @@ texte:
       github: GitHub-Einstellungen (nur gelesen)
       github_attrappe: ', ERFUNDENE Beispiel-Antwort, nicht von GitHub'
       github_text: Stand dieses Laufs. „aus“ und „nicht verfügbar“ stehen als Hinweise G1 ff. mit Vorschlag; es wurde nichts eingeschaltet.
-      abhaengigkeiten: Gelesene Abhängigkeitsdateien (OSV-Scanner)
-      abh_kopf: [Repo, Datei, Art, Pakete]
+      abhaengigkeiten: Gefundene Abhängigkeitsdateien (OSV-Scanner)
+      abh_kopf: [Repo, Datei, Art, Pakete, Stand]
       abh_gradle: Gradle-Lockfile
-      abh_text: Diese Dateien hat der OSV-Scanner gelesen. Gradle-Lockfiles mit eigenem Namen werden ihm ausdrücklich übergeben.
+      abh_text: Diese Dateien hat der OSV-Scanner gefunden. Gradle-Lockfiles mit eigenem Namen werden ihm ausdrücklich übergeben. Fehlerhafte Zeilen einer Gradle-Lockfile überspringt Riegel und prüft den Rest; eine Datei, die gar nicht gelesen wurde, steht als „nicht geprüft“ mit Grund da.
       echtheit: Echtheitsprüfung der App (nur Muster)
     hinweis:
       erledigt_seit: 'Erledigt seit {datum}: {beleg}'
@@ -1546,6 +1592,7 @@ texte:
     app_unveraendert: App unverändert (Status unverändert)
     braucht_ki: Braucht Code-Prüfung durch einen Menschen oder eine KI (Status unverändert)
     braucht_konto: Braucht einen Blick ins Konto (Status unverändert)
+    abhaengigkeiten: Abhängigkeitsdateien (OSV-Scanner)
     nicht_geprueft: Nicht in diesem Lauf geprüft (Status unverändert)
     regel: 'Regel für jeden Fix-Auftrag (gilt zusätzlich): vorher Sicherungspunkt (Commit) setzen, Änderungen vor dem Einbau zeigen, nie einen Schlüssel ausgeben, keinen Schlüssel selbst tauschen, nichts ohne Freigabe des Besitzers veröffentlichen.'
     karte_titel: '### {id} {titel} ({schwere})'

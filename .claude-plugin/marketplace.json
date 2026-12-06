@@ -9,7 +9,7 @@
       "name": "riegel",
       "source": "./",
       "description": "Security check for your own app or repo with a command-line tool, explained in plain language",
-      "version": "0.2.2",
+      "version": "0.2.3",
       "category": "security",
       "tags": [
         "security",

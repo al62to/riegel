@@ -6,7 +6,7 @@
   Riegel
 </h1>
 
-**Eine Sicherheitsprüfung für deine eigene App oder dein Repo, mit einem Befehl.** Gebaut für meine eigenen Apps und geteilt für alle, die mit KI-Programmierhelfern bauen. Nur für eigene Systeme verwenden. Version 0.2.2, siehe [CHANGELOG.md](CHANGELOG.md). English version: [README.md](README.md).
+**Eine Sicherheitsprüfung für deine eigene App oder dein Repo, mit einem Befehl.** Gebaut für meine eigenen Apps und geteilt für alle, die mit KI-Programmierhelfern bauen. Nur für eigene Systeme verwenden. Version 0.2.3, siehe [CHANGELOG.md](CHANGELOG.md). English version: [README.md](README.md).
 
 <a href="beispiel/bericht/Beispielbericht.pdf"><img src="beispiel/bericht/Beispielbericht_Seite1.png" width="760" alt="Erste Seite des Beispielberichts"></a>
 

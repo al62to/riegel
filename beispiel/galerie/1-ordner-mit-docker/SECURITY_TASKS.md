@@ -1,6 +1,6 @@
 # Security tasks: Example App (Example 1: local folder, with Docker)
 
-From the check on 2026-12-05. Grade D. Open: 0 critical and 4 high findings.
+From the check on 2026-12-07. Grade D. Open: 0 critical and 4 high findings.
 
 Fixed something? Run the check again with the same options as before (`werkzeuge/pruefen beispiel-app`). A task counts as fixed only when Riegel confirms it in the next run; until then, leave the box open.
 

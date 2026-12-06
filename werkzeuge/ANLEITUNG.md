@@ -455,8 +455,20 @@ Opengrep lässt von selbst Ordner namens `test` und `tests` aus (und `node_modul
 `.npm`, `.yarn`). **Die Geheimnis-Suche (Betterleaks) liest alle Dateien, auch in `test` und `tests`**; ausgelassen sind nur
 `node_modules`, `.gradle` und `.git` (`konfig/betterleaks_lauf.toml`). OSV-Scanner liest nur Sperr- und Paketdateien, zizmor nur
 `.github/workflows`. Gradle-Lockfiles mit eigenem Namen (Endung `.lockfile`, Gradle-Format) bekommt OSV-Scanner ausdrücklich;
-der Anhang „Gelesene Abhängigkeitsdateien“ nennt jede gelesene Datei mit Art und Zahl der Pakete. Kommt ein Paket nur in
-Bau- oder Werkzeug-Konfigurationen vor, steht „nur beim Bauen“ beim Befund; die Schwere bleibt. Der Anhang „Wie geprüft“ jedes Berichts nennt das. Ein Geheimnis in einer Testdatei bleibt ein Befund; nur ein belegter
+der Anhang „Gefundene Abhängigkeitsdateien“ nennt jede gefundene Datei mit Art, Zahl der Pakete und Stand (auch in der
+Weitergabe-Datei). Kommt ein Paket nur in Bau- oder Werkzeug-Konfigurationen vor, steht „nur beim Bauen“ beim Befund; die Schwere
+bleibt. Der Anhang „Wie geprüft“ jedes Berichts nennt das.
+
+**Nichts still verwerfen (0.2.3):** Fehlerhafte Zeilen einer Gradle-Lockfile überspringt Riegel und prüft den Rest. Zwei Einträge
+ohne Zeilenumbruch trennt Riegel, wenn das nur auf eine Art geht, und prüft beide. Jede fehlerhafte Zeile ergibt den niedrigen Befund
+„Abhängigkeitsliste fehlerhaft“ (Datei, Zeilen, Anzahl); den Inhalt der Zeile zeigt nur der HTML- und PDF-Bericht. Eine gefundene
+Abhängigkeitsdatei, die gar nicht gelesen wurde (zum Beispiel eine kaputte `package-lock.json`), steht als „gefunden, aber nicht
+geprüft“ mit Grund in Bericht und Weitergabe; dann gibt es höchstens Note B.
+
+**Log-Zeilen nur in Testversionen (0.2.3):** Liegt ein gemeldeter Log-Aufruf in `if (BuildConfig.DEBUG)` (Android) oder
+`#if DEBUG` (iPhone), oder entfernt ihn eine R8-Regel `-assumenosideeffects` für genau diese Methode von `android.util.Log`, steht
+beim Befund „nur in Testversionen (im Release entfernt)“ mit dem Grund. Die R8-Regel zählt nur, wenn im Release-Build
+`minifyEnabled true` bzw. `isMinifyEnabled = true` steht; sonst sagt der Befund, dass sie nicht greift. Die Schwere bleibt. Ein Geheimnis in einer Testdatei bleibt ein Befund; nur ein belegter
 Fehlalarm nach genauem Muster (Regel und Datei) wird eingeordnet.
 
 ## GitHub-Einstellungen

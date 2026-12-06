@@ -17,6 +17,9 @@ Testdaten:
   und lodash 4.17.4 in einer package-lock.json.
 - AP-SEC13a: erfundene Gradle-Lockfiles (Standardname und eigener Name) mit
   jackson-databind 2.9.8 und snakeyaml 1.26 (alt, oeffentlich bekannte Meldungen).
+- AP-SEC13b: erfundene kaputte Dateien: Gradle-Lockfile mit einer kaputten Zeile und zwei
+  zusammengeklebten Eintraegen (snakeyaml 1.26 steht im zweiten), Lockfile mit nur kaputten
+  Zeilen, unlesbare package-lock.json.
   Ohne Netz: Attrappe einer OSV-Ausgabe mit erfundenem Paket.
 Die Werte werden erst zur Laufzeit zusammengesetzt, damit im Repo kein
 schluesselaehnlicher Text steht.
@@ -37,8 +40,16 @@ from sicherheit_ash_plugins.osv_scanner import (
     VERMERK_ANGENOMMEN,
     _behoben_ab,
     abhaengigkeiten_liste,
+    REGEL_FEHLERHAFT,
+    abhaengigkeiten_gesamt,
     eigene_gradle_lockfiles,
+    fehlerhaft_ergebnisse,
+    gradle_bereinigt,
     gradle_konfigurationen,
+    gradle_lesen,
+    gradle_lockfiles,
+    osv_protokoll_lesen,
+    zusammengeklebt_trennen,
     ist_bau_konfiguration,
     nur_bauen,
     osv_zu_sarif,
@@ -79,6 +90,21 @@ GRADLE_EIGEN_TEXT = (
     "empty=annotationProcessor\n"
 )
 
+# AP-SEC13b: erfundene kaputte Dateien
+GRADLE_KAPUTT_TEXT = (
+    "# This is a Gradle generated file for dependency locking.\n"
+    "org.example.erfunden:sauber:1.0.0=releaseRuntimeClasspath\n"
+    "org.example.erfunden:ohne-version=releaseRuntimeClasspath\n"
+    "org.example.erfunden:vorn:2.0.0=debugRuntimeClasspath,releaseRuntimeClasspathorg.yaml:snakeyaml:1.26=releaseRuntimeClasspath\n"
+    "empty=\n"
+)
+GRADLE_NUR_KAPUTT_TEXT = (
+    "# This is a Gradle generated file for dependency locking.\n"
+    "org.example.erfunden:alpha\n"
+    "das ist keine Paketzeile\n"
+)
+PACKAGE_LOCK_KAPUTT = '{ "name": "erfunden", "lockfileVersion": 3, "packages": { "": {}, "node_modules/x": {"version": "1.0.0"'
+
 
 def testprojekt(ordner: Path) -> Path:
     (ordner / "app").mkdir(parents=True)
@@ -96,6 +122,11 @@ def testprojekt(ordner: Path) -> Path:
     (ordner / "android" / "gradle.lockfile").write_text(GRADLE_STANDARD_TEXT, encoding="utf-8")
     (ordner / "werkzeuge").mkdir()
     (ordner / "werkzeuge" / "bau-werkzeuge.lockfile").write_text(GRADLE_EIGEN_TEXT, encoding="utf-8")
+    (ordner / "kaputt").mkdir()
+    (ordner / "kaputt" / "gradle.lockfile").write_text(GRADLE_KAPUTT_TEXT, encoding="utf-8")
+    (ordner / "kaputt" / "nur-kaputt.lockfile").write_text(GRADLE_NUR_KAPUTT_TEXT, encoding="utf-8")
+    (ordner / "defekt").mkdir()
+    (ordner / "defekt" / "package-lock.json").write_text(PACKAGE_LOCK_KAPUTT, encoding="utf-8")
     return ordner
 
 
@@ -252,7 +283,7 @@ class Umsetzung(unittest.TestCase):
         self.assertEqual(k["com.fasterxml.jackson.core:jackson-databind"], ["debugRuntimeClasspath", "releaseRuntimeClasspath"])
         self.assertIsNone(gradle_konfigurationen("# nur Kommentar\nempty=\n"))      # keine Paketzeile
         self.assertIsNone(gradle_konfigurationen("lockfileVersion = 1\n[[package]]\n"))   # anderes Format
-        self.assertIsNone(gradle_konfigurationen("a:b:1=x\nirgendwas\n"))
+        self.assertEqual(gradle_konfigurationen("a:b:1=x\nirgendwas\n"), {"a:b": ["x"]})   # seit AP-SEC13b: Rest lesen
 
     def test_bau_konfigurationen(self):
         for k in ("kotlinCompilerClasspath", "kotlinCompilerPluginClasspath", "swiftExportClasspathResolvable",
@@ -275,8 +306,8 @@ class Umsetzung(unittest.TestCase):
             (w / ".git" / "x.lockfile").write_text(ERFUNDEN_EIGEN, encoding="utf-8")
             (w / "link.lockfile").symlink_to(w / "werkzeuge" / "bau-werkzeuge.lockfile")
             gef = [p.relative_to(w).as_posix() for p in eigene_gradle_lockfiles(w)]
-            self.assertEqual(gef, ["werkzeuge/bau-werkzeuge.lockfile"])
-            self.assertEqual(eigene_gradle_lockfiles(w, [w / "werkzeuge"]), [])
+            self.assertEqual(gef, ["kaputt/nur-kaputt.lockfile", "werkzeuge/bau-werkzeuge.lockfile"])   # AP-SEC13b: Kopf von Gradle
+            self.assertEqual(eigene_gradle_lockfiles(w, [w / "werkzeuge", w / "kaputt"]), [])
 
     def test_osv_gradle_beide_formen_ohne_netz(self):
         texte = {"/w/android/gradle.lockfile": ERFUNDEN_STANDARD, "/w/werkzeuge/bau-werkzeuge.lockfile": ERFUNDEN_EIGEN}
@@ -309,6 +340,95 @@ class Umsetzung(unittest.TestCase):
         with tempfile.TemporaryDirectory() as t:
             liste = abhaengigkeiten_liste(osv_attrappe(t), Path(t))
             self.assertEqual([e["pfad"] for e in liste], ["android/gradle.lockfile", "werkzeuge/bau-werkzeuge.lockfile"])
+
+    # ------------------------------------------------ AP-SEC13b: nichts still verwerfen
+
+    def test_kaputte_zeile_ueberspringen_rest_lesen(self):
+        l = gradle_lesen(GRADLE_KAPUTT_TEXT)
+        self.assertEqual([(e[0], e[1] + ":" + e[2], e[3]) for e in l["eintraege"]],
+                         [(2, "org.example.erfunden:sauber", "1.0.0"), (4, "org.example.erfunden:vorn", "2.0.0"),
+                          (4, "org.yaml:snakeyaml", "1.26")])
+        self.assertEqual([(f["zeile"], f["getrennt"]) for f in l["fehler"]], [(3, False), (4, True)])
+        self.assertEqual(l["fehler"][0]["inhalt"], "org.example.erfunden:ohne-version=releaseRuntimeClasspath")
+        b = gradle_bereinigt(l)
+        self.assertIn("org.yaml:snakeyaml:1.26=releaseRuntimeClasspath\n", b)
+        self.assertNotIn("ohne-version", b)
+        self.assertEqual(gradle_lesen(b)["fehler"], [])
+
+    def test_zusammengeklebt_nur_wenn_eindeutig(self):
+        bek = {"releaseRuntimeClasspath", "debugRuntimeClasspath"}
+        t = zusammengeklebt_trennen("a.b:c:1=releaseRuntimeClasspathd.e:f:2=debugRuntimeClasspath", bek)
+        self.assertEqual([(g, n, v, k) for g, n, v, k in t], [("a.b", "c", "1", ["releaseRuntimeClasspath"]),
+                                                              ("d.e", "f", "2", ["debugRuntimeClasspath"])])
+        self.assertIsNone(zusammengeklebt_trennen("a.b:c:1=unbekanntd.e:f:2=x", bek))           # Grenze nicht bestimmbar
+        self.assertIsNone(zusammengeklebt_trennen("a.b:c:1=d.e:f:2=x", bek))                    # vorn ohne Konfiguration
+        self.assertIsNone(zusammengeklebt_trennen("a.b:c:1=releaseRuntimeClasspath", bek))      # nur ein Eintrag
+        mehrdeutig = {"releaseRuntimeClasspath", "releaseRuntimeClasspathd"}
+        self.assertIsNone(zusammengeklebt_trennen("a.b:c:1=releaseRuntimeClasspathd.e:f:2=x", mehrdeutig))
+
+    def test_nur_kaputte_zeilen(self):
+        l = gradle_lesen(GRADLE_NUR_KAPUTT_TEXT)
+        self.assertEqual(l["eintraege"], [])
+        self.assertEqual([f["zeile"] for f in l["fehler"]], [2, 3])
+        self.assertIsNone(gradle_konfigurationen(GRADLE_NUR_KAPUTT_TEXT))
+        self.assertEqual(gradle_lesen("[[package]]\nname = 'x'\n")["kopf"], False)   # anderes Format, kein Kopf
+
+    def test_gradle_lockfiles_finden_auch_kaputte(self):
+        with tempfile.TemporaryDirectory() as t:
+            w = testprojekt(Path(t))
+            (w / "anderes.lockfile").write_text("[[package]]\nname = 'x'\n", encoding="utf-8")   # kein Gradle
+            gef = {p.relative_to(w).as_posix(): l for p, l in gradle_lockfiles(w)}
+            self.assertEqual(sorted(gef), ["android/gradle.lockfile", "kaputt/gradle.lockfile", "kaputt/nur-kaputt.lockfile",
+                                           "werkzeuge/bau-werkzeuge.lockfile"])
+            self.assertEqual([p.relative_to(w).as_posix() for p in eigene_gradle_lockfiles(w)],
+                             ["kaputt/nur-kaputt.lockfile", "werkzeuge/bau-werkzeuge.lockfile"])
+
+    def test_protokoll_lesen(self):
+        prot = osv_protokoll_lesen(
+            "Scanning dir /w\n"
+            "Scanned /w/app/requirements.txt file and found 1 package\n"
+            "Scanned /w/leer/package-lock.json file and found 0 packages\n"
+            "Error during extraction: (extracting as javascript/packagelockjson) w/defekt/package-lock.json: could not extract: "
+            "unexpected end of JSON input\n"
+            "Error during extraction: (extracting as vulnmatch/osvlocal) could not load db for Maven ecosystem\n")
+        self.assertEqual(prot["gelesen"], {"/w/app/requirements.txt": 1, "/w/leer/package-lock.json": 0})
+        self.assertEqual(prot["fehler"], {"w/defekt/package-lock.json": ("javascript/packagelockjson",
+                                                                          "could not extract: unexpected end of JSON input")})
+
+    def test_liste_nichts_still_verworfen(self):
+        with tempfile.TemporaryDirectory() as t:
+            w = Path(os.path.realpath(t))
+            prot = {"gelesen": {f"{w}/leer/package-lock.json": 0},
+                    "fehler": {f"{str(w)[1:]}/defekt/package-lock.json": ("javascript/packagelockjson", "could not extract: x")}}
+            fehler = {"kaputt/gradle.lockfile": gradle_lesen(GRADLE_KAPUTT_TEXT),
+                      "kaputt/nur-kaputt.lockfile": gradle_lesen(GRADLE_NUR_KAPUTT_TEXT)}
+            daten = {"results": [{"source": {"path": f"{w}/kaputt/gradle.lockfile", "type": "lockfile"}, "packages": [
+                {"package": {"name": "org.yaml:snakeyaml", "version": "1.26", "ecosystem": "Maven"}}]}]}
+            liste = {e["pfad"]: e for e in abhaengigkeiten_gesamt(daten, w, prot, fehler, ["weg/eigen.lockfile"])}
+            self.assertEqual(sorted(liste), ["defekt/package-lock.json", "kaputt/gradle.lockfile", "kaputt/nur-kaputt.lockfile",
+                                             "leer/package-lock.json", "weg/eigen.lockfile"])
+            self.assertEqual((liste["defekt/package-lock.json"]["nicht_geprueft"], liste["defekt/package-lock.json"]["grund"]),
+                             (True, "lesefehler"))
+            self.assertIn("could not extract", liste["defekt/package-lock.json"]["detail"])
+            self.assertEqual(liste["kaputt/nur-kaputt.lockfile"]["grund"], "keine_zeile")
+            self.assertEqual(liste["weg/eigen.lockfile"]["grund"], "unbekannt")
+            k = liste["kaputt/gradle.lockfile"]
+            self.assertEqual((k["pakete"], k["fehlerhafte_zeilen"], k["getrennte_zeilen"], k.get("nicht_geprueft")), (1, [3, 4], [4], None))
+            self.assertEqual((liste["leer/package-lock.json"]["pakete"], liste["leer/package-lock.json"].get("nicht_geprueft")), (0, None))
+
+    def test_befund_je_kaputter_zeile_ohne_inhalt_im_text(self):
+        regeln, erg = fehlerhaft_ergebnisse({"kaputt/gradle.lockfile": gradle_lesen(GRADLE_KAPUTT_TEXT)}, Path("/w"))
+        self.assertIn(REGEL_FEHLERHAFT, regeln)
+        self.assertEqual([r["locations"][0]["physicalLocation"]["region"]["startLine"] for r in erg], [3, 4])
+        self.assertTrue(all(r["properties"]["issue_severity"] == "LOW" and r["ruleId"] == REGEL_FEHLERHAFT for r in erg))
+        self.assertEqual(erg[0]["locations"][0]["physicalLocation"]["artifactLocation"]["uri"], "/w/kaputt/gradle.lockfile")
+        self.assertIn("Die Pakete darin wurden nicht auf Lücken geprüft.", erg[0]["message"]["text"])
+        self.assertIn("getrennt und alle geprüft", erg[1]["message"]["text"])
+        for r in erg:
+            self.assertNotIn("ohne-version", r["message"]["text"])
+            self.assertNotIn("snakeyaml", r["message"]["text"])
+        self.assertEqual(erg[0]["properties"]["zeileninhalt"], "org.example.erfunden:ohne-version=releaseRuntimeClasspath")
+        self.assertEqual(fehlerhaft_ergebnisse({}, None), ({}, []))
 
     def test_behoben_ab_ohne_commit_kennungen(self):
         # AP-SEC9b: Bereiche vom Typ GIT nennen Commits, keine Versionen; sie gehören nicht in "behoben ab".
@@ -395,6 +515,23 @@ class LaufMitAsh(unittest.TestCase):
         pfade = {e["pfad"] for d in dateien for e in json.loads(d.read_text())}
         for p in ("android/gradle.lockfile", "werkzeuge/bau-werkzeuge.lockfile", "web/package-lock.json", "app/requirements.txt"):
             self.assertIn(p, pfade)
+
+    def test_kaputte_lockfiles_nichts_still_verworfen(self):
+        # AP-SEC13b Teil A: Rest geprueft (snakeyaml aus der getrennten Zeile), Befund mit richtigen Zeilennummern
+        res = self.ergebnisse("osv-scanner")
+        kaputt = [r for r in res if r["locations"][0]["physicalLocation"]["artifactLocation"]["uri"].endswith("kaputt/gradle.lockfile")]
+        self.assertTrue(any((r.get("properties") or {}).get("paket") == "org.yaml:snakeyaml" for r in kaputt), kaputt)
+        fehl = sorted((r["locations"][0]["physicalLocation"]["artifactLocation"]["uri"].split("projekt/")[-1],
+                       r["locations"][0]["physicalLocation"].get("region", {}).get("startLine")) for r in res if r.get("ruleId") == REGEL_FEHLERHAFT)
+        self.assertEqual(fehl, [("kaputt/gradle.lockfile", 3), ("kaputt/gradle.lockfile", 4),
+                                ("kaputt/nur-kaputt.lockfile", 2), ("kaputt/nur-kaputt.lockfile", 3)])
+        liste = {e["pfad"]: e for d in self.aus.rglob("abhaengigkeiten.json") for e in json.loads(d.read_text())}
+        self.assertEqual(liste["defekt/package-lock.json"].get("grund"), "lesefehler", liste.get("defekt/package-lock.json"))
+        self.assertEqual(liste["kaputt/nur-kaputt.lockfile"].get("grund"), "keine_zeile")
+        self.assertFalse(liste["kaputt/gradle.lockfile"].get("nicht_geprueft"))
+        self.assertEqual(liste["kaputt/gradle.lockfile"]["fehlerhafte_zeilen"], [3, 4])
+        self.assertEqual(liste["kaputt/gradle.lockfile"]["pakete"], 3)
+        self.assertFalse(any("gradle_bereinigt" in p for p in liste))   # die Kopie erscheint nie als eigene Datei
 
     def test_kein_wert_in_ausgaben(self):
         for p in self.aus.rglob("*"):

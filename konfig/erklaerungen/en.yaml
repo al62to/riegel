@@ -361,6 +361,21 @@ arten:
       Then run `werkzeuge/pruefen {projekt}`.
 
   # ------------------------------------------------------------ Dependencies
+  # AP-SEC13b: own finding of the OSV plugin, placed before the dependency types (otherwise "not pinned" would match)
+  abhaengigkeitsliste_fehlerhaft:
+    treffer:
+      - {werkzeug: osv-scanner, regel: "^riegel-abhaengigkeitsliste-fehlerhaft$"}
+    titel: Dependency list is broken
+    risiko: >-
+      Riegel could not read these lines. The packages in them were not checked for vulnerabilities. The rest of the file
+      was checked as usual.
+    vorschlag: "Regenerate the file (for Gradle: `./gradlew dependencies --write-locks`) instead of editing it by hand."
+    aufwand: small
+    fix: >-
+      In the project `{repo}`, the dependency list {orte} is broken at these lines (for example two entries without a
+      line break). Regenerate the file with the project's tool (for Gradle `./gradlew dependencies --write-locks`), do not
+      edit it by hand, and show me the difference. Then run `werkzeuge/pruefen {projekt}`.
+
   abhaengigkeit_fest:
     treffer:
       - {werkzeug: osv-scanner, festgelegt: true}
@@ -1059,6 +1074,7 @@ texte:
       behoben_am: Fixed on
       behoben_von: Fixed by
       wie_behoben: How it was fixed
+    zeileninhalt: Unreadable lines (only in this report)
     werkzeugtext: Tool text
     werkzeugtext_hinweis: ""
     fix_auftrag: Fix prompt
@@ -1248,6 +1264,32 @@ texte:
       eins: 'OSV-Scanner, {n} known vulnerability: {kennungen}; fixed in {ab}.'
       mehr: 'OSV-Scanner, {n} known vulnerabilities: {kennungen}; fixed in {ab}.'
     beleg_osv_konfig: 'Configurations in the lockfile: {liste}.'
+    beleg_abh_fehlerhaft:
+      eins: 'Riegel, file {datei}: {n} broken line ({zeilen}), {uebersprungen} of them skipped. Riegel could not read these lines. The packages in them were not checked for vulnerabilities.'
+      mehr: 'Riegel, file {datei}: {n} broken lines ({zeilen}), {uebersprungen} of them skipped. Riegel could not read these lines. The packages in them were not checked for vulnerabilities.'
+    beleg_abh_getrennt: 'Line {zeilen} held several entries without a line break; Riegel split them and checked all of them.'
+    beleg_abh_nichts_lesbar: 'No line of the file was readable; the file was not checked.'
+    abh_zeileninhalt: 'Line {zeile}: `{inhalt}`'
+    abh_grund:
+      lesefehler: 'OSV-Scanner could not read the file (message: {detail})'
+      keine_zeile: 'no readable line'
+      unbekannt: 'not read by OSV-Scanner, reason unknown'
+    abh_stand:
+      geprueft: checked
+      getrennt: 'checked (line {zeilen} split, see finding)'
+      nicht_geprueft: 'found, but not checked: {grund}'
+      teilweise:
+        eins: 'partly checked, {n} line skipped ({zeilen})'
+        mehr: 'partly checked, {n} lines skipped ({zeilen})'
+    nur_test:
+      entfernt: 'Only in test builds (removed in the release): {stellen}.'
+      grund_debug_zweig: '`{datei}` line {zeile} (in the branch `if (BuildConfig.DEBUG)` from line {bedingung_zeile})'
+      grund_ios_debug: '`{datei}` line {zeile} (in the block `#if DEBUG` from line {bedingung_zeile})'
+      grund_r8: '`{datei}` line {zeile} (R8 removes `Log.{methode}`: rule `-assumenosideeffects` in `{regel_datei}` line {regel_zeile})'
+      r8_aus: 'For `{datei}` line {zeile}, "only in test builds" does not apply: the rule `-assumenosideeffects` for `Log.{methode}` is in `{regel_datei}` line {regel_zeile}, but it is not switched on in the release ({build}).'
+      build_aus: 'shrinking is switched off in the release build, `{datei}` line {zeile}'
+      build_fehlt: 'no `minifyEnabled true` found in the release build, the default is off'
+      schwere: 'The severity stays the same; this note only helps to judge it.'
     beleg_osv_nur_bauen: 'Only used when building, not in the running app (build or tool configuration); the severity stays, this only helps to judge it.'
     beleg_regel: '{werkzeuge}, rule {regeln}, {stellen}.'
     betterleaks_text: 'Possible secret of type {regel} (value redacted, not in the report).'
@@ -1319,6 +1361,10 @@ texte:
       grund_mit_app: 'the app only got the light check. '
       grund_ohne_app: 'there was no app in this run. '
     kurz:
+      abh_nicht_geprueft:
+        eins: '**Dependencies not fully checked:** {n} dependency file was found, but not checked: {liste}.'
+        mehr: '**Dependencies not fully checked:** {n} dependency files were found, but not checked: {liste}.'
+      abh_deckel: 'So the grade is B at best: Riegel cannot rule out vulnerabilities in these packages.'
       behoben: 'Detected as fixed in this run: {ids}.'
       unvollstaendig:
         eins: '**Incomplete:** {n} tool failed (list above and in the appendix). The grade may look better than it is. None of this tool''s findings count as fixed; they keep their last known status.'
@@ -1442,10 +1488,10 @@ texte:
       github: GitHub settings (read only)
       github_attrappe: ', MADE-UP example answer, not from GitHub'
       github_text: State of this run. "off" and "not available" are listed as notes G1 onward, each with a suggestion; nothing was switched on.
-      abhaengigkeiten: Dependency files read (OSV-Scanner)
-      abh_kopf: [Repo, File, Type, Packages]
+      abhaengigkeiten: Dependency files found (OSV-Scanner)
+      abh_kopf: [Repo, File, Type, Packages, Status]
       abh_gradle: Gradle lockfile
-      abh_text: OSV-Scanner read these files. Gradle lockfiles with their own name are passed to it explicitly.
+      abh_text: OSV-Scanner found these files. Gradle lockfiles with their own name are passed to it explicitly. Riegel skips broken lines of a Gradle lockfile and checks the rest; a file that was not read at all is listed as "not checked" with the reason.
       echtheit: App attestation check (patterns only)
     hinweis:
       erledigt_seit: 'Done since {datum}: {beleg}'
@@ -1540,6 +1586,7 @@ texte:
     app_unveraendert: App unchanged (status unchanged)
     braucht_ki: Needs a code review by a person or an AI (status unchanged)
     braucht_konto: Needs a check in the account settings (status unchanged)
+    abhaengigkeiten: Dependency files (OSV-Scanner)
     nicht_geprueft: Not checked in this run (status unchanged)
     regel: 'Rule for every fix prompt (applies in addition): set a restore point (commit) first, show changes before applying them, never print a key, never rotate a key yourself, publish nothing without the owner''s approval.'
     karte_titel: '### {id} {titel} ({schwere})'

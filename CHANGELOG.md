@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.2.3 (December 2026)
+
+Nothing is dropped silently any more. Grades of the example app do not change.
+
+- Broken lines in a Gradle lockfile: Riegel skips them and checks the rest of the file as usual. Before, one broken
+  line made Riegel ignore the whole file without a word.
+- Two entries stuck together without a line break: if Riegel can split the line in only one way, it checks both
+  entries.
+- Each broken line gives a low finding "Dependency list is broken" with the file and the line numbers. The content
+  of the line is shown only in the HTML and PDF report, not in the hand-over file.
+- Every dependency file that was found but not read (for example a broken `package-lock.json`) is listed as "found,
+  but not checked" with the reason, in the report and in the hand-over file. Then the grade is B at best.
+- The hand-over file now also lists the dependency files (path, type, number of packages, status).
+- Log lines that are only in test builds: if a log call sits in `if (BuildConfig.DEBUG)`, in `#if DEBUG`, or is
+  removed by an R8 rule (`-assumenosideeffects` for exactly this log method, with shrinking on in the release build),
+  the finding says "only in test builds (removed in the release)" and why. If the R8 rule is there but shrinking is
+  off in the release build, the finding says so. The severity stays the same.
+- Tests clean up their temporary folders. `alle_tests.sh` checks that no test folder is left over.
+
 ## 0.2.2 (December 2026)
 
 Two gaps found in a real-world check. Grades of the example app do not change.

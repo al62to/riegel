@@ -1,7 +1,7 @@
-Geprüft mit Riegel am 05.12.2026 (Grundstufe, nur iPhone-App geprüft, Note C). Was das heißt und was nicht: https://github.com/al62to/riegel/blob/main/PLAKETTE.md
+Geprüft mit Riegel am 07.12.2026 (Grundstufe, nur iPhone-App geprüft, Note C). Was das heißt und was nicht: https://github.com/al62to/riegel/blob/main/PLAKETTE.md
 
 Markdown für ein README:
-[![Geprüft mit Riegel am 05.12.2026: Grundstufe, nur iPhone-App geprüft, Note C](plakette.svg)](https://github.com/al62to/riegel/blob/main/PLAKETTE.md)
+[![Geprüft mit Riegel am 07.12.2026: Grundstufe, nur iPhone-App geprüft, Note C](plakette.svg)](https://github.com/al62to/riegel/blob/main/PLAKETTE.md)
 
 Die Plakette ist freiwillig. Sie sagt nur, dass an diesem Tag mit diesem Werkzeug in dieser Stufe geprüft wurde, und nennt die Note. Die Plakette sagt nicht, dass die App sicher ist, und ist kein Zertifikat.
 

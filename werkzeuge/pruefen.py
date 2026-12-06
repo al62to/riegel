@@ -99,6 +99,7 @@ import pakete  # noqa: E402  (verdaechtige Pakete mit GuardDog, AP-SEC9b)
 import dockerdateien  # noqa: E402  (Dockerfiles mit hadolint, AP-SEC9h)
 import echtheit  # noqa: E402  (Echtheitspruefung der App, nur Muster, AP-SEC9b)
 import kosten  # noqa: E402  (Kosten "Schlimmster Tag", AP-SEC9b)
+import nur_debug  # noqa: E402  (Log-Zeilen nur in Testversionen, AP-SEC13b)
 
 PRUEFSUMMEN = (WURZEL / "pruefsummen.txt") if (WURZEL / "pruefsummen.txt").exists() else WERKZEUGE / "pruefsummen.txt"
 STANDARD_EINORDNUNG = BASIS / "konfig" / "standard_einordnung.yaml"
@@ -109,6 +110,7 @@ TEILE = ("code", "aussen", "app", "ki", "github")
 LAUF_HINWEIS = {"code-ki": "bericht.lauf_hinweis.code_ki", "konto": "bericht.lauf_hinweis.konto"}   # Schlüssel der Sprachdatei
 VORLAGE = BASIS / "plugins" / "bericht_vorlage" / "bauen.py"
 SCANNER = ["betterleaks", "osv-scanner", "zizmor", "opengrep"]
+REGEL_ABH_FEHLERHAFT = "riegel-abhaengigkeitsliste-fehlerhaft"   # Befund des OSV-Plugins (AP-SEC13b)
 GELAUFEN = {"PASSED", "FAILED"}
 SCHWERE_ASH = {"CRITICAL": "kritisch", "HIGH": "hoch", "MEDIUM": "mittel", "LOW": "niedrig", "INFO": "hinweis"}
 RANG = {"kritisch": 4, "hoch": 3, "mittel": 2, "niedrig": 1, "hinweis": 0}
@@ -537,6 +539,10 @@ def ash_laufen(repo: dict, ausgabe: Path, konfig_datei: Path, env: dict, log: Pa
                 "behoben_ab": props.get("behoben_ab"),
                 "konfigurationen": props.get("konfigurationen") or [],
                 "nur_bauen": bool(props.get("nur_bauen")),
+                # AP-SEC13b: nur bei „Abhängigkeitsliste fehlerhaft“; der Inhalt geht nur in HTML und PDF, nie in die Weitergabe
+                "zeileninhalt": props.get("zeileninhalt"),
+                "getrennt": bool(props.get("getrennt")),
+                "abh_nicht_geprueft": bool(props.get("nicht_geprueft")),
             })
     erg = {"exit": lauf.returncode, "status": status, "funde": funde, "abhaengigkeiten": abhaengigkeiten_lesen(ausgabe)}
     # AP-SEC8b: Opengrep kann mit Teilfehlern "fertig" melden (Absturz, Zeitgrenze). Das Feld "errors" wird gelesen,
@@ -570,6 +576,62 @@ def abhaengigkeiten_lesen(ausgabe: Path) -> list:
     return [liste[k] for k in sorted(liste)]
 
 
+_LOG_REGEL = re.compile(r"(^|[._\-])(android_|kotlin_|ios_)*(log|logs|logging|logger|nslog|os_log)([._\-]|$)", re.I)
+
+
+def ist_log_fund(f: dict, erkl: dict | None = None) -> bool:
+    """Opengrep-Fund zu Log-Ausgaben (Befund-Art og_app_log oder eine Regel, die nach Logs benannt ist), AP-SEC13b."""
+    if f.get("werkzeug") != "opengrep":
+        return False
+    return erklaerungen.art_fuer(f, erkl) == "og_app_log" or bool(_LOG_REGEL.search(str(f.get("regel") or "").rsplit(".", 1)[-1]))
+
+
+def nur_test_markieren(funde: list, repos: dict) -> None:
+    """Setzt bei Log-Funden ``nur_test`` (AP-SEC13b Teil B): nur in Testversionen (Debug-Zweig, ``#if DEBUG``, R8-Regel)
+    oder R8-Regel vorhanden, aber im Release aus. Die Schwere bleibt immer gleich."""
+    erkl = erklaerungen.laden()
+    cache: dict = {}
+    for f in funde:
+        f.pop("nur_test", None)
+        if not f.get("zeile") or not f.get("datei") or not ist_log_fund(f, erkl):
+            continue
+        r = (repos or {}).get(f.get("repo")) or {}
+        if not r.get("pfad"):
+            continue
+        h = nur_debug.hinweis(Path(r["pfad"]), f["datei"], f["zeile"], cache)
+        if h:
+            f["nur_test"] = dict(h, datei=f["datei"])
+
+
+def nur_test_daten(g: list) -> list:
+    """Einträge ``nur_test`` einer Fundgruppe, je Stelle einmal, sortiert."""
+    out = {}
+    for f in g:
+        if f.get("nur_test"):
+            out[(f["nur_test"]["datei"], int(f["nur_test"]["zeile"]))] = f["nur_test"]
+    return [out[k] for k in sorted(out)]
+
+
+def nur_test_satz(eintraege: list) -> str:
+    """Hinweis „nur in Testversionen (im Release entfernt)“ mit Grund je Stelle, bzw. warum er nicht gilt (AP-SEC13b)."""
+    if not eintraege:
+        return ""
+    weg, aus = [], []
+    for e in eintraege:
+        werte = {k: e.get(k) for k in ("datei", "zeile", "bedingung_zeile", "methode", "regel_datei", "regel_zeile", "build_datei", "build_zeile")}
+        if e.get("grund") == "r8_aus":
+            build = (T("bericht.nur_test.build_aus", datei=e["build_datei"], zeile=e["build_zeile"]) if e.get("build_zeile")
+                     else T("bericht.nur_test.build_fehlt"))
+            aus.append(T("bericht.nur_test.r8_aus", build=build, **werte))
+        elif e.get("entfernt"):
+            weg.append(T("bericht.nur_test.grund_" + str(e["grund"]), **werte))
+    teile = []
+    if weg:
+        teile.append(T("bericht.nur_test.entfernt", stellen="; ".join(weg)))
+    teile += aus
+    return " ".join(teile + [T("bericht.nur_test.schwere")])
+
+
 def osv_konfig_satz(g: list) -> str:
     """Satz zu den Gradle-Konfigurationen eines Pakets (AP-SEC13a); leer, wenn kein Fund aus einer Gradle-Lockfile stammt."""
     konf = []
@@ -585,19 +647,68 @@ def osv_konfig_satz(g: list) -> str:
     return satz
 
 
-def abhaengigkeiten_anhang(laeufe: dict) -> dict | None:
-    """Anhang „Gelesene Abhängigkeitsdateien“: Repo, Pfad, Art, Anzahl Pakete (AP-SEC13a)."""
+def abh_stand(e: dict) -> str:
+    """Stand einer Abhängigkeitsdatei in einfachen Worten (AP-SEC13b): geprüft, teilweise geprüft oder nicht geprüft mit Grund.
+    Nie der Inhalt einer Zeile."""
+    if e.get("nicht_geprueft"):
+        grund = T("bericht.abh_grund." + str(e.get("grund") or "unbekannt"), detail=e.get("detail") or "?")
+        return T("bericht.abh_stand.nicht_geprueft", grund=grund)
+    getrennt = e.get("getrennte_zeilen") or []
+    weg = [z for z in e.get("fehlerhafte_zeilen") or [] if z not in getrennt]
+    if weg:
+        return ANZ("bericht.abh_stand.teilweise", len(weg), zeilen=", ".join(str(z) for z in weg[:12]) + (" …" if len(weg) > 12 else ""))
+    if getrennt:
+        return T("bericht.abh_stand.getrennt", zeilen=", ".join(str(z) for z in getrennt[:12]) + (" …" if len(getrennt) > 12 else ""))
+    return T("bericht.abh_stand.geprueft")
+
+
+def abh_nicht_geprueft(laeufe: dict) -> list:
+    """(Repo, Datei, Grund) aller Abhängigkeitsdateien, die gefunden, aber nicht geprüft wurden (AP-SEC13b)."""
+    return [(name, e["pfad"], abh_stand(e)) for name in sorted(laeufe)
+            for e in (laeufe[name] or {}).get("abhaengigkeiten") or [] if e.get("nicht_geprueft")]
+
+
+def abh_tabelle(laeufe: dict) -> list:
+    """Zeilen der Tabelle der Abhängigkeitsdateien: Repo, Datei, Art, Pakete, Stand (Bericht und Weitergabe)."""
     zeilen = []
     for name in sorted(laeufe):
         for e in (laeufe[name] or {}).get("abhaengigkeiten") or []:
             art = ", ".join(e.get("oekosysteme") or []) or "?"
             if e.get("gradle"):
                 art += f" ({T('bericht.anhang.abh_gradle')})"
-            zeilen.append([f"`{name}`", f"`{e['pfad']}`", art, str(e.get("pakete", 0))])
+            zeilen.append([f"`{name}`", f"`{e['pfad']}`", art, str(e.get("pakete", 0)), abh_stand(e)])
+    return zeilen
+
+
+def abhaengigkeiten_anhang(laeufe: dict) -> dict | None:
+    """Anhang „Gelesene Abhängigkeitsdateien“: Repo, Pfad, Art, Anzahl Pakete, Stand (AP-SEC13a, Stand seit AP-SEC13b)."""
+    zeilen = abh_tabelle(laeufe)
     if not zeilen:
         return None
     return {"titel": T("bericht.anhang.abhaengigkeiten"), "tabelle": {"kopf": sprache.roh("bericht.anhang.abh_kopf"), "zeilen": zeilen},
             "text": [T("bericht.anhang.abh_text")]}
+
+
+def abh_fehlerhaft_beleg(g: list) -> tuple:
+    """Beleg und Zeileninhalte der Karte „Abhängigkeitsliste fehlerhaft“ (AP-SEC13b). Der Beleg nennt Datei, Zeilen und
+    Anzahl, nie den Inhalt; die Inhalte gehen getrennt zurück (nur für HTML und PDF)."""
+    zeilen = sorted({int(f["zeile"]) for f in g if str(f.get("zeile") or "").isdigit()})
+    dateien = sorted({f["datei"] for f in g if f.get("datei")})
+    getrennt = sorted({int(f["zeile"]) for f in g if f.get("getrennt") and str(f.get("zeile") or "").isdigit()})
+    uebersprungen = [z for z in zeilen if z not in getrennt]
+    beleg = ANZ("bericht.beleg_abh_fehlerhaft", len(zeilen), datei=", ".join(f"`{d}`" for d in dateien),
+                zeilen=", ".join(str(z) for z in zeilen), uebersprungen=len(uebersprungen))
+    if getrennt:
+        beleg += " " + T("bericht.beleg_abh_getrennt", zeilen=", ".join(str(z) for z in getrennt))
+    if any(f.get("abh_nicht_geprueft") for f in g):
+        beleg += " " + T("bericht.beleg_abh_nichts_lesbar")
+    inhalte = []
+    for f in sorted(g, key=lambda x: int(x["zeile"]) if str(x.get("zeile") or "").isdigit() else 0):
+        if f.get("zeileninhalt"):
+            eintrag = T("bericht.abh_zeileninhalt", zeile=f.get("zeile"), inhalt=str(f["zeileninhalt"]).replace("`", "'"))
+            if eintrag not in inhalte:
+                inhalte.append(eintrag)
+    return beleg, inhalte
 
 
 DEPENDABOT_DATEIEN = (".github/dependabot.yml", ".github/dependabot.yaml")
@@ -842,6 +953,8 @@ def abgleichen(liste: dict, funde: list, repos: dict, laeufe: dict, heute: str, 
                    "fehlalarme": [], "braucht_ki": [], "braucht_konto": [], "auto_eingeordnet": [], "neu_pruefen": [],
                    "hand_umgestellt": [], "umgestuft": []}
 
+    nur_test_markieren(funde, repos)   # AP-SEC13b Teil B
+
     def nicht_geprueft(b):
         art = b.get("pruefung")
         ziel = {"code-ki": "braucht_ki", "konto": "braucht_konto"}.get(art, "nicht_geprueft")
@@ -878,6 +991,15 @@ def abgleichen(liste: dict, funde: list, repos: dict, laeufe: dict, heute: str, 
             # AP-SEC13a: ältere Karten bekommen den Satz zu den Gradle-Konfigurationen einmal dazu (in beiden Sprachen erkannt)
             if not any(x in str(b.get("beleg") or "") for x in ("Konfigurationen in der Lockfile", "Configurations in the lockfile")):
                 b["beleg"] = (str(b.get("beleg") or "") + " " + satz).strip()
+        if treffer and any(ist_log_fund(f) for f in treffer):
+            if (nt := nur_test_daten(treffer)):   # AP-SEC13b Teil B: jedes Mal neu (Code kann sich ändern)
+                b["nur_test"] = nt
+            else:
+                b.pop("nur_test", None)
+        if treffer and all(f["werkzeug"] == "osv-scanner" and f["regel"] == REGEL_ABH_FEHLERHAFT for f in treffer):
+            b["beleg"], inhalte = abh_fehlerhaft_beleg(treffer)   # AP-SEC13b: Zeilen können sich ändern
+            if inhalte:
+                aenderungen.setdefault("zeileninhalt", {})[b["id"]] = inhalte
         fehlt = any(m.get("typ") == "datei_fehlt" and datei_fehlt_treffer(m, repos) for m in muster)
         alle_abgedeckt = all(abgedeckt(m, repos, laeufe) for m in muster)
         b["in_diesem_lauf"] = alle_abgedeckt
@@ -968,7 +1090,9 @@ def abgleichen(liste: dict, funde: list, repos: dict, laeufe: dict, heute: str, 
         art_k = erklaerungen.art_fuer(f, erkl)
         f["_art"] = art_k
         hinweis = f["schwere"] == "hinweis"
-        if f["werkzeug"] == "osv-scanner":
+        if f["werkzeug"] == "osv-scanner" and f["regel"] == REGEL_ABH_FEHLERHAFT:
+            k = (f["repo"], "abh_fehlerhaft", f["datei"])   # AP-SEC13b: eine Karte je Datei
+        elif f["werkzeug"] == "osv-scanner":
             k = (f["repo"], "paket", (f.get("paket") or "").lower(), bool(f.get("festgelegt")))
         elif f["werkzeug"] == "guarddog":
             k = (f["repo"], "guarddog", (f.get("paket") or "").lower(), hinweis)
@@ -1002,7 +1126,12 @@ def abgleichen(liste: dict, funde: list, repos: dict, laeufe: dict, heute: str, 
             baustein = gd["baustein"]
         regeln = sorted({f["regel"] for f in g})
         eigene_texte = erst["werkzeug"] in EIGENE_WERKZEUGE
-        if erst["werkzeug"] == "osv-scanner":
+        zeileninhalt: list = []
+        if erst["werkzeug"] == "osv-scanner" and erst["regel"] == REGEL_ABH_FEHLERHAFT:
+            behoben_ab = []
+            beleg, zeileninhalt = abh_fehlerhaft_beleg(g)
+            art, schwere = "befund", "niedrig"
+        elif erst["werkzeug"] == "osv-scanner":
             kennungen = sorted({f["regel"] for f in g})
             behoben_ab = sorted({v for f in g for v in (f.get("behoben_ab") or [])})
             n = len(kennungen)
@@ -1044,6 +1173,10 @@ def abgleichen(liste: dict, funde: list, repos: dict, laeufe: dict, heute: str, 
         }
         if gd and gd.get("bekannt_text"):
             eintrag["bekannt_text"] = gd["bekannt_text"]
+        if zeileninhalt:
+            aenderungen.setdefault("zeileninhalt", {})[eintrag["id"]] = zeileninhalt
+        if (nt := nur_test_daten(g)):
+            eintrag["nur_test"] = nt
         if not eigene_texte and erst["werkzeug"] != "osv-scanner":
             eintrag["werkzeugtext"] = "; ".join(sorted({f["text"] for f in g if f.get("text")}))[:600]
         if neu_pruefen:
@@ -1070,7 +1203,16 @@ def offen(b: dict) -> bool:
     return b.get("status") in ("neu", "offen")
 
 
-def note_kurz(befunde: list) -> tuple:
+def note_kurz(befunde: list, hoechstens_b: bool = False) -> tuple:
+    """Note aus den offenen Befunden. ``hoechstens_b``: Abhängigkeitsdateien wurden gefunden, aber nicht geprüft
+    (AP-SEC13b); dann gibt es kein A."""
+    note, z = _note_aus_zahlen(befunde)
+    if hoechstens_b and note == "A":
+        return "B", z
+    return note, z
+
+
+def _note_aus_zahlen(befunde: list) -> tuple:
     z = {s: sum(1 for b in befunde if b.get("art", "befund") == "befund" and offen(b) and b.get("schwere") == s)
          for s in ("kritisch", "hoch", "mittel", "niedrig")}
     if z["kritisch"] >= 2:
@@ -1124,6 +1266,8 @@ def fuer_vorlage(b: dict, projekt: str = "") -> dict:
               "behoben_am", "behoben_von", "wie_behoben", "erstmals", "zuletzt", "quelle", "begruendung_akzeptiert",
               "in_diesem_lauf", "lauf_hinweis", "werkzeugtext", "neu_pruefen", "text"]
     d = {k: b[k] for k in felder if k in b and b[k] not in (None, "")}
+    if b.get("nur_test") and (satz := nur_test_satz(b["nur_test"])):   # AP-SEC13b Teil B, beim Beleg
+        d["beleg"] = (str(d.get("beleg") or "") + " " + satz).strip()
     # AP-SEC9b Teil B: automatische Karten bekommen Titel, "Was kann passieren", "Was tun", Aufwand und Fix-Auftrag aus den Bausteinen.
     # Von Hand geschriebene Texte (alte N- oder M-Karten) bleiben, wie sie sind.
     if b.get("auto") or b.get("baustein"):
@@ -1153,6 +1297,15 @@ def fuer_vorlage(b: dict, projekt: str = "") -> dict:
                                         datum=datum_anzeige(b["akzeptiert_am"]))
     if b.get("in_diesem_lauf") is False and b.get("status") != "behoben":
         d["ort"] = (d.get("ort", "") + f" ({b.get('lauf_hinweis') or T('bericht.lauf_hinweis.nicht_geprueft')})").strip()
+    return d
+
+
+def zeileninhalt_dazu(d: dict, aend: dict) -> dict:
+    """AP-SEC13b: Inhalt nicht lesbarer Zeilen einer Abhängigkeitsliste, nur für den HTML- und PDF-Bericht
+    (die Weitergabe und das Markdown nehmen nur ihre festen Felder)."""
+    inhalte = (aend.get("zeileninhalt") or {}).get(d.get("id"))
+    if inhalte:
+        d["zeileninhalt"] = inhalte
     return d
 
 
@@ -1288,7 +1441,8 @@ def bericht_daten(liste: dict, konfig: dict, repos: list, laeufe: dict, aend: di
     gh = extra.get("github")
     befunde = [b for b in liste["befunde"] if b.get("art", "befund") == "befund"]
     hinweise = [b for b in liste["befunde"] if b.get("art") == "hinweis"]
-    note, z = note_kurz(liste["befunde"])
+    abh_offen = abh_nicht_geprueft(laeufe)
+    note, z = note_kurz(liste["befunde"], bool(abh_offen))
     zs = extra.get("werkzeugstatus") or {"zeilen": [], "ausgefallen": [], "uebersprungen": [], "unvollstaendig": False}
     n_offen = sum(1 for b in befunde if offen(b))
     uebers = extra.get("uebersicht")
@@ -1315,6 +1469,10 @@ def bericht_daten(liste: dict, konfig: dict, repos: list, laeufe: dict, aend: di
                                                                  for b in befunde if offen(b))) if n_offen
         else T("bericht.kurz.keine_offenen"),
     ]
+    if abh_offen:
+        # AP-SEC13b: nichts still weglassen; ohne diese Dateien gibt es höchstens Note B
+        kurz.append(ANZ("bericht.kurz.abh_nicht_geprueft", len(abh_offen), liste="; ".join(f"`{p}` ({g})" for _, p, g in abh_offen))
+                    + (" " + T("bericht.kurz.abh_deckel") if _note_aus_zahlen(liste["befunde"])[0] == "A" else ""))
     if "code" in teile_lauf:
         # Nachtrag AP-SEC9d: nur Bereiche, die in der Übersicht „geprüft“ sind (ein ausgefallenes Werkzeug fehlt hier)
         bereiche = (werkzeugstatus.code_bereiche_geprueft(uebers) if uebers is not None
@@ -1536,7 +1694,7 @@ def bericht_daten(liste: dict, konfig: dict, repos: list, laeufe: dict, aend: di
         "stufe": extra.get("stufe_text") or stufe_daten(extra.get("stufe"), app is not None),
         "uebersicht": extra.get("uebersicht"),
         "kurzfassung": kurz,
-        "befunde": [fuer_vorlage(b, projekt) for b in befunde],
+        "befunde": [zeileninhalt_dazu(fuer_vorlage(b, projekt), aend) for b in befunde],
         "hinweise": h_out,
         "kein_befund": [{k: x[k] for k in ("ort", "werkzeug", "begruendung")} for x in liste.get("kein_befund", [])],
         "kein_befund_auto": einordnung.bericht_eintraege(aend.get("auto_eingeordnet", [])),
@@ -1552,6 +1710,8 @@ def bericht_daten(liste: dict, konfig: dict, repos: list, laeufe: dict, aend: di
         "schlimmster_tag_satz": (kosten_x or {}).get("kennzahl_satz") if kosten_x else None,
         "kosten": (kosten_x["text"] if kosten_x else None) or liste.get("kosten"),
         "anhang": anhang,
+        # AP-SEC13b Teil C2: dieselbe Liste der Abhängigkeitsdateien auch in der Weitergabe (ohne Zeileninhalte)
+        "abhaengigkeiten": abh_tabelle(laeufe),
         "fuss": liste.get("fuss") or T("bericht.fuss", version=riegel_version()),
     }
 
@@ -1660,6 +1820,11 @@ def weitergabe(daten: dict, aend: dict, liste: dict, konfig: dict, heute: str, a
             z += [f"- **{i}** {nach_id[i]['titel']}" for i in aend[schl]]
     z += ["", f"## {T('weitergabe.nicht_geprueft')}", ""]
     z += [f"- {i}" for i in aend["nicht_geprueft"]] or [keine]
+    if daten.get("abhaengigkeiten"):   # AP-SEC13b Teil C2: gelesene Abhängigkeitsdateien, auch „nicht geprüft“ mit Grund
+        kopf = sprache.roh("bericht.anhang.abh_kopf")
+        z += ["", f"## {T('weitergabe.abhaengigkeiten')}", "", T("bericht.anhang.abh_text"), "",
+              "| " + " | ".join(kopf) + " |", "|" + "---|" * len(kopf)]
+        z += ["| " + " | ".join(str(x).replace("|", "\\|") for x in zeile) + " |" for zeile in daten["abhaengigkeiten"]]
     z += ["", regel, ""]
     return "\n".join(z)
 
@@ -2520,7 +2685,7 @@ def main(argv=None) -> int:
             for p in (html_aus, pdf_aus, wg, aufg):
                 if p and p.exists():
                     shutil.copy2(p, a.downloads / p.name)
-        note, _ = note_kurz(liste["befunde"])
+        note, _ = note_kurz(liste["befunde"], bool(abh_nicht_geprueft(laeufe)))
         if teil_lauf:
             if a.plakette:
                 meldung(T("plakette.teil_lauf"))

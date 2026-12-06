@@ -6,6 +6,7 @@ Aufruf: werkzeuge/venv-ash/bin/python -I werkzeuge/test_pruefen.py
 """
 
 import os
+import shutil
 import sys
 import tempfile
 import unittest
@@ -21,6 +22,12 @@ import sprache  # noqa: E402
 # AP-SEC13a Teil B: Tests lesen nie die lokale Einstellung des Rechners (Belegt-Zettel, Warteliste);
 # ohne --belegt-ordner ist der Zettel damit aus, mit --belegt-ordner gilt nur der eigene Temp-Ordner.
 pruefen.LOKAL_EINSTELLUNG = Path(tempfile.mkdtemp(prefix="riegel_test_lokal_")) / "lokal.yaml"
+
+
+def tearDownModule():
+    """AP-SEC13b Teil C1: den Temp-Ordner der lokalen Einstellung nach dem Lauf löschen."""
+    shutil.rmtree(pruefen.LOKAL_EINSTELLUNG.parent, ignore_errors=True)
+
 
 sprache.setzen("de")   # LANG ist hier leer (leer = Englisch); die Tests prüfen deutsche Texte
 

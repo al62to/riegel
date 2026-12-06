@@ -394,16 +394,27 @@ Braucht Code-Prüfung durch einen Menschen oder eine KI: keine
 Braucht einen Blick ins Konto: keine
 Bekannte Fehlalarme wieder gesehen: keine
 Automatisch eingeordnet (Standard-Regeln): I02 (1)
-Gelesene Abhängigkeitsdateien (OSV-Scanner)
+Gefundene Abhängigkeitsdateien (OSV-Scanner)
 Repo
 Datei
 Art
 Pakete
+Stand
 app
 requirements.txt
 PyPI
 3
-Diese Dateien hat der OSV-Scanner gelesen. Gradle-Lockfiles mit eigenem Namen werden ihm ausdrücklich übergeben.
+geprüft
+Repo: app
+Datei
+requirements.txt
+Art
+PyPI
+Pakete
+3
+Stand
+geprüft
+Diese Dateien hat der OSV-Scanner gefunden. Gradle-Lockfiles mit eigenem Namen werden ihm ausdrücklich übergeben. Fehlerhafte Zeilen einer Gradle-Lockfile überspringt Riegel und prüft den Rest; eine Datei, die gar nicht gelesen wurde, steht als „nicht geprüft“ mit Grund da.
 KI-Karte: Stellen
 Nr.
 Ort
@@ -488,4 +499,4 @@ E
 Niedrige Befunde und Hinweise ändern die Note nicht. „Offen“ heißt Status neu oder offen; behobene und bewusst akzeptierte Befunde zählen nicht.
 Bewusst akzeptiert: Der Besitzer kann einen Befund mit Begründung annehmen (werkzeuge/pruefen <projekt> --akzeptieren <Kennung> "Begründung"). Er steht dann mit Begründung und Datum unter „Bewusst akzeptiert“ und zählt nicht zur Note. Das gilt nur für die Stelle von damals: Ändert sie sich, wird der Befund wieder offen und als „neu prüfen“ gekennzeichnet.
 Schwere: Bei automatisch gefundenen Befunden stammt die Schwere vom Werkzeug und ist nicht von Hand geprüft. Ist ein Werkzeug ausgefallen, steht neben der Note „unvollständig“.
-Beispielbericht der Galerie von Riegel: erfundene Beispiel-App, Variante 2: lokaler Ordner, ohne Docker. Riegel 0.2.2. Grundprüfung ohne Garantie. Nur belegbare Befunde; der Rest steht als Hinweis.
+Beispielbericht der Galerie von Riegel: erfundene Beispiel-App, Variante 2: lokaler Ordner, ohne Docker. Riegel 0.2.3. Grundprüfung ohne Garantie. Nur belegbare Befunde; der Rest steht als Hinweis.

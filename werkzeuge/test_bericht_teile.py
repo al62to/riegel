@@ -10,6 +10,7 @@ Aufruf: werkzeuge/venv-ash/bin/python -I werkzeuge/test_bericht_teile.py
 import json
 import os
 import re
+import shutil
 import sys
 import tempfile
 import unittest
@@ -32,6 +33,12 @@ import sprache  # noqa: E402
 # AP-SEC13a Teil B: Tests lesen nie die lokale Einstellung des Rechners (Belegt-Zettel, Warteliste);
 # ohne --belegt-ordner ist der Zettel damit aus, mit --belegt-ordner gilt nur der eigene Temp-Ordner.
 pruefen.LOKAL_EINSTELLUNG = Path(tempfile.mkdtemp(prefix="riegel_test_lokal_")) / "lokal.yaml"
+
+
+def tearDownModule():
+    """AP-SEC13b Teil C1: den Temp-Ordner der lokalen Einstellung nach dem Lauf löschen."""
+    shutil.rmtree(pruefen.LOKAL_EINSTELLUNG.parent, ignore_errors=True)
+
 
 sprache.setzen("de")   # LANG ist hier leer (leer = Englisch); die Tests prüfen deutsche Sätze, englische setzen "en" selbst
 
@@ -1021,10 +1028,10 @@ class GradleLockfiles(unittest.TestCase):
 
     def test_anhang_liste(self):
         a = pruefen.abhaengigkeiten_anhang(self.laeufe)
-        self.assertEqual(a["titel"], "Gelesene Abhängigkeitsdateien (OSV-Scanner)")
-        self.assertEqual(a["tabelle"]["kopf"], ["Repo", "Datei", "Art", "Pakete"])
-        self.assertIn(["`app`", "`werkzeuge/bau.lockfile`", "Maven (Gradle-Lockfile)", "3"], a["tabelle"]["zeilen"])
-        self.assertIn(["`app`", "`web/package-lock.json`", "npm", "40"], a["tabelle"]["zeilen"])
+        self.assertEqual(a["titel"], "Gefundene Abhängigkeitsdateien (OSV-Scanner)")
+        self.assertEqual(a["tabelle"]["kopf"], ["Repo", "Datei", "Art", "Pakete", "Stand"])
+        self.assertIn(["`app`", "`werkzeuge/bau.lockfile`", "Maven (Gradle-Lockfile)", "3", "geprüft"], a["tabelle"]["zeilen"])
+        self.assertIn(["`app`", "`web/package-lock.json`", "npm", "40", "geprüft"], a["tabelle"]["zeilen"])
         self.assertIsNone(pruefen.abhaengigkeiten_anhang({"app": {"status": {}}}))
 
     def test_liste_aus_ash_ausgabe(self):
@@ -1039,10 +1046,164 @@ class GradleLockfiles(unittest.TestCase):
         sprache.setzen("en")
         try:
             a = pruefen.abhaengigkeiten_anhang(self.laeufe)
-            self.assertEqual(a["tabelle"]["kopf"], ["Repo", "File", "Type", "Packages"])
+            self.assertEqual(a["tabelle"]["kopf"], ["Repo", "File", "Type", "Packages", "Status"])
             self.assertIn("Only used when building", pruefen.osv_konfig_satz([self.osv("gradle.lockfile", "p", ["classpath"], True)]))
         finally:
             sprache.setzen("de")
+
+
+class NichtsStillVerwerfen(unittest.TestCase):
+    """AP-SEC13b Teil A und C2: fehlerhafte Abhängigkeitsliste, nicht geprüfte Dateien, Note höchstens B (erfundene Daten)."""
+
+    INHALT = "org.example.erfunden:kaputt-ohne-version=releaseRuntimeClasspath"
+    AEND = {"behoben": [], "neu": [], "weiter_offen": [], "nicht_geprueft": [], "widerspruch_pl": [], "fehlalarme": []}
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.repos = {"app": repo_mit(self.tmp, {"werkzeuge/bau.lockfile": "x\n"})}
+        self.laeufe = {"app": {"status": {w: "PASSED" for w in SC}, "abhaengigkeiten": [
+            {"pfad": "werkzeuge/bau.lockfile", "art": "lockfile", "oekosysteme": ["Maven"], "pakete": 3, "gradle": True,
+             "fehlerhafte_zeilen": [4, 7], "getrennte_zeilen": [7]},
+            {"pfad": "web/package-lock.json", "art": "lockfile", "oekosysteme": [], "pakete": 0, "gradle": False,
+             "nicht_geprueft": True, "grund": "lesefehler", "detail": "javascript/packagelockjson: could not extract: unexpected end of JSON input"},
+            {"pfad": "alt/nur-kaputt.lockfile", "art": "lockfile", "oekosysteme": ["Maven"], "pakete": 0, "gradle": True,
+             "fehlerhafte_zeilen": [2], "getrennte_zeilen": [], "nicht_geprueft": True, "grund": "keine_zeile"}]}}
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def fehl(self, zeile, inhalt, getrennt=False, datei="werkzeuge/bau.lockfile"):
+        return fund(werkzeug="osv-scanner", regel=pruefen.REGEL_ABH_FEHLERHAFT, datei=datei, zeile=zeile, schwere="niedrig",
+                    text="Abhängigkeitsliste fehlerhaft", zeileninhalt=inhalt, getrennt=getrennt)
+
+    def karte(self):
+        l = {"befunde": [], "kein_befund": []}
+        a = pruefen.abgleichen(l, [self.fehl(4, self.INHALT), self.fehl(7, "a:b:1=releaseRuntimeClasspathc:d:2=x", True)],
+                               self.repos, self.laeufe, HEUTE, "L", projekt="beispiel")
+        return l, a
+
+    def test_karte_niedrig_mit_zeilennummern(self):
+        l, a = self.karte()
+        self.assertEqual(len(l["befunde"]), 1)   # eine Karte je Datei
+        b = l["befunde"][0]
+        self.assertEqual((b["schwere"], b["art"], b["baustein"]), ("niedrig", "befund", "abhaengigkeitsliste_fehlerhaft"))
+        self.assertIn("2 fehlerhafte Zeilen (4, 7), davon 1 übersprungen", b["beleg"])
+        self.assertIn("Diese Zeilen konnte Riegel nicht lesen. Die Pakete darin wurden nicht auf Lücken geprüft.", b["beleg"])
+        self.assertIn("In Zeile 7 standen mehrere Einträge ohne Zeilenumbruch", b["beleg"])
+        self.assertNotIn(self.INHALT, json.dumps(l))   # nicht in der Befundliste
+        self.assertEqual(a["zeileninhalt"][b["id"]], [f"Zeile 4: `{self.INHALT}`", "Zeile 7: `a:b:1=releaseRuntimeClasspathc:d:2=x`"])
+        texte = erklaerungen.texte(b, "beispiel")
+        self.assertEqual(texte["titel"], "Abhängigkeitsliste fehlerhaft")
+
+    def test_inhalt_nur_im_html(self):
+        l, a = self.karte()
+        aend = dict(self.AEND, neu=[l["befunde"][0]["id"]], zeileninhalt=a["zeileninhalt"])
+        d = pruefen.bericht_daten(l, {"projekt": "beispiel"}, [], self.laeufe, aend, [], {}, HEUTE, "L",
+                                  {"teile": {"code"}, "werkzeugstatus": ws.zusammenfassung([])})
+        h = bauen.baue(d, "html")
+        self.assertIn("Nicht lesbare Zeilen", h)
+        self.assertIn(self.INHALT, h)
+        wg = pruefen.weitergabe(d, aend, l, {"projekt": "beispiel", "pl": "PL Test"}, HEUTE)
+        md = pruefen.markdown(d, aend, l, [])
+        for text in (wg, md):
+            self.assertNotIn(self.INHALT, text)
+            self.assertNotIn("kaputt-ohne-version", text)
+        self.assertIn("Zeilen konnte Riegel nicht lesen", wg)
+
+    def test_weitergabe_hat_liste_mit_stand(self):
+        l = {"befunde": []}
+        d = pruefen.bericht_daten(l, {"projekt": "beispiel"}, [], self.laeufe, self.AEND, [], {}, HEUTE, "L",
+                                  {"teile": {"code"}, "werkzeugstatus": ws.zusammenfassung([])})
+        wg = pruefen.weitergabe(d, self.AEND, l, {"projekt": "beispiel", "pl": "PL Test"}, HEUTE)
+        self.assertIn("## Abhängigkeitsdateien (OSV-Scanner)", wg)
+        self.assertIn("| Repo | Datei | Art | Pakete | Stand |", wg)
+        self.assertIn("| `app` | `werkzeuge/bau.lockfile` | Maven (Gradle-Lockfile) | 3 | teilweise geprüft, 1 Zeile übersprungen (4) |", wg)
+        self.assertIn("gefunden, aber nicht geprüft: Der OSV-Scanner konnte die Datei nicht lesen (Meldung, englisch: "
+                      "javascript/packagelockjson: could not extract: unexpected end of JSON input)", wg)
+        self.assertIn("`alt/nur-kaputt.lockfile` | Maven (Gradle-Lockfile) | 0 | gefunden, aber nicht geprüft: keine Zeile lesbar", wg)
+
+    def test_hoechstens_b_mit_erklaerung(self):
+        l = {"befunde": []}
+        d = pruefen.bericht_daten(l, {"projekt": "beispiel"}, [], self.laeufe, self.AEND, [], {}, HEUTE, "L",
+                                  {"teile": {"code"}, "werkzeugstatus": ws.zusammenfassung([])})
+        self.assertIn("Note B", d["ergebnis"])
+        kurz = " ".join(d["kurzfassung"])
+        self.assertIn("2 Abhängigkeitsdateien wurden gefunden, aber nicht geprüft: `web/package-lock.json`", kurz)
+        self.assertIn("Deshalb höchstens Note B", kurz)
+        self.assertEqual(pruefen.note_kurz([], True)[0], "B")
+        self.assertEqual(pruefen.note_kurz([{"art": "befund", "status": "offen", "schwere": "hoch"}], True)[0], "C")   # nur A wird gedeckelt
+        ohne = {"app": {"status": {}, "abhaengigkeiten": self.laeufe["app"]["abhaengigkeiten"][:1]}}   # teilweise geprüft: kein Deckel
+        d2 = pruefen.bericht_daten(l, {"projekt": "beispiel"}, [], ohne, self.AEND, [], {}, HEUTE, "L",
+                                   {"teile": {"code"}, "werkzeugstatus": ws.zusammenfassung([])})
+        self.assertIn("Note A", d2["ergebnis"])
+        self.assertNotIn("nicht geprüft:", " ".join(d2["kurzfassung"]))
+
+    def test_englisch(self):
+        sprache.setzen("en")
+        try:
+            stand = {z[1]: z[4] for z in pruefen.abh_tabelle(self.laeufe)}
+            self.assertEqual(stand["`alt/nur-kaputt.lockfile`"], "found, but not checked: no readable line")
+            self.assertEqual(stand["`werkzeuge/bau.lockfile`"], "partly checked, 1 line skipped (4)")
+        finally:
+            sprache.setzen("de")
+
+
+class NurInTestversionen(unittest.TestCase):
+    """AP-SEC13b Teil B: Hinweis „nur in Testversionen“ an der Karte, Schwere bleibt (erfundene App)."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.repos = {"app": repo_mit(self.tmp, {
+            "app/src/main/java/org/example/Haupt.kt": (
+                "package org.example\n\nfun start(name: String) {\n    if (BuildConfig.DEBUG) {\n"
+                "        Log.d(\"Beispiel\", \"Name: $name\")\n    }\n    Log.i(\"Beispiel\", \"Start\")\n}\n")})}
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def test_hinweis_beim_beleg_schwere_gleich(self):
+        l = {"befunde": [], "kein_befund": []}
+        f = [fund(werkzeug="opengrep", regel="rules.mobsfscan.android_kotlin_logging", datei="app/src/main/java/org/example/Haupt.kt",
+                  zeile=z, schwere="mittel", text="Logging") for z in (5, 7)]
+        pruefen.abgleichen(l, f, self.repos, {"app": {"status": {}}}, HEUTE, "L", projekt="beispiel")
+        b = l["befunde"][0]
+        self.assertEqual(b["schwere"], "mittel")
+        d = pruefen.fuer_vorlage(b, "beispiel")
+        self.assertIn("Nur in Testversionen (im Release entfernt): `app/src/main/java/org/example/Haupt.kt` Zeile 5 "
+                      "(im Zweig `if (BuildConfig.DEBUG)` ab Zeile 4).", d["beleg"])
+        self.assertNotIn("Zeile 7 (", d["beleg"])   # Log außerhalb des Zweigs: kein Hinweis
+        self.assertIn("Die Schwere bleibt gleich", d["beleg"])
+        # Der Code ändert sich: Hinweis weg, ohne Fehler
+        (self.tmp / "app/src/main/java/org/example/Haupt.kt").write_text("fun x() {\n\n\n\n    Log.d(\"a\", \"b\")\n}\n")
+        pruefen.abgleichen(l, f[:1], self.repos, {"app": {"status": {}}}, HEUTE, "L2", projekt="beispiel")
+        self.assertNotIn("nur_test", l["befunde"][0])
+        self.assertNotIn("Testversionen", pruefen.fuer_vorlage(l["befunde"][0], "beispiel")["beleg"])
+
+    def test_saetze_r8_und_ios(self):
+        r8 = {"entfernt": True, "grund": "r8", "datei": "a/B.kt", "zeile": 9, "methode": "d", "regel_datei": "a/proguard-rules.pro",
+              "regel_zeile": 3, "build_datei": "a/build.gradle", "build_zeile": 4}
+        aus = dict(r8, entfernt=False, grund="r8_aus", build_zeile=7, zeile=11)
+        fehlt = dict(aus, build_zeile=None, zeile=12)
+        ios = {"entfernt": True, "grund": "ios_debug", "datei": "ios/A.swift", "zeile": 5, "bedingung_zeile": 4}
+        satz = pruefen.nur_test_satz([r8, ios, aus, fehlt])
+        self.assertIn("Nur in Testversionen (im Release entfernt): `a/B.kt` Zeile 9 (R8 entfernt `Log.d`: Regel "
+                      "`-assumenosideeffects` in `a/proguard-rules.pro` Zeile 3); `ios/A.swift` Zeile 5 (im Block `#if DEBUG` ab Zeile 4).", satz)
+        self.assertIn("Für `a/B.kt` Zeile 11 gilt „nur in Testversionen“ nicht", satz)
+        self.assertIn("Verkleinern im Release-Build ausgeschaltet, `a/build.gradle` Zeile 7", satz)
+        self.assertIn("kein `minifyEnabled true` im Release-Build gefunden", satz)
+        self.assertEqual(pruefen.nur_test_satz([]), "")
+        sprache.setzen("en")
+        try:
+            self.assertIn("Only in test builds (removed in the release)", pruefen.nur_test_satz([r8]))
+        finally:
+            sprache.setzen("de")
+
+    def test_nur_log_funde(self):
+        self.assertTrue(pruefen.ist_log_fund(fund(werkzeug="opengrep", regel="rules.mobsfscan.ios_log")))
+        self.assertTrue(pruefen.ist_log_fund(fund(werkzeug="opengrep", regel="x.y.android_logging")))
+        self.assertFalse(pruefen.ist_log_fund(fund(werkzeug="opengrep", regel="python.lang.security.audit.eval-detected")))
+        self.assertFalse(pruefen.ist_log_fund(fund(werkzeug="opengrep", regel="x.login-form")))
+        self.assertFalse(pruefen.ist_log_fund(fund(werkzeug="zizmor", regel="logging")))
 
 
 if __name__ == "__main__":

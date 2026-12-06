@@ -516,5 +516,10 @@ pruefen.LOKAL_EINSTELLUNG = Path(tempfile.mkdtemp(prefix="riegel_test_lokal_")) 
 # (am Dateiende, damit sich keine Zeilennummer darueber verschiebt; laeuft beim Import vor allen Tests)
 
 
+def tearDownModule():
+    """AP-SEC13b Teil C1: den Temp-Ordner der lokalen Einstellung nach dem Lauf löschen."""
+    shutil.rmtree(pruefen.LOKAL_EINSTELLUNG.parent, ignore_errors=True)
+
+
 if __name__ == "__main__":
     unittest.main()
