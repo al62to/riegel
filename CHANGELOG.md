@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.2.4 (December 2026)
+
+GuardDog findings now say where they are, and known false alarms can be listed. Grades of the example app do not change.
+
+- Where it is: for each GuardDog rule that fires, the report shows the file and line inside the package and a short excerpt
+  (at most 120 characters, one line). The excerpt is only in the HTML and PDF report. The hand-over file and the fix task
+  name only the file and the line. If a rule fires in more than 3 places, the first 3 are shown and then "and N more".
+- Known false alarms: the new file `konfig/bekannte_fehlalarme.yaml` lists findings that a person has checked and found
+  harmless. An entry counts only if everything matches exactly: ecosystem, package, version, checksum of the file GuardDog
+  really checks, the rules and the places. Then the finding does not count toward the grade, but it stays in the report with
+  the reason (status "accepted", marked as a known false alarm).
+- If anything differs (other version, other checksum, another or an additional place, a further rule), the entry does not
+  apply. The finding shows up as usual with the note "Known as a false alarm before, now different: please check again".
+  If the checksum cannot be looked up, the entry does not apply either.
+- First entry: Pygments 2.21.0 (the Tcl and APL lexers look like network code and hidden characters, but are only text).
+- README: short guide for Windows with WSL2 (what to install, where to keep projects, Docker Desktop for the full level,
+  iPhone parts only on a Mac). Honest note: not tested on a real WSL2 yet.
+- The guide no longer names a version number.
+
 ## 0.2.3 (December 2026)
 
 Nothing is dropped silently any more. Grades of the example app do not change.

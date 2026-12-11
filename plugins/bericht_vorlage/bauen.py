@@ -190,7 +190,10 @@ def befund(b, offen, hinweis=False):
     # AP-SEC9b Teil B: einfache Sprache zuerst ("Was kann passieren", "Was tun"), Belege danach
     felder = ["risiko", "vorschlag", "aufwand", "neu_pruefen", "ort", "beleg", "quelle", "erstmals", "zuletzt",
               "begruendung_akzeptiert", "behoben_am", "behoben_von", "wie_behoben"]
-    dl = "".join(f"<dt>{esc(u('feld.' + k))}</dt><dd>{inline(b[k])}</dd>" for k in felder if b.get(k))
+    # AP-SEC14a Teil A: Fundstellen mit Ausschnitt (GuardDog) stehen im Beleg, nur im HTML- und PDF-Bericht
+    ausschnitte = (f'<p class="klein">{esc(u("ausschnitte"))}</p><ul class="ausschnitte">'
+                   + "".join(f"<li>{inline(x)}</li>" for x in b["ausschnitte"]) + "</ul>") if b.get("ausschnitte") else ""
+    dl = "".join(f"<dt>{esc(u('feld.' + k))}</dt><dd>{inline(b[k])}{ausschnitte if k == 'beleg' else ''}</dd>" for k in felder if b.get(k))
     if b.get("werkzeugtext"):
         # Original des Werkzeugs: im deutschen Bericht mit dem Hinweis „Original, englisch“, im englischen ohne (AP-SEC9e A7)
         vorn = f'<span class="leer">{esc(u("werkzeugtext_hinweis"))}</span> ' if u("werkzeugtext_hinweis") else ""

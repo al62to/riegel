@@ -32,7 +32,9 @@ Das Home-Verzeichnis und alles andere bleibt unberührt. Ohne Rückfrage: `werkz
 
 **Plattformen.** macOS (Apple-Prozessor und Intel) und Linux (x86_64 und arm64) laufen. **Windows nur über WSL2** (Linux unter Windows): in PowerShell
 `wsl --install -d Ubuntu`, neu starten, dann in der Ubuntu-Eingabeaufforderung genau wie unter Linux einrichten und prüfen. Der Linux-Weg ist am Mac in frischen
-Ubuntu-Behältern (arm64 und x86_64) ohne Änderung gelaufen; ein echtes WSL2 wurde nicht getestet. Ein natives Windows gibt es in Version 0.1 nicht.
+Ubuntu-Behältern (arm64 und x86_64) ohne Änderung gelaufen; ein echtes WSL2 wurde nicht getestet. Ein natives Windows gibt es nicht.
+Auf einem frischen WSL-Ubuntu zuerst `sudo apt update && sudo apt install python3-venv git dnsutils bsdextrautils openssl` ausführen (dort fehlt `python3-venv`),
+und Projekte im Linux-Bereich (`~/code/`) ablegen, nicht unter `/mnt/c/` (langsam). Die volle Stufe braucht Docker Desktop mit WSL2; die iPhone-Teile gehen nur am Mac.
 
 **Was Linux zusätzlich braucht.** Für Websites und Server braucht der TLS-Test `dig` (Ubuntu: `sudo apt install dnsutils`), `hexdump` (`sudo apt install bsdextrautils`) und `openssl`.
 Fehlt etwas, sagt `installieren` es am Ende unter „Gut zu wissen“, und der Bericht nennt den ausgefallenen Teil; abgestürzt wird nicht.
@@ -108,6 +110,15 @@ Er arbeitet ganz ohne KI und verbraucht kein Wochenlimit. Er prüft drei Bereich
    die Riegel noch nicht kennt (neue GuardDog-Version), zählt als eindeutig. Alle Regeln mit Begründung und die Grenzen
    stehen im Abschnitt `guarddog` von `konfig/standard_einordnung.yaml`; der Bericht nennt bei jedem Paket, warum es als
    bekannt gilt oder nicht.
+
+   **Fundstellen und bekannte Fehlalarme.** Bei jedem GuardDog-Fund nennt der Bericht je Regel die Datei und Zeile im Paket
+   und einen kurzen Ausschnitt (höchstens 120 Zeichen; der Ausschnitt nur im HTML- und PDF-Bericht, Weitergabe-Datei und
+   Fix-Auftrag nennen nur Datei und Zeile). Sind es mehr als 3 Stellen je Regel, stehen die ersten 3 da und „und N weitere“.
+   Hat ein Mensch einen Fund geprüft und für harmlos befunden, steht er in `konfig/bekannte_fehlalarme.yaml`: mit Ökosystem,
+   Paket, Version, Prüfsumme der Datei, die GuardDog prüft, den Regeln und Stellen, Begründung, Datum und Prüfer. Passt alles
+   genau, zählt der Fund nicht zur Note und steht mit der Begründung unter „Akzeptiert“. Weicht etwas ab (andere Version,
+   andere Prüfsumme, andere oder zusätzliche Stelle, weitere Regel; auch wenn die Prüfsumme nicht abrufbar ist), gilt der
+   Eintrag nicht: Der Fund erscheint normal, mit dem Hinweis „früher als Fehlalarm bekannt, jetzt abweichend: bitte neu prüfen“.
 2. **Websites und Server, nur von außen:** Er ruft jede Seite einmal so auf wie ein Browser und schaut nach:
    Ist die Verbindung sicher verschlüsselt? Wie lange gilt das Zertifikat noch? Sendet die Seite die üblichen
    Schutz-Angaben? Lädt sie fremde Skripte ohne Echtheitsprüfung? Dazu fragt er öffentliche Verzeichnisse:

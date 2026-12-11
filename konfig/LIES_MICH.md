@@ -1,6 +1,7 @@
 # konfig
 
 - `standard_einordnung.yaml`: Regeln, die bekannten Lärm automatisch als "kein Befund" einordnen (mit Begründung im Bericht).
+- `bekannte_fehlalarme.yaml`: GuardDog-Funde, die ein Mensch geprüft und für harmlos befunden hat. Ein Eintrag gilt nur, wenn Paket, Version, Prüfsumme, Regeln und Fundstellen genau passen; sonst erscheint der Fund normal mit dem Hinweis „bitte neu prüfen“.
 - `beispiel-app.yaml`: Beispiel einer Einstellungsdatei mit erfundenen Werten. Kopieren nach `konfig/<name>.yaml` und anpassen.
 - `betterleaks_lauf.toml`: Einstellung für Betterleaks (Standardregeln, Build-Ordner ausgelassen).
 

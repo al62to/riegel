@@ -420,6 +420,7 @@ arten:
       In the project `{repo}`, file {orte}: GuardDog only reports the rule {regeln} for `{paket}` {version} (weak
       signal). Do not install or run anything. On the official package page, check the publisher and the source repo,
       and compare the name with the original. Tell me in two sentences whether the package is genuine; change nothing.
+      Locations in the package: {fundstellen}.
 
   paket_bekannt:
     treffer: []   # set by werkzeuge/pruefen.py (known package, only ambiguous patterns, no evidence)
@@ -437,6 +438,7 @@ arten:
       In the project `{repo}`, file {orte}: GuardDog reports the rule {regeln} for `{paket}` {version}; the package
       counts as known ({bekannt}). Do not install or run anything. Only check that the name is exactly right and the
       package is really needed. Tell me the result in two sentences; change nothing.
+      Locations in the package: {fundstellen}.
 
   paket_bekannt_eindeutig:
     treffer: []   # set by werkzeuge/pruefen.py (known package, but a clear signal; AP-SEC9d part A)
@@ -451,10 +453,25 @@ arten:
     aufwand: small
     fix: |-
       In the project `{repo}`, file {orte}: GuardDog reports the rule {regeln} for the known package `{paket}` {version} (clear signal). Do not install or run anything; only read.
+      Locations in the package: {fundstellen}.
       1. Search for a warning about exactly this version: OSV (osv.dev), GitHub Security Advisories and announcements from the publisher.
       2. Look at the location the rule points to (source code on the package page or in the downloaded archive; only read it, do not unpack or run it).
       3. Tell me in three sentences whether it is a false alarm. If it is not: suggest a version without a warning and show me the change.
       Then run `werkzeuge/pruefen {projekt}`.
+
+  paket_fehlalarm_bekannt:
+    treffer: []   # set by werkzeuge/pruefen.py (GuardDog result matches an entry of the list of known false alarms exactly; AP-SEC14a)
+    titel: "Package {paket} {version}: known false alarm (checked)"
+    risiko: >-
+      GuardDog reports patterns for `{paket}` {version} (rule: {regeln}) that a person has checked and found to be no malicious code.
+      Package, version, checksum of the checked file, rules and locations match the entry of the list exactly.
+    vorschlag: >-
+      Nothing to do. If anything changes (different version, different checksum, different or additional location, further rule),
+      the entry no longer applies and the result appears again as a finding with the note "please check again".
+    aufwand: small
+    fix: >-
+      In project `{repo}`, file {orte}: GuardDog reports rule {regeln} for `{paket}` {version}, locations {fundstellen}.
+      This is a known false alarm; there is nothing to change.
 
   verdaechtiges_paket:
     treffer:
@@ -469,6 +486,7 @@ arten:
     aufwand: small
     fix: |-
       In the project `{repo}`, file {orte}: GuardDog reports the rule {regeln} for the package `{paket}` {version}. Do not install or run anything.
+      Locations in the package: {fundstellen}.
       1. Compare the name with the well-known original (typos, similar names).
       2. On the official package page, check the publisher, age and source repo.
       3. Suggest whether to keep, replace or remove the package, and show me the change.
@@ -1075,6 +1093,7 @@ texte:
       behoben_von: Fixed by
       wie_behoben: How it was fixed
     zeileninhalt: Unreadable lines (only in this report)
+    ausschnitte: Locations with excerpt (only in this report)
     werkzeugtext: Tool text
     werkzeugtext_hinweis: ""
     fix_auftrag: Fix prompt
@@ -1246,6 +1265,8 @@ texte:
       art_hinweis: note
       art_befund: '{schwere} finding'
       akzeptieren_aufgehoben: acceptance lifted, location changed ({lauf})
+      fehlalarm: 'filed as a known false alarm ({id}, {lauf})'
+      fehlalarm_aufgehoben: 'known false alarm no longer applies, the finding differs ({lauf})'
       wieder: showed up again ({lauf})
       behoben: detected as fixed ({lauf})
       stelle_behoben: 'detected as fixed for `{ziel}` ({lauf}); the card stays open while another target is affected'
@@ -1306,6 +1327,12 @@ texte:
       beleg: evidence
     guarddog_beleg: 'GuardDog, {paket}: {regeln}.'
     guarddog_ausnahme: '`{regel}` is usually ambiguous, here it is clear: the reported location reads {grund}.'
+    guarddog_stellen: 'Locations in the package, rule `{regel}`: {stellen}.'
+    guarddog_weitere: 'and {n} more'
+    guarddog_ausschnitt: '`{regel}`, `{stelle}`: `{ausschnitt}`'
+    guarddog_ohne_ausschnitt: '`{regel}`, `{stelle}`: (no excerpt from GuardDog)'
+    guarddog_ausschnitt_weitere: '`{regel}`: and {n} more locations'
+    guarddog_fehlalarm: 'Known false alarm (list `konfig/bekannte_fehlalarme.yaml`, entry {id}, checked by {pruefer} on {datum}): package, version, checksum, rules and locations match exactly.'
     kleingedruckt_allgemein: 'General text: there is no specific explanation for this rule yet.'
     kleingedruckt_meldung: 'General text: "What can happen" repeats the rule''s message, shortened and not checked by hand.'
     behoben_von_unbekannt: not known
@@ -1416,6 +1443,7 @@ texte:
       art_hinweis: note
       art_befund: finding
       auto: '**Triaged automatically:** {meldungen} filed as noise by fixed rules (build tools, informational rules, test data, documented false alarms). These results do not count toward the grade and are listed with rule and reason under "Not a finding (triaged automatically)".'
+      fehlalarm_bekannt: '**Known false alarms:** {ids} (GuardDog results that match a checked entry of the list exactly; they do not count toward the grade and are listed with their reason under "Accepted").'
       meldungen:
         eins: '{n} result'
         mehr: '{n} results'
@@ -2046,6 +2074,25 @@ texte:
     zeile:
       eins: "{n} package checked, {treffer} flagged ({befund} as a finding)"
       mehr: "{n} packages checked, {treffer} flagged ({befund} as a finding)"
+  fehlalarme:
+    nicht_lesbar: 'List of known false alarms {datei} not readable ({grund}); without the list every result counts normally.'
+    keine_liste: 'List of known false alarms {datei}: `eintraege` must be a list.'
+    eintrag_kein_dict: 'List of known false alarms {datei}: every entry needs fields.'
+    feld_fehlt: 'Entry {id} of the list of known false alarms: field `{feld}` is missing or empty.'
+    doppelt: 'Entry {id} of the list of known false alarms appears twice.'
+    oekosystem: 'Entry {id}: ecosystem `{wert}` unknown (allowed: pypi, npm).'
+    pruefsumme_leer: 'Entry {id}: a checksum is empty or has no known method (sha256, sha512, sha1).'
+    regel_unvollstaendig: 'Entry {id}: every rule needs `regel` and a list `fundstellen`.'
+    abw_version: 'different version (entry: {eintrag}, now: {jetzt})'
+    abw_summe: 'different checksum of the checked file'
+    abw_summe_unbekannt: 'checksum of the checked file could not be determined'
+    abw_regel_neu: 'further rule `{regel}`'
+    abw_regel_fehlt: 'rule `{regel}` no longer reported'
+    abw_stelle_neu: 'additional location for `{regel}`: `{stelle}`'
+    abw_stelle_fehlt: 'location for `{regel}` no longer reported: `{stelle}`'
+    abw_unbekannt: 'the result no longer matches exactly'
+    neu_pruefen: 'Known as a false alarm before, now different: please check again ({gruende}).'
+    karte: 'Known false alarm ({id}): {begruendung} (checked by {pruefer} on {datum}.)'
   einordnung:
     treffer: "{ort} ({n} hits)"
     werkzeug: "{werkzeug}, rule {regel} ({gruppe})"
@@ -2087,6 +2134,7 @@ texte:
   karten:
     zeile: "line"
     unbekannt: "unknown"
+    keine_fundstelle: "not given"
   app:
     geschwaerzt: '[redacted]'
     unbekannt: unknown

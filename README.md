@@ -6,7 +6,7 @@
   Riegel
 </h1>
 
-**A security check for your own app or repo, in one command.** Built for my own apps and shared for anyone who builds with AI coding agents. Use it only on systems you own. Version 0.2.3, see [CHANGELOG.md](CHANGELOG.md). German version: [README.de.md](README.de.md).
+**A security check for your own app or repo, in one command.** Built for my own apps and shared for anyone who builds with AI coding agents. Use it only on systems you own. Version 0.2.4, see [CHANGELOG.md](CHANGELOG.md). German version: [README.de.md](README.de.md).
 
 <a href="beispiel/bericht/Beispielbericht.en.pdf"><img src="beispiel/bericht/Beispielbericht_Seite1.en.png" width="760" alt="First page of the example report"></a>
 
@@ -105,6 +105,18 @@ because GuardDog has no ready-made packages for 3.14 and newer yet. Nothing is i
     cd riegel
     werkzeuge/installieren                       # one command, no sudo, everything in ~/.sicherheit-werkzeug
     werkzeuge/pruefen mein-projekt --ordner ~/code/meine-app
+
+**Windows (WSL2).** Riegel runs on Windows only inside WSL2 (Linux on Windows):
+
+1. In PowerShell: `wsl --install -d Ubuntu`, then restart the PC.
+2. In the Ubuntu window: `sudo apt update && sudo apt install python3-venv git dnsutils bsdextrautils openssl`
+   (a fresh WSL Ubuntu has no `python3-venv`).
+3. Keep your projects in the Linux area (`~/code/`), not under `/mnt/c/` (much slower).
+4. Then install and check exactly as above.
+5. The full level (MobSF) needs Docker Desktop with WSL2 integration. The iPhone parts need Xcode and only work on a Mac.
+
+Honest note: this has not been tested on a real WSL2 yet. The Linux route has run unchanged in fresh Ubuntu containers on a Mac
+(arm64 and x86_64), nothing more.
 
 Try it on the intentionally insecure example first: `werkzeuge/pruefen beispiel-app --ordner beispiel/app`.
 The report lands in `berichte/<name>/` (HTML always, PDF if Chrome or Chromium is installed). Without `--sprache` the report

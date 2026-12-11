@@ -12,7 +12,9 @@ Run this once in the project folder:
 It checks that Python (3.10 or newer, with `venv`), `git` and about 3 GB of free space are available, and tells you what is missing.
 Then it downloads the checking tools in fixed versions and verifies every file against a checksum. No `sudo`, nothing in system
 folders: everything goes into `~/.sicherheit-werkzeug` (about 900 MB, measured). To remove it: `werkzeuge/deinstallieren`.
-macOS and Linux; on Windows use WSL2.
+macOS and Linux; on Windows use WSL2 (not tested on a real WSL2 yet): in PowerShell `wsl --install -d Ubuntu`, restart, then in the Ubuntu window
+`sudo apt update && sudo apt install python3-venv git dnsutils bsdextrautils openssl`, keep projects in `~/code/` (not under `/mnt/c/`, which is slow)
+and install as above. The full level (MobSF) needs Docker Desktop with WSL2; the iPhone parts only work on a Mac.
 
 Opengrep runs only with free rule sets, each fetched at a fixed commit and checked with a SHA-256 over its content before every run:
 patched-codes/semgrep-rules (MIT, Apache-2.0), MobSF/mobsfscan and ajinabraham/njsscan (LGPL-3.0).

@@ -910,12 +910,40 @@ def behoben_ids(aend: dict, code: bool = False) -> list:
     return list(aend["behoben"]) + [f"{i} ({', '.join(q + z + q for z in b)})" for i, (b, _) in stellen_je_karte(aend).items() if b]
 
 
-GUARDDOG_BAUSTEINE = {"verdaechtiges_paket", "paket_schwaches_signal", "paket_bekannt", "paket_bekannt_eindeutig"}
+GUARDDOG_BAUSTEINE = {"verdaechtiges_paket", "paket_schwaches_signal", "paket_bekannt", "paket_bekannt_eindeutig", "paket_fehlalarm_bekannt"}
+FEHLALARM_BAUSTEIN = "paket_fehlalarm_bekannt"   # AP-SEC14a Teil B
+STELLEN_MAX = 3   # AP-SEC14a Teil A: je Regel höchstens so viele Fundstellen, dann „und N weitere“
 SIGNAL_NAME = ("schwach", "eindeutig", "doppeldeutig", "stark", "beleg")   # Anzeige: bericht.signal.<klasse>
 
 
 def signal_name(k: str) -> str:
     return (sprache.roh("bericht.signal") or {}).get(k, k)
+
+
+def guarddog_stellen(g: list) -> tuple:
+    """AP-SEC14a Teil A: Fundstellen im Paket je Regel. Gibt (beleg_teile, ausschnitte, kurz) zurück: Text mit Datei und Zeile je Regel
+    (für Beleg, Weitergabe und Fix-Auftrag), Zeilen mit Datei, Zeile und Ausschnitt (nur für den HTML- und PDF-Bericht) und eine
+    kurze Aufzählung für den Fix-Auftrag. Je Regel die ersten STELLEN_MAX Stellen, der Rest als „und N weitere“."""
+    je: dict = {}
+    for f in g:
+        for st in f.get("stellen_im_paket") or []:
+            if st not in je.setdefault(f["regel"], []):
+                je[f["regel"]].append(st)
+    teile, ausschnitte, kurz = [], [], []
+    for regel in sorted(je):
+        stellen = je[regel]
+        mehr = len(stellen) - STELLEN_MAX
+        rest = " " + T("bericht.guarddog_weitere", n=mehr) if mehr > 0 else ""
+        nur = ", ".join(f"`{pakete.stelle_text(x)}`" for x in stellen[:STELLEN_MAX]) + rest
+        teile.append(T("bericht.guarddog_stellen", regel=regel, stellen=nur))
+        kurz.append(nur if len(je) == 1 else f"{regel}: {nur}")
+        for x in stellen[:STELLEN_MAX]:
+            snip = str(x.get("ausschnitt") or "").replace("`", "'").replace("**", "* *")
+            ausschnitte.append(T("bericht.guarddog_ausschnitt", regel=regel, stelle=pakete.stelle_text(x), ausschnitt=snip)
+                               if snip else T("bericht.guarddog_ohne_ausschnitt", regel=regel, stelle=pakete.stelle_text(x)))
+        if mehr > 0:
+            ausschnitte.append(T("bericht.guarddog_ausschnitt_weitere", regel=regel, n=mehr))
+    return teile, ausschnitte, "; ".join(kurz)
 
 
 def guarddog_einstufen(g: list) -> dict:
@@ -930,10 +958,18 @@ def guarddog_einstufen(g: list) -> dict:
               regeln=", ".join(f"`{r}` ({signal_name(k)})" for r, k in regeln))
     for r, grund in sorted({(f["regel"], f["ausnahme"]) for f in g if f.get("ausnahme")}):
         beleg += " " + T("bericht.guarddog_ausnahme", regel=r, grund=grund)   # Nachtrag AP-SEC9d
+    stellen_teile, ausschnitte, stellen_kurz = guarddog_stellen(g)   # AP-SEC14a Teil A
+    if stellen_teile:
+        beleg += " " + " ".join(stellen_teile)
     if bekannt:
         beleg += " " + bekannt["text"][0].upper() + bekannt["text"][1:] + "."
     klassen = {k for _, k in regeln}
-    if hoch and bekannt and bekannt.get("ja") and "beleg" not in klassen and klassen & {"eindeutig", "stark"}:
+    fehlalarm = g[0].get("bekannter_fehlalarm") if all(f.get("bekannter_fehlalarm") for f in g) else None   # AP-SEC14a Teil B
+    abweichung = next((f["neu_pruefen_fertig"] for f in g if f.get("neu_pruefen_fertig")), None)
+    if fehlalarm:
+        baustein = FEHLALARM_BAUSTEIN
+        beleg += " " + T("bericht.guarddog_fehlalarm", id=fehlalarm["id"], pruefer=fehlalarm["pruefer"], datum=fehlalarm["geprueft"])
+    elif hoch and bekannt and bekannt.get("ja") and "beleg" not in klassen and klassen & {"eindeutig", "stark"}:
         baustein = "paket_bekannt_eindeutig"   # AP-SEC9d: bekannt, aber eindeutiges Schadsignal; bleibt Befund hoch
     elif hoch:
         baustein = "verdaechtiges_paket"
@@ -942,7 +978,8 @@ def guarddog_einstufen(g: list) -> dict:
     else:
         baustein = "paket_schwaches_signal"
     return {"schwere": "hoch" if hoch else "niedrig", "art": "befund" if hoch else "hinweis", "baustein": baustein,
-            "beleg": beleg, "bekannt_text": (bekannt or {}).get("text"), "version": erst.get("version")}
+            "beleg": beleg, "bekannt_text": (bekannt or {}).get("text"), "version": erst.get("version"),
+            "ausschnitte": ausschnitte, "fundstellen_kurz": stellen_kurz, "fehlalarm": fehlalarm, "abweichung": abweichung}
 
 
 def abgleichen(liste: dict, funde: list, repos: dict, laeufe: dict, heute: str, lauf_name: str,
@@ -951,7 +988,7 @@ def abgleichen(liste: dict, funde: list, repos: dict, laeufe: dict, heute: str, 
     zugeordnet = set()
     aenderungen = {"behoben": [], "weiter_offen": [], "neu": [], "nicht_geprueft": [], "widerspruch_pl": [],
                    "fehlalarme": [], "braucht_ki": [], "braucht_konto": [], "auto_eingeordnet": [], "neu_pruefen": [],
-                   "hand_umgestellt": [], "umgestuft": []}
+                   "hand_umgestellt": [], "umgestuft": [], "bekannte_fehlalarme": []}
 
     nur_test_markieren(funde, repos)   # AP-SEC13b Teil B
 
@@ -980,12 +1017,16 @@ def abgleichen(liste: dict, funde: list, repos: dict, laeufe: dict, heute: str, 
                 zugeordnet.add(i)
         if treffer and b.get("baustein") in GUARDDOG_BAUSTEINE and all(f["werkzeug"] == "guarddog" for f in treffer):
             e = guarddog_einstufen(treffer)   # AP-SEC9c: dieselben Regeln wie für neue Karten
-            if (e["art"], e["schwere"], e["baustein"]) != (b.get("art", "befund"), b.get("schwere"), b.get("baustein")):
+            fa_wechsel = FEHLALARM_BAUSTEIN in (e["baustein"], b.get("baustein"))   # AP-SEC14a: Fehlalarm ist keine Umstufung der Schwere
+            if (e["art"], e["schwere"]) != (b.get("art", "befund"), b.get("schwere")) or (not fa_wechsel and e["baustein"] != b.get("baustein")):
                 art_t = T("bericht.verlauf.art_hinweis") if e["art"] == "hinweis" else T("bericht.verlauf.art_befund", schwere=schwere_text(e["schwere"]))
                 b.setdefault("verlauf", []).append({"datum": heute, "ereignis": T("bericht.verlauf.umgestuft", art=art_t, lauf=lauf_name)})
                 aenderungen["umgestuft"].append(b["id"])
             for k in ("schwere", "art", "baustein", "beleg", "bekannt_text", "version"):
                 b[k] = e[k]
+            b["fundstellen_kurz"] = e["fundstellen_kurz"]
+            if e["ausschnitte"]:
+                aenderungen.setdefault("ausschnitte", {})[b["id"]] = e["ausschnitte"]   # nur für den HTML- und PDF-Bericht
             b["titel"] = titel_mit_app(b, erklaerungen.texte(b, projekt)["titel"])
         if treffer and all(f["werkzeug"] == "osv-scanner" for f in treffer) and (satz := osv_konfig_satz(treffer)):
             # AP-SEC13a: ältere Karten bekommen den Satz zu den Gradle-Konfigurationen einmal dazu (in beiden Sprachen erkannt)
@@ -1011,9 +1052,35 @@ def abgleichen(liste: dict, funde: list, repos: dict, laeufe: dict, heute: str, 
             fps += [x for f in treffer if (x := aussen_fp(f))]   # AP-SEC12b F2: Außen-Funde mit Ziel im Fingerabdruck
             if fps:
                 b["stellen_fp"] = sorted({x for x in fps if x})
-            if vorher in ("neu", "offen"):
+            fa_alle = bool(treffer) and not fehlt and all(f.get("bekannter_fehlalarm") for f in treffer)   # AP-SEC14a Teil B
+            abw = next((f["neu_pruefen_fertig"] for f in treffer if f.get("neu_pruefen_fertig")), None)
+            if fa_alle and (vorher in ("neu", "offen") or (vorher == "akzeptiert" and b.get("fehlalarm_bekannt"))):
+                # Bekannter Fehlalarm: zählt nicht zur Note, bleibt sichtbar (Status „akzeptiert“ mit Begründung der Liste)
+                fa = treffer[0]["bekannter_fehlalarm"]
+                if vorher != "akzeptiert":
+                    b.setdefault("verlauf", []).append({"datum": heute, "ereignis": T("bericht.verlauf.fehlalarm", id=fa["id"], lauf=lauf_name)})
+                b["status"] = "akzeptiert"
+                b.setdefault("akzeptiert_am", heute)
+                b["begruendung_akzeptiert"] = fehlalarm_karte_text(fa)
+                b["fehlalarm_bekannt"] = fa
+                b.pop("neu_pruefen", None)
+                aenderungen["bekannte_fehlalarme"].append(b["id"])
+            elif vorher in ("neu", "offen"):
                 # AP-SEC10a A1: auch am selben Tag heisst ein schon gefundener Befund "weiter offen" (Anzeige: heute zuerst gefunden)
                 b["status"] = "offen"
+                if abw:   # AP-SEC14a: früher als Fehlalarm bekannt, jetzt abweichend
+                    b["neu_pruefen"] = abw
+                    aenderungen["neu_pruefen"].append(b["id"])
+                aenderungen["weiter_offen"].append(b["id"])
+            elif vorher == "akzeptiert" and b.get("fehlalarm_bekannt"):
+                # AP-SEC14a Teil B: der Eintrag der Liste passt nicht mehr (Version, Prüfsumme, Stelle, Regel): nie still weiter akzeptiert
+                b["status"] = "offen"
+                b["neu_pruefen"] = abw or T("fehlalarme.neu_pruefen", gruende=T("fehlalarme.abw_unbekannt"))
+                b.pop("fehlalarm_bekannt", None)
+                b.pop("begruendung_akzeptiert", None)
+                b.pop("akzeptiert_am", None)
+                b.setdefault("verlauf", []).append({"datum": heute, "ereignis": T("bericht.verlauf.fehlalarm_aufgehoben", lauf=lauf_name)})
+                aenderungen["neu_pruefen"].append(b["id"])
                 aenderungen["weiter_offen"].append(b["id"])
             elif vorher == "akzeptiert":
                 # AP-SEC9b Teil D: Akzeptiert gilt nur für die Stellen von damals (Fingerabdruck). Neue oder geänderte Stelle: neu prüfen.
@@ -1156,6 +1223,7 @@ def abgleichen(liste: dict, funde: list, repos: dict, laeufe: dict, heute: str, 
                 schwere, art, beleg = gd["schwere"], gd["art"], gd["beleg"]
         zeilen = sorted({f["zeile"] for f in g if f.get("zeile")}, key=lambda z: int(z) if str(z).isdigit() else 0)
         neu_pruefen = sorted({f["neu_pruefen"] for f in g if f.get("neu_pruefen")})
+        fa_hinweis = sorted({f["neu_pruefen_fertig"] for f in g if f.get("neu_pruefen_fertig")})   # AP-SEC14a Teil B
         if erst["repo"].startswith("aussen:"):
             ort = T("bericht.ort_aussen", ziele=", ".join(sorted({f"`{f['datei']}`" for f in g})))
         elif erst["repo"].startswith("app:"):
@@ -1179,15 +1247,27 @@ def abgleichen(liste: dict, funde: list, repos: dict, laeufe: dict, heute: str, 
             eintrag["nur_test"] = nt
         if not eigene_texte and erst["werkzeug"] != "osv-scanner":
             eintrag["werkzeugtext"] = "; ".join(sorted({f["text"] for f in g if f.get("text")}))[:600]
-        if neu_pruefen:
-            eintrag["neu_pruefen"] = T("bericht.neu_pruefen_neu", gruende="; ".join(neu_pruefen))
+        if neu_pruefen or fa_hinweis:
+            eintrag["neu_pruefen"] = " ".join(([T("bericht.neu_pruefen_neu", gruende="; ".join(neu_pruefen))] if neu_pruefen else []) + fa_hinweis)
+        if gd:   # AP-SEC14a Teil A: Fundstellen im Paket (Datei und Zeile stehen im Beleg, der Ausschnitt nur im HTML- und PDF-Bericht)
+            eintrag["fundstellen_kurz"] = gd["fundstellen_kurz"]
+            if gd["ausschnitte"]:
+                aenderungen.setdefault("ausschnitte", {})[eintrag["id"]] = gd["ausschnitte"]
+        if gd and gd.get("fehlalarm"):   # AP-SEC14a Teil B: bekannter Fehlalarm, sichtbar mit Begründung, zählt nicht zur Note
+            fa = gd["fehlalarm"]
+            eintrag.update({"status": "akzeptiert", "akzeptiert_am": heute, "fehlalarm_bekannt": fa,
+                            "begruendung_akzeptiert": fehlalarm_karte_text(fa)})
+            eintrag["verlauf"] = [{"datum": heute, "ereignis": T("bericht.verlauf.fehlalarm", id=fa["id"], lauf=lauf_name)}]
         eintrag["stellen_fp"] = sorted({x["fp"] for x in stellen if x.get("fp")})
         if erst["repo"].startswith(AUSSEN):
             eintrag["stellen_stand"] = {str(f["repo"])[len(AUSSEN):]: "offen" for f in g}   # AP-SEC12b F2
         eintrag["titel"] = titel_mit_app(eintrag, erklaerungen.texte(eintrag, projekt, erkl)["titel"])
         liste.setdefault("befunde", []).append(eintrag)
-        aenderungen["neu"].append(eintrag["id"])
-        if neu_pruefen:
+        if eintrag.get("fehlalarm_bekannt"):
+            aenderungen["bekannte_fehlalarme"].append(eintrag["id"])
+        else:
+            aenderungen["neu"].append(eintrag["id"])
+        if neu_pruefen or fa_hinweis:
             aenderungen["neu_pruefen"].append(eintrag["id"])
     return aenderungen
 
@@ -1292,12 +1372,19 @@ def fuer_vorlage(b: dict, projekt: str = "") -> dict:
             wie = (wie + " " if wie else "") + b["behoben_beleg"] + "."
         if wie:
             d["wie_behoben"] = wie
-    if b.get("status") == "akzeptiert" and b.get("akzeptiert_am"):
+    if b.get("status") == "akzeptiert" and b.get("fehlalarm_bekannt"):
+        d["begruendung_akzeptiert"] = b.get("begruendung_akzeptiert") or fehlalarm_karte_text(b["fehlalarm_bekannt"])
+    elif b.get("status") == "akzeptiert" and b.get("akzeptiert_am"):
         d["begruendung_akzeptiert"] = T("bericht.akzeptiert_am", begruendung=b.get("begruendung_akzeptiert") or T("bericht.ohne_begruendung"),
                                         datum=datum_anzeige(b["akzeptiert_am"]))
     if b.get("in_diesem_lauf") is False and b.get("status") != "behoben":
         d["ort"] = (d.get("ort", "") + f" ({b.get('lauf_hinweis') or T('bericht.lauf_hinweis.nicht_geprueft')})").strip()
     return d
+
+
+def fehlalarm_karte_text(fa: dict) -> str:
+    """Begründung der Karte „bekannter Fehlalarm“ (Eintrag der Liste konfig/bekannte_fehlalarme.yaml)."""
+    return T("fehlalarme.karte", id=fa["id"], begruendung=fa["begruendung"], pruefer=fa["pruefer"], datum=fa["geprueft"])
 
 
 def zeileninhalt_dazu(d: dict, aend: dict) -> dict:
@@ -1306,6 +1393,8 @@ def zeileninhalt_dazu(d: dict, aend: dict) -> dict:
     inhalte = (aend.get("zeileninhalt") or {}).get(d.get("id"))
     if inhalte:
         d["zeileninhalt"] = inhalte
+    if (a := (aend.get("ausschnitte") or {}).get(d.get("id"))):   # AP-SEC14a Teil A: Fundstellen mit Ausschnitt, nur HTML und PDF
+        d["ausschnitte"] = a
     return d
 
 
@@ -1542,7 +1631,10 @@ def bericht_daten(liste: dict, konfig: dict, repos: list, laeufe: dict, aend: di
             for i in aend["umgestuft"])))
     if aend.get("auto_eingeordnet"):
         kurz.append(T("bericht.kurz.auto", meldungen=ANZ("bericht.kurz.meldungen", len(aend["auto_eingeordnet"]))))
-    akz_ids = [b["id"] for b in befunde if b.get("status") == "akzeptiert"]
+    fa_ids = [b["id"] for b in liste["befunde"] if b.get("status") == "akzeptiert" and b.get("fehlalarm_bekannt")]
+    if fa_ids:   # AP-SEC14a Teil B
+        kurz.append(T("bericht.kurz.fehlalarm_bekannt", ids=ids(fa_ids)))
+    akz_ids = [b["id"] for b in befunde if b.get("status") == "akzeptiert" and not b.get("fehlalarm_bekannt")]
     if akz_ids:
         kurz.append(T("bericht.kurz.akzeptiert", ids=ids(akz_ids)))
     kosten_x = extra.get("kosten")
@@ -1650,7 +1742,7 @@ def bericht_daten(liste: dict, konfig: dict, repos: list, laeufe: dict, aend: di
     projekt = extra.get("projekt_slug") or konfig.get("projekt") or ""
     for h in hinweise:
         if h.get("auto") or h.get("baustein"):   # AP-SEC9b: automatische Hinweise mit vollen Texten wie eine Befund-Karte
-            d = fuer_vorlage(h, projekt)
+            d = zeileninhalt_dazu(fuer_vorlage(h, projekt), aend)
             d.pop("schwere", None)
             h_out.append(d)
             continue
@@ -2629,6 +2721,7 @@ def main(argv=None) -> int:
                                  "auto_eingeordnet": dict(sorted(__import__("collections").Counter(
                                      e["regel_id"] for e in aend.get("auto_eingeordnet", [])).items())),
                                  "neu_pruefen": aend.get("neu_pruefen", []),
+                                 "bekannte_fehlalarme": aend.get("bekannte_fehlalarme", []),
                                  "commits": {r["name"]: r.get("commit_kurz") for r in repos},
                                  "unvollstaendig": [werkzeugstatus.anzeige(x) for x in wstatus["ausgefallen"]],
                                  "stufe": "volle Stufe" if mit_docker else "Grundstufe",

@@ -239,7 +239,11 @@ klein
 Ort
 app: requirements.txt
 Beleg
-GuardDog, anthropic 2.17.0: threat-runtime-system-info (schwaches Signal).
+GuardDog, anthropic 2.20.0: threat-runtime-system-info (schwaches Signal). Fundstellen im Paket, Regel threat-runtime-system-info: anthropic/_base_client.py:2797, anthropic/_base_client.py:2798, anthropic/_base_client.py:2874.
+Fundstellen mit Ausschnitt (nur in diesem Bericht)
+threat-runtime-system-info, anthropic/_base_client.py:2797: try: system = platform.system().lower() machine = platform.machine().lower() release = platform.release().lower()
+threat-runtime-system-info, anthropic/_base_client.py:2798: system = platform.system().lower() machine = platform.machine().lower() release = platform.release().lower() except Ex…
+threat-runtime-system-info, anthropic/_base_client.py:2874: try: machine = platform.machine().lower() except Exception: return "unknown"
 Quelle
 Beispiel-Lauf vom <DATUM>
 Erstmals gefunden
@@ -247,7 +251,7 @@ Erstmals gefunden
 Zuletzt gesehen
 <DATUM>
 Fix-Auftrag (für Claude oder eine andere KI, zum Kopieren)
-Im Projekt `app`, Datei `requirements.txt`: GuardDog meldet für `anthropic` 2.17.0 nur die Regel `threat-runtime-system-info` (schwaches Signal). Installiere oder starte nichts. Prüfe auf der offiziellen Paketseite Herausgeber und Quell-Repo und vergleiche den Namen mit dem Original. Sag mir in zwei Sätzen, ob das Paket echt ist; ändere nichts.
+Im Projekt `app`, Datei `requirements.txt`: GuardDog meldet für `anthropic` 2.20.0 nur die Regel `threat-runtime-system-info` (schwaches Signal). Installiere oder starte nichts. Prüfe auf der offiziellen Paketseite Herausgeber und Quell-Repo und vergleiche den Namen mit dem Original. Sag mir in zwei Sätzen, ob das Paket echt ist; ändere nichts. Fundstellen im Paket: `anthropic/_base_client.py:2797`, `anthropic/_base_client.py:2798`, `anthropic/_base_client.py:2874`.
 Regeln für diesen Auftrag: Vorher einen Sicherungspunkt setzen (Commit oder Kopie). Jede Änderung vor dem Einbau zeigen und erst nach Freigabe einbauen. Nie einen Schlüssel, ein Passwort oder einen Zugangscode ausgeben, auch nicht teilweise. Schlüssel tauscht nur der Besitzer selbst; schreib ihm dafür die Schritte auf.
 Fix-Auftrag kopieren
 Schwere: vom Werkzeug, nicht von Hand geprüft.
@@ -478,4 +482,4 @@ E
 Niedrige Befunde und Hinweise ändern die Note nicht. „Offen“ heißt Status neu oder offen; behobene und bewusst akzeptierte Befunde zählen nicht.
 Bewusst akzeptiert: Der Besitzer kann einen Befund mit Begründung annehmen (werkzeuge/pruefen <projekt> --akzeptieren <Kennung> "Begründung"). Er steht dann mit Begründung und Datum unter „Bewusst akzeptiert“ und zählt nicht zur Note. Das gilt nur für die Stelle von damals: Ändert sie sich, wird der Befund wieder offen und als „neu prüfen“ gekennzeichnet.
 Schwere: Bei automatisch gefundenen Befunden stammt die Schwere vom Werkzeug und ist nicht von Hand geprüft. Ist ein Werkzeug ausgefallen, steht neben der Note „unvollständig“.
-Beispielbericht der Galerie von Riegel: erfundene Beispiel-App, Variante 6: mit Ausfall (ein Werkzeug fehlt). Riegel 0.2.3. Grundprüfung ohne Garantie. Nur belegbare Befunde; der Rest steht als Hinweis.
+Beispielbericht der Galerie von Riegel: erfundene Beispiel-App, Variante 6: mit Ausfall (ein Werkzeug fehlt). Riegel 0.2.4. Grundprüfung ohne Garantie. Nur belegbare Befunde; der Rest steht als Hinweis.

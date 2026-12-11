@@ -18,7 +18,7 @@ import sprache as _sprache
 
 ORDNER = Path(__file__).resolve().parent.parent / "konfig" / "erklaerungen"
 TEXTFELDER = ("titel", "risiko", "vorschlag", "aufwand", "fix")
-PLATZHALTER = re.compile(r"\{(projekt|repo|orte|stellen|paket|version|behoben_ab|regeln|werkzeug|ziel|bekannt)\}")
+PLATZHALTER = re.compile(r"\{(projekt|repo|orte|stellen|paket|version|behoben_ab|regeln|werkzeug|ziel|bekannt|fundstellen)\}")
 _CACHE: dict = {}
 
 
@@ -101,7 +101,8 @@ def werte_fuer(b: dict, projekt: str) -> dict:
             "paket": b.get("paket"), "version": b.get("version"), "behoben_ab": ", ".join(b.get("behoben_ab") or []) or _sprache.t("karten.unbekannt"),
             "regeln": ", ".join(f"`{x}`" for x in regeln) if b.get("baustein") not in ("ki_ohne_grenzen", "echtheit", "website_header") else ", ".join(regeln),
             "werkzeug": ", ".join(werkzeuge) or b.get("werkzeug") or "?", "ziel": b.get("ziel") or b.get("repo") or "?",
-            "bekannt": bekannt_gruende(b.get("bekannt_text")) or None}
+            "bekannt": bekannt_gruende(b.get("bekannt_text")) or None,
+            "fundstellen": b.get("fundstellen_kurz") or _sprache.t("karten.keine_fundstelle")}   # AP-SEC14a Teil A: Datei und Zeile im Paket
 
 
 def bekannt_gruende(text) -> str:

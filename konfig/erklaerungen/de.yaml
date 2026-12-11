@@ -421,6 +421,7 @@ arten:
       Im Projekt `{repo}`, Datei {orte}: GuardDog meldet für `{paket}` {version} nur die Regel {regeln} (schwaches
       Signal). Installiere oder starte nichts. Prüfe auf der offiziellen Paketseite Herausgeber und Quell-Repo und
       vergleiche den Namen mit dem Original. Sag mir in zwei Sätzen, ob das Paket echt ist; ändere nichts.
+      Fundstellen im Paket: {fundstellen}.
 
   paket_bekannt:
     treffer: []   # wird von werkzeuge/pruefen.py gesetzt (bekanntes Paket, nur doppeldeutige Muster, kein Beleg)
@@ -439,6 +440,7 @@ arten:
       Im Projekt `{repo}`, Datei {orte}: GuardDog meldet für `{paket}` {version} die Regel {regeln}; das Paket gilt
       als bekannt ({bekannt}). Installiere oder starte nichts. Prüfe nur, ob der Name genau stimmt und das Paket
       wirklich gebraucht wird. Sag mir das Ergebnis in zwei Sätzen; ändere nichts.
+      Fundstellen im Paket: {fundstellen}.
 
   paket_bekannt_eindeutig:
     treffer: []   # wird von werkzeuge/pruefen.py gesetzt (bekanntes Paket, aber eindeutiges Signal; AP-SEC9d Teil A)
@@ -453,10 +455,25 @@ arten:
     aufwand: klein
     fix: |-
       Im Projekt `{repo}`, Datei {orte}: GuardDog meldet für das bekannte Paket `{paket}` {version} die Regel {regeln} (eindeutiges Signal). Installiere oder starte nichts; lies nur.
+      Fundstellen im Paket: {fundstellen}.
       1. Suche nach einer Warnung zu genau dieser Version: OSV (osv.dev), GitHub-Hinweise (Security Advisories) und Ankündigungen des Herausgebers.
       2. Sieh dir die Stelle an, auf die die Regel zeigt (Quellcode auf der Paketseite oder im heruntergeladenen Archiv, nur lesen, nicht entpacken und ausführen).
       3. Sag mir in drei Sätzen, ob es ein Fehlalarm ist. Wenn nicht: schlage eine Version ohne Warnung vor und zeige mir die Änderung.
       Danach `werkzeuge/pruefen {projekt}`.
+
+  paket_fehlalarm_bekannt:
+    treffer: []   # wird von werkzeuge/pruefen.py gesetzt (GuardDog-Fund passt genau zu einem Eintrag der Liste bekannter Fehlalarme; AP-SEC14a)
+    titel: "Paket {paket} {version}: bekannter Fehlalarm (geprüft)"
+    risiko: >-
+      GuardDog meldet für `{paket}` {version} Muster (Regel: {regeln}), die von einem Menschen geprüft wurden und kein Schadcode sind.
+      Paket, Version, Prüfsumme der geprüften Datei, Regeln und Fundstellen passen genau zum Eintrag der Liste.
+    vorschlag: >-
+      Nichts zu tun. Ändert sich etwas (andere Version, andere Prüfsumme, andere oder zusätzliche Stelle, weitere Regel),
+      gilt der Eintrag nicht mehr und der Fund erscheint wieder als Befund mit dem Hinweis „bitte neu prüfen“.
+    aufwand: klein
+    fix: >-
+      Im Projekt `{repo}`, Datei {orte}: GuardDog meldet für `{paket}` {version} die Regel {regeln}, Fundstellen {fundstellen}.
+      Das ist ein bekannter Fehlalarm; es ist nichts zu ändern.
 
   verdaechtiges_paket:
     treffer:
@@ -471,6 +488,7 @@ arten:
     aufwand: klein
     fix: |-
       Im Projekt `{repo}`, Datei {orte}: GuardDog meldet für das Paket `{paket}` {version} die Regel {regeln}. Installiere oder starte nichts.
+      Fundstellen im Paket: {fundstellen}.
       1. Vergleiche den Namen mit dem bekannten Original (Tippfehler, ähnliche Namen).
       2. Sieh auf der offiziellen Paketseite nach Herausgeber, Alter und Quell-Repo.
       3. Schlage vor, ob das Paket bleiben, ersetzt oder entfernt werden soll, und zeige mir die Änderung.
@@ -1081,6 +1099,7 @@ texte:
       behoben_von: Behoben von
       wie_behoben: Wie behoben
     zeileninhalt: Nicht lesbare Zeilen (nur in diesem Bericht)
+    ausschnitte: Fundstellen mit Ausschnitt (nur in diesem Bericht)
     werkzeugtext: Werkzeugtext
     werkzeugtext_hinweis: "Original des Werkzeugs, englisch, nicht übersetzt:"
     fix_auftrag: Fix-Auftrag
@@ -1252,6 +1271,8 @@ texte:
       art_hinweis: Hinweis
       art_befund: Befund {schwere}
       akzeptieren_aufgehoben: Akzeptieren aufgehoben, Stelle geändert ({lauf})
+      fehlalarm: 'als bekannter Fehlalarm eingeordnet ({id}, {lauf})'
+      fehlalarm_aufgehoben: 'bekannter Fehlalarm gilt nicht mehr, Fund weicht ab ({lauf})'
       wieder: wieder aufgetaucht ({lauf})
       behoben: behoben erkannt ({lauf})
       stelle_behoben: 'behoben erkannt für `{ziel}` ({lauf}); die Karte bleibt offen, solange ein anderes Ziel betroffen ist'
@@ -1312,6 +1333,12 @@ texte:
       beleg: Beleg
     guarddog_beleg: 'GuardDog, {paket}: {regeln}.'
     guarddog_ausnahme: '`{regel}` ist sonst doppeldeutig, hier eindeutig: Die gemeldete Stelle liest {grund}.'
+    guarddog_stellen: 'Fundstellen im Paket, Regel `{regel}`: {stellen}.'
+    guarddog_weitere: 'und {n} weitere'
+    guarddog_ausschnitt: '`{regel}`, `{stelle}`: `{ausschnitt}`'
+    guarddog_ohne_ausschnitt: '`{regel}`, `{stelle}`: (kein Ausschnitt von GuardDog)'
+    guarddog_ausschnitt_weitere: '`{regel}`: und {n} weitere Stellen'
+    guarddog_fehlalarm: 'Bekannter Fehlalarm (Liste `konfig/bekannte_fehlalarme.yaml`, Eintrag {id}, geprüft von {pruefer} am {datum}): Paket, Version, Prüfsumme, Regeln und Fundstellen passen genau.'
     kleingedruckt_allgemein: 'Allgemeiner Baustein: für diese Regel gibt es noch keine eigene Erklärung.'
     kleingedruckt_meldung: 'Allgemeiner Baustein: „Was kann passieren“ gibt die Meldung der Regel wieder, gekürzt und nicht von Hand geprüft.'
     behoben_von_unbekannt: nicht bekannt
@@ -1422,6 +1449,7 @@ texte:
       art_hinweis: Hinweis
       art_befund: Befund
       auto: '**Automatisch eingeordnet:** {meldungen} nach festen Regeln als Lärm (Bau-Werkzeuge, Informationsregeln, Testdaten, belegte Fehlalarme). Diese Meldungen zählen nicht zur Note und stehen mit Regel und Begründung unter „Kein Befund (automatisch eingeordnet)“.'
+      fehlalarm_bekannt: '**Bekannte Fehlalarme:** {ids} (GuardDog-Funde, die genau zu einem geprüften Eintrag der Liste passen; sie zählen nicht zur Note und stehen mit Begründung unter „Akzeptiert“).'
       meldungen:
         eins: '{n} Meldung'
         mehr: '{n} Meldungen'
@@ -2062,6 +2090,25 @@ texte:
     zeile:
       eins: "{n} Paket geprüft, {treffer} mit Treffer ({befund} als Befund)"
       mehr: "{n} Pakete geprüft, {treffer} mit Treffer ({befund} als Befund)"
+  fehlalarme:
+    nicht_lesbar: 'Liste bekannter Fehlalarme {datei} nicht lesbar ({grund}); ohne die Liste gilt jeder Fund normal.'
+    keine_liste: 'Liste bekannter Fehlalarme {datei}: `eintraege` muss eine Liste sein.'
+    eintrag_kein_dict: 'Liste bekannter Fehlalarme {datei}: jeder Eintrag braucht Felder.'
+    feld_fehlt: 'Eintrag {id} der Liste bekannter Fehlalarme: Feld `{feld}` fehlt oder ist leer.'
+    doppelt: 'Eintrag {id} der Liste bekannter Fehlalarme steht doppelt.'
+    oekosystem: 'Eintrag {id}: Ökosystem `{wert}` unbekannt (erlaubt: pypi, npm).'
+    pruefsumme_leer: 'Eintrag {id}: eine Prüfsumme ist leer oder hat kein bekanntes Verfahren (sha256, sha512, sha1).'
+    regel_unvollstaendig: 'Eintrag {id}: jede Regel braucht `regel` und die Liste `fundstellen`.'
+    abw_version: 'andere Version (Eintrag: {eintrag}, jetzt: {jetzt})'
+    abw_summe: 'andere Prüfsumme der geprüften Datei'
+    abw_summe_unbekannt: 'Prüfsumme der geprüften Datei nicht ermittelbar'
+    abw_regel_neu: 'weitere Regel `{regel}`'
+    abw_regel_fehlt: 'Regel `{regel}` nicht mehr gemeldet'
+    abw_stelle_neu: 'zusätzliche Stelle bei `{regel}`: `{stelle}`'
+    abw_stelle_fehlt: 'Stelle bei `{regel}` nicht mehr gemeldet: `{stelle}`'
+    abw_unbekannt: 'der Fund passt nicht mehr genau'
+    neu_pruefen: 'Früher als Fehlalarm bekannt, jetzt abweichend: bitte neu prüfen ({gruende}).'
+    karte: 'Bekannter Fehlalarm ({id}): {begruendung} (Prüfer: {pruefer}, geprüft am {datum}.)'
   einordnung:
     treffer: "{ort} ({n} Treffer)"
     werkzeug: "{werkzeug}, Regel {regel} ({gruppe})"
@@ -2106,6 +2153,7 @@ texte:
   karten:
     zeile: "Zeile"
     unbekannt: "unbekannt"
+    keine_fundstelle: "nicht angegeben"
   app:
     geschwaerzt: '[geschwärzt]'
     unbekannt: unbekannt

@@ -34,7 +34,7 @@ import subprocess
 import urllib.parse
 import urllib.request
 from pathlib import Path
-
+import fehlalarme as fehlalarme_liste
 import sprache
 
 WERKZEUG = "guarddog"
@@ -180,7 +180,7 @@ def paketdaten_npm(daten: dict, version: str) -> dict:
     repo_url = repo.get("url") if isinstance(repo, dict) else repo
     return {"erste": zeiten.get("created"), "versionen": len(daten.get("versions") or {}), "version_zeit": zeiten.get(version),
             "repo_urls": [repo_url, v.get("homepage")], "nachweis": bool(((v.get("dist") or {}).get("attestations") or {}).get("provenance")),
-            "zurueckgezogen": False, "gefunden": bool(v)}
+            "zurueckgezogen": False, "gefunden": bool(v), "pruefsummen": pruefsummen_npm(v)}
 
 
 def paketdaten_pypi(daten: dict, version: str, nachweis: bool | None = None) -> dict:
@@ -261,6 +261,39 @@ def paketdaten_holen(name: str, oeko: str, version: str, holen=_holen) -> dict |
     return pd
 
 
+def pruefsummen_npm(v: dict) -> list:
+    """Prüfsummen der Datei, die GuardDog bei npm lädt (`dist.tarball`): integrity (meist sha512) und shasum (sha1)."""
+    dist = (v or {}).get("dist") or {}
+    out = []
+    for x in (str(dist.get("integrity") or "").split(), [f"sha1:{dist['shasum']}" if dist.get("shasum") else ""]):
+        out += [fehlalarme_liste.pruefsumme_norm(y) for y in x if y]
+    return [y for y in out if y]
+
+
+# Endungen, die GuardDog als Archiv liest (guarddog.utils.archives.is_supported_archive, Version 3.2.0)
+GD_ENDUNGEN = (".bz2", ".bzip2", ".gz", ".gzip", ".tgz", ".xz", ".zip", ".whl", ".egg")
+
+
+def pruefsummen_pypi(daten: dict, version: str) -> list:
+    """Prüfsumme der Datei, die GuardDog bei PyPI lädt: die erste Datei der Version mit einer Archiv-Endung, in der Reihenfolge von
+    https://pypi.org/pypi/<name>/json (so wählt auch GuardDog). Leer, wenn es keine gibt oder PyPI keine Summe nennt."""
+    for f in (daten.get("releases") or {}).get(version) or []:
+        if str(f.get("filename") or "").endswith(GD_ENDUNGEN):
+            d = (f.get("digests") or {}).get("sha256") or ""
+            return [fehlalarme_liste.pruefsumme_norm("sha256:" + d)] if d else []
+    return []
+
+
+def pruefsummen_holen(name: str, oeko: str, version: str, holen=None) -> list:
+    """Prüfsummen der Datei, die GuardDog prüft (nur PyPI bzw. npm, eine Abfrage). Leer, wenn nicht lesbar."""
+    holen = holen or _holen
+    if oeko == "npm":
+        d = holen("https://registry.npmjs.org/" + urllib.parse.quote(name, safe="@"))
+        return pruefsummen_npm(((d or {}).get("versions") or {}).get(version) or {})
+    d = holen(f"https://pypi.org/pypi/{urllib.parse.quote(name)}/json")
+    return pruefsummen_pypi(d, version) if d else []
+
+
 def dateien_finden(wurzel: Path) -> list:
     """Gibt [(oekosystem, relativer Pfad)] zurück: requirements*.txt (pypi) und package.json (npm)."""
     out = []
@@ -304,13 +337,62 @@ def regeln_aus(guarddog: str, env: dict) -> list:
     return sorted(set(FAEHIGKEIT.findall(h)))
 
 
-def ergebnis_lesen(daten, rel: str, repo: str, oeko: str, einst: dict | None = None, bekannt=None) -> tuple:
+AUSSCHNITT_MAX = 120    # Zeichen je Ausschnitt (AP-SEC14a Teil A)
+
+
+def ausschnitt_kurz(code, treffer="", grenze: int = AUSSCHNITT_MAX) -> str:
+    """Kurzer Ausschnitt zur Fundstelle: Zeilenumbrüche und Mehrfach-Leerzeichen weg, höchstens `grenze` Zeichen. Ist der Code länger,
+    wird um die Trefferstelle herum gekürzt (Auslassung mit …)."""
+    t = " ".join(str(code or "").split())
+    if len(t) <= grenze:
+        return t
+    m = " ".join(str(treffer or "").split())
+    i = t.find(m) if m else -1
+    innen = grenze - 2   # Platz für je ein … am Rand
+    if i < 0:
+        return t[:grenze - 1].rstrip() + "…"
+    start = max(0, min(i - (innen - len(m)) // 2, len(t) - innen))
+    stueck = t[start:start + innen].strip()
+    return ("…" if start > 0 else "") + stueck + ("…" if start + innen < len(t) else "")
+
+
+def stellen_aus(treffer) -> list:
+    """Fundstellen einer Regel aus der GuardDog-Ausgabe: [{"datei", "zeile", "ausschnitt"}], ohne doppelte Stellen. Regeln ohne Datei
+    (Metadaten) und Ausgaben in einem anderen Format ergeben eine leere Liste."""
+    out, gesehen = [], set()
+    if not isinstance(treffer, list):
+        return out
+    for t in treffer:
+        ort = str(t.get("location") or "").strip() if isinstance(t, dict) else ""
+        if not ort:
+            continue
+        datei, _, z = ort.rpartition(":")
+        if not datei or not z.isdigit():
+            datei, z = ort, ""
+        if (datei, z) in gesehen:
+            continue
+        gesehen.add((datei, z))
+        out.append({"datei": datei, "zeile": int(z) if z else None, "ausschnitt": ausschnitt_kurz(t.get("code"), t.get("match"))})
+    return out
+
+
+def stelle_text(s: dict) -> str:
+    return f"{s['datei']}:{s['zeile']}" if s.get("zeile") else str(s["datei"])
+
+
+def ergebnis_lesen(daten, rel: str, repo: str, oeko: str, einst: dict | None = None, bekannt=None,
+                   fehlalarme: list | None = None, pruefsumme=None) -> tuple:
     """Übersetzt die JSON-Ausgabe von `guarddog <oeko> verify` in Funde. Gibt (funde, fehler, n_pakete) zurück.
 
     Je Paket mit Treffern: nur schwache Signale -> "hinweis"; ein Beleg oder ein eindeutiges Signal -> immer "hoch";
     ein doppeldeutiges Signal -> "hoch", außer `bekannt(name, version)` sagt {"ja": True} (dann "hinweis").
     Bei eindeutigen Signalen wird `bekannt` trotzdem gefragt: nur für den passenden Text, nie für die Schwere.
-    Jeder Fund trägt Klasse und Begründung mit."""
+    Jeder Fund trägt Klasse und Begründung mit.
+
+    AP-SEC14a: Jeder Fund trägt außerdem `stellen_im_paket` (Datei, Zeile, kurzer Ausschnitt). `fehlalarme` ist die Liste bekannter
+    Fehlalarme (fehlalarme.laden), `pruefsumme(name, version)` gibt die Prüfsummen der Datei zurück, die GuardDog prüft (wird nur
+    gefragt, wenn die Liste einen Eintrag für dieses Paket hat). Passt ein Eintrag genau, bekommen alle Funde des Pakets
+    `bekannter_fehlalarm`; weicht er ab, bekommen sie `neu_pruefen_fertig` und `fehlalarm_abweichung`."""
     einst = einst or einstellung_laden()
     funde, fehler = [], []
     if not isinstance(daten, list):
@@ -342,26 +424,55 @@ def ergebnis_lesen(daten, rel: str, repo: str, oeko: str, einst: dict | None = N
             schwere = "hinweis" if info.get("ja") else "hoch"
         else:
             schwere = "hinweis"   # nur schwache Signale: auch viele seriöse Bibliotheken
+        stellen = {x: stellen_aus(r["results"][x]) for x in treffer}
+        fa = {"art": "keiner"}
+        if fehlalarme and fehlalarme_liste.kandidaten(fehlalarme, oeko, name):
+            summen = pruefsumme(name, version) if pruefsumme else []
+            fa = fehlalarme_liste.bewerten(fehlalarme, oeko, name, version, summen,
+                                           {x: [stelle_text(s) for s in stellen[x]] for x in treffer})
         for regel in treffer:
             f = {"repo": repo, "werkzeug": WERKZEUG, "regel": regel, "datei": rel, "zeile": None, "zeile_ende": None,
                  "schwere": schwere, "paket": name, "version": version, "festgelegt": None, "behoben_ab": None,
-                 "signal": klassen[regel],
+                 "signal": klassen[regel], "stellen_im_paket": stellen[regel],
                  "text": sprache.t("pakete.fund_text", regel=regel, name=name, version=version, oeko=oeko, signal=signal_name(klassen[regel]))}
             if regel in ausnahme:
                 f["ausnahme"] = ausnahme[regel]
                 f["text"] += sprache.t("pakete.fund_ausnahme", was=ausnahme[regel])
             if info is not None:
                 f["bekannt"] = info
+            if fa["art"] == "bekannt":
+                e = fa["eintrag"]
+                f["bekannter_fehlalarm"] = {"id": e["id"], "begruendung": e["begruendung"], "geprueft": e["geprueft"], "pruefer": e["pruefer"]}
+            elif fa["art"] == "abweichend":
+                f["neu_pruefen_fertig"] = fehlalarme_liste.hinweis_abweichend(fa["gruende"])
+                f["fehlalarm_abweichung"] = {"id": fa["eintrag"]["id"], "gruende": fa["gruende"]}
             funde.append(f)
     return funde, fehler, len(daten)
 
 
-def laufen(guarddog: Path, repos: list, env: dict, meldung=print, holen=None) -> dict:
+def laufen(guarddog: Path, repos: list, env: dict, meldung=print, holen=None, fehlalarme: list | None = None) -> dict:
     """Prüft je Repo die direkten Abhängigkeiten. Gibt {"status": {repo: S}, "grund": {repo: text}, "funde", "zeilen", "fehler"}.
-    `holen` (nur für Tests): Ersatz für den Abruf der Paketdaten von PyPI bzw. npm."""
+    `holen` (nur für Tests): Ersatz für den Abruf der Paketdaten von PyPI bzw. npm.
+    `fehlalarme` (AP-SEC14a): Liste bekannter Fehlalarme; ohne Angabe wird konfig/bekannte_fehlalarme.yaml gelesen."""
     erg = {"status": {}, "grund": {}, "funde": [], "zeilen": [], "fehler": []}
     einst = einstellung_laden()
     gemerkt: dict = {}
+    summen_gemerkt: dict = {}
+    if fehlalarme is None:
+        try:
+            fehlalarme = fehlalarme_liste.laden()
+        except fehlalarme_liste.ListenFehler as e:   # nie still: ohne Liste gilt jeder Fund normal, der Grund steht im Lauf
+            fehlalarme = []
+            erg["fehler"].append(str(e))
+            meldung(str(e))
+
+    def pruefsumme_fuer(oeko):
+        def holen_summen(name, version):
+            k = (oeko, name.lower(), version)
+            if k not in summen_gemerkt:
+                summen_gemerkt[k] = pruefsummen_holen(name, oeko, version, holen)
+            return summen_gemerkt[k]
+        return holen_summen
 
     def bekannt_fuer(oeko):
         top = top_liste(guarddog, oeko)
@@ -412,7 +523,7 @@ def laufen(guarddog: Path, repos: list, env: dict, meldung=print, holen=None) ->
                 st.append("FEHLER")
                 gruende.append(sprache.t("pakete.keine_antwort", datei=d))
                 continue
-            funde, fehler, n_lauf = ergebnis_lesen(daten, d, name, o, einst, bekannt_fuer(o))
+            funde, fehler, n_lauf = ergebnis_lesen(daten, d, name, o, einst, bekannt_fuer(o), fehlalarme, pruefsumme_fuer(o))
             erg["funde"] += funde
             if fehler and n_lauf and len(fehler) >= n_lauf:
                 st.append("FEHLER")

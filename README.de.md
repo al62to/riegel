@@ -6,7 +6,7 @@
   Riegel
 </h1>
 
-**Eine Sicherheitsprüfung für deine eigene App oder dein Repo, mit einem Befehl.** Gebaut für meine eigenen Apps und geteilt für alle, die mit KI-Programmierhelfern bauen. Nur für eigene Systeme verwenden. Version 0.2.3, siehe [CHANGELOG.md](CHANGELOG.md). English version: [README.md](README.md).
+**Eine Sicherheitsprüfung für deine eigene App oder dein Repo, mit einem Befehl.** Gebaut für meine eigenen Apps und geteilt für alle, die mit KI-Programmierhelfern bauen. Nur für eigene Systeme verwenden. Version 0.2.4, siehe [CHANGELOG.md](CHANGELOG.md). English version: [README.md](README.md).
 
 <a href="beispiel/bericht/Beispielbericht.pdf"><img src="beispiel/bericht/Beispielbericht_Seite1.png" width="760" alt="Erste Seite des Beispielberichts"></a>
 
@@ -105,6 +105,18 @@ weil es GuardDog für 3.14 und neuer noch nicht als fertiges Paket gibt. Systemw
     cd riegel
     werkzeuge/installieren                       # ein Befehl, ohne sudo, alles in ~/.sicherheit-werkzeug
     werkzeuge/pruefen mein-projekt --ordner ~/code/meine-app
+
+**Windows (WSL2).** Riegel läuft unter Windows nur in WSL2 (Linux unter Windows):
+
+1. In PowerShell: `wsl --install -d Ubuntu`, dann den PC neu starten.
+2. Im Ubuntu-Fenster: `sudo apt update && sudo apt install python3-venv git dnsutils bsdextrautils openssl`
+   (ein frisches WSL-Ubuntu hat kein `python3-venv`).
+3. Projekte im Linux-Bereich (`~/code/`) ablegen, nicht unter `/mnt/c/` (viel langsamer).
+4. Danach genau wie oben einrichten und prüfen.
+5. Die volle Stufe (MobSF) braucht Docker Desktop mit WSL2. Die iPhone-Teile brauchen Xcode und gehen nur am Mac.
+
+Ehrlich dazu: Ein echtes WSL2 ist noch nicht getestet. Der Linux-Weg ist am Mac in frischen Ubuntu-Behältern (arm64 und x86_64)
+ohne Änderung gelaufen, mehr nicht.
 
 Zum Ausprobieren zuerst die absichtlich unsichere Beispiel-App: `werkzeuge/pruefen beispiel-app --ordner beispiel/app`.
 Der Bericht liegt in `berichte/<name>/` (HTML immer, PDF mit Chrome oder Chromium). Ohne `--sprache` folgt er der Sprache des
