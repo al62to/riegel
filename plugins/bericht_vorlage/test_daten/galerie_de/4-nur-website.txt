@@ -12,7 +12,7 @@ GrundstufeKeine kritischen BefundeHöchste offene Schwere: mittel
 Sicherheitsbericht Beispiel-App
 A
 nur WebsiteGrundstufe
-Note für die Website: A, Code nicht geprüft. Keine kritischen und keine hohen offenen Befunde.
+Note für die Website: A, Code nicht geprüft. Kein kritischer oder hoher Befund offen; offen sind noch 2 weitere (1 mittel, 1 niedrig).
 Kritisch 0Hoch 0Mittel 1Niedrig 1
 Schlimmster Tag
 nicht geprüft
@@ -30,7 +30,7 @@ Grundstufe. Ohne Docker (auf Wunsch abgeschaltet mit --ohne-docker). Quelle: nur
 Mittel 1Niedrig 1
 Kurzfassung
 Code nicht geprüft. Es wurde keine Code-Quelle angegeben; der Bericht gilt nur für die Website.
-Keine kritischen und keine hohen offenen Befunde. Neu: 2 Befunde (X1, X2).
+Kein kritischer oder hoher Befund offen; offen sind noch 2 weitere (1 mittel, 1 niedrig). Neu: 2 Befunde (X1, X2).
 Offen (2): X1 (niedrig), X2 (mittel)
 Website auf dem eigenen Rechner: 127.0.0.1:8080. Nur Abruf über HTTP, Sicherheits-Header und fremde Skripte; TLS, Zertifikat, DNS, Mail-Schutz und Domain-Ablauf gibt es auf 127.0.0.1 nicht.
 Was geprüft wurde
@@ -187,4 +187,4 @@ E
 Niedrige Befunde und Hinweise ändern die Note nicht. „Offen“ heißt Status neu oder offen; behobene und bewusst akzeptierte Befunde zählen nicht.
 Bewusst akzeptiert: Der Besitzer kann einen Befund mit Begründung annehmen (werkzeuge/pruefen <projekt> --akzeptieren <Kennung> "Begründung"). Er steht dann mit Begründung und Datum unter „Bewusst akzeptiert“ und zählt nicht zur Note. Das gilt nur für die Stelle von damals: Ändert sie sich, wird der Befund wieder offen und als „neu prüfen“ gekennzeichnet.
 Schwere: Bei automatisch gefundenen Befunden stammt die Schwere vom Werkzeug und ist nicht von Hand geprüft. Ist ein Werkzeug ausgefallen, steht neben der Note „unvollständig“.
-Beispielbericht der Galerie von Riegel: erfundene Beispiel-App, Variante 4: nur Website auf 127.0.0.1. Riegel 0.2.4. Grundprüfung ohne Garantie. Nur belegbare Befunde; der Rest steht als Hinweis.
+Beispielbericht der Galerie von Riegel: erfundene Beispiel-App, Variante 4: nur Website auf 127.0.0.1. Riegel 0.2.5. Grundprüfung ohne Garantie. Nur belegbare Befunde; der Rest steht als Hinweis.

@@ -135,6 +135,117 @@ def meldung(text: str) -> None:
     print(text, flush=True)
 
 
+ZUSAMMENGELEGT = "zusammengelegt"   # Status einer Karte, die mit einer älteren Kennung zusammengelegt ist (AP-SEC14b Teil D3)
+AUSLASS_WERKZEUGE = ("osv-scanner", "guarddog")   # Werkzeuge, für die ein ausgelassener Ordner gilt (AP-SEC14b Teil C)
+
+
+class RepoMap(dict):
+    """Repos nach Namen, ohne Groß- und Kleinschreibung (AP-SEC14b Teil D3): ``lizenz-projekt`` und ``Lizenz-Projekt`` sind dasselbe Repo."""
+
+    def _k(self, name):
+        if dict.__contains__(self, name) or not isinstance(name, str):
+            return name
+        klein = name.lower()
+        return next((k for k in self if isinstance(k, str) and k.lower() == klein), name)
+
+    def get(self, name, default=None):
+        return dict.get(self, self._k(name), default)
+
+    def __getitem__(self, name):
+        return dict.__getitem__(self, self._k(name))
+
+    def __contains__(self, name):
+        return dict.__contains__(self, self._k(name))
+
+
+def auslassen_lesen(konfig: dict) -> dict:
+    """Je Repo die Ordner, die nur für die Abhängigkeitsprüfung ausgelassen sind (AP-SEC14b Teil C): {repo (klein): [{pfad, grund}]}.
+    Ohne Grund oder mit unbrauchbarem Pfad bricht Riegel mit klarer Meldung ab."""
+    out: dict = {}
+    for r in konfig.get("repos") or []:
+        liste = r.get("abhaengigkeiten_auslassen")
+        if liste is None:
+            continue
+        name = str(r.get("name") or "?")
+        if not isinstance(liste, list):
+            raise SystemExit(T("konsole.auslassen_form", repo=name))
+        for e in liste:
+            roh_pfad = str(e.get("pfad") or "").strip() if isinstance(e, dict) else ""
+            pfad = roh_pfad.rstrip("/") if roh_pfad.startswith("/") is False else roh_pfad   # ein führender "/" bleibt, damit er abgelehnt wird
+            grund = str(e.get("grund") or "").strip() if isinstance(e, dict) else ""
+            if not pfad or Path(pfad).is_absolute() or ".." in Path(pfad).parts:
+                raise SystemExit(T("konsole.auslassen_pfad", repo=name, pfad=pfad or "?"))
+            if not grund:
+                raise SystemExit(T("konsole.auslassen_ohne_grund", repo=name, pfad=pfad))
+            out.setdefault(name.lower(), []).append({"pfad": pfad, "grund": grund})
+    return out
+
+
+def ordner_grund(datei: str, eintraege: list) -> str | None:
+    """Grund, wenn ``datei`` in einem der ausgelassenen Ordner liegt, sonst None."""
+    d = str(datei or "").strip("/")
+    for e in eintraege or []:
+        if d == e["pfad"] or d.startswith(e["pfad"] + "/"):
+            return e["grund"]
+    return None
+
+
+def muster_ausgelassen(muster: list, auslassen: dict) -> str | None:
+    """Grund, wenn alle Muster einer Karte Dateien in ausgelassenen Ordnern der Abhängigkeitsprüfung betreffen (nur OSV-Scanner
+    und GuardDog); sonst None. Funde anderer Werkzeuge (Betterleaks, Opengrep) bleiben normale Funde."""
+    gruende = []
+    for m in muster or []:
+        if m.get("werkzeug") not in AUSLASS_WERKZEUGE or not m.get("datei"):
+            return None
+        g = ordner_grund(m["datei"], (auslassen or {}).get(str(m.get("repo") or "").lower()))
+        if g is None:
+            return None
+        gruende.append(g)
+    return gruende[0] if gruende else None
+
+
+def _id_nr(b: dict) -> int:
+    m = re.fullmatch(r"X(\d+)", str(b.get("id")))
+    return int(m.group(1)) if m else 10 ** 9
+
+
+def _fund_schluessel(b: dict) -> tuple:
+    """Schlüssel eines Fundes ohne Groß- und Kleinschreibung des Repo-Namens (AP-SEC14b Teil D3)."""
+    muster = sorted(json.dumps({k: (v.lower() if k == "repo" and isinstance(v, str) else v) for k, v in m.items()},
+                               sort_keys=True, ensure_ascii=False) for m in b.get("muster") or [])
+    stellen = sorted(json.dumps([s.get("datei"), s.get("zeile"), s.get("werkzeug"), s.get("regel")], ensure_ascii=False)
+                     for s in b.get("stellen") or [])
+    return (str(b.get("repo") or "").lower(), b.get("baustein"), str(b.get("paket") or "").lower(), str(b.get("version") or ""),
+            b.get("art", "befund"), tuple(muster), tuple(stellen))
+
+
+def kennungen_zusammenlegen(liste: dict, heute: str = "", lauf_name: str = "") -> list:
+    """Legt Karten zusammen, die sich nur in der Groß- und Kleinschreibung des Repo-Namens unterscheiden (AP-SEC14b Teil D3).
+    Die ältere Kennung bleibt, die neuere bekommt den Status ``zusammengelegt`` und ``zusammengelegt_mit``; nichts wird gelöscht.
+    Nur bei gleichem Stand (neu und offen zählen als gleich). Gibt [(ältere, neuere)] zurück."""
+    gruppen: dict = {}
+    for b in liste.get("befunde", []):
+        if b.get("status") == ZUSAMMENGELEGT or not b.get("muster"):
+            continue
+        gruppen.setdefault(_fund_schluessel(b), []).append(b)
+    paare = []
+    stand = lambda b: "offen" if b.get("status") in ("neu", "offen") else b.get("status")   # noqa: E731
+    for g in gruppen.values():
+        g = sorted(g, key=_id_nr)
+        if len(g) < 2:
+            continue
+        alt = g[0]
+        for neu in g[1:]:
+            if neu.get("repo") == alt.get("repo") or stand(neu) != stand(alt):
+                continue   # gleiche Schreibweise (kein Fall dieser Regel) oder verschiedener Stand: nie still zusammenlegen
+            neu["status"] = ZUSAMMENGELEGT
+            neu["zusammengelegt_mit"] = alt["id"]
+            neu["zusammengelegt_am"] = heute
+            neu.setdefault("verlauf", []).append({"datum": heute, "ereignis": T("bericht.verlauf.zusammengelegt", id=alt["id"], lauf=lauf_name)})
+            paare.append((alt["id"], neu["id"]))
+    return paare
+
+
 # ---------------------------------------------------------------- Texte (AP-SEC9e): alle Nutzertexte aus konfig/erklaerungen/teile/pruefen.<sprache>.yaml
 
 T = sprache.t
@@ -486,14 +597,18 @@ def regelsaetze_laden(namen: list, ziel: Path) -> tuple[list, str]:
         return [], str(e)
 
 
-def betreiber_konfig(ordner: Path, projekt: str, regel_ordner: Path | None, bl_konfig: Path | None) -> Path:
-    """ASH-Konfig der Betreiber-Stufe: muss außerhalb jedes git-Ordners liegen."""
+def betreiber_konfig(ordner: Path, projekt: str, regel_ordner: Path | None, bl_konfig: Path | None,
+                     auslassen: list | None = None, dateiname: str = "ash.yaml") -> Path:
+    """ASH-Konfig der Betreiber-Stufe: muss außerhalb jedes git-Ordners liegen. ``auslassen``: Ordner, die der OSV-Scanner nicht
+    liest (AP-SEC14b Teil C)."""
     scanners: dict = {"zizmor": {"options": {"persona": "auditor"}}}
+    if auslassen:
+        scanners["osv-scanner"] = {"options": {"auslassen": [str(x) for x in auslassen]}}
     if regel_ordner is not None:
         scanners["opengrep"] = {"options": {"config": str(regel_ordner)}}
     if bl_konfig is not None:
         scanners["betterleaks"] = {"options": {"config_datei": str(bl_konfig)}}
-    pfad = ordner / "ash.yaml"
+    pfad = ordner / dateiname
     pfad.write_text(yaml.safe_dump({"project_name": projekt, "scanners": scanners}, allow_unicode=True), encoding="utf-8")
     return pfad
 
@@ -545,6 +660,7 @@ def ash_laufen(repo: dict, ausgabe: Path, konfig_datei: Path, env: dict, log: Pa
                 "abh_nicht_geprueft": bool(props.get("nicht_geprueft")),
             })
     erg = {"exit": lauf.returncode, "status": status, "funde": funde, "abhaengigkeiten": abhaengigkeiten_lesen(ausgabe)}
+    erg["ausfall"], erg["ausfall_ash"] = ausfallgruende_lesen(ausgabe, agg, status, lauf, [repo.get("pfad")])   # AP-SEC14b Teil B
     # AP-SEC8b: Opengrep kann mit Teilfehlern "fertig" melden (Absturz, Zeitgrenze). Das Feld "errors" wird gelesen,
     # damit ein halber Lauf nie wie ein ganzer aussieht. Syntaxfehler einzelner Dateien sind nur ein Hinweis.
     for p in sorted((ausgabe / "scanners" / "opengrep").glob("**/*.json")) if (ausgabe / "scanners" / "opengrep").is_dir() else []:
@@ -560,6 +676,42 @@ def ash_laufen(repo: dict, ausgabe: Path, konfig_datei: Path, env: dict, log: Pa
                 erg["opengrep_fatal"] = ANZ("bericht.opengrep_fatal", len(e["fatal"]), arten=", ".join(sorted(set(e["fatal"]))))
             break
     return erg
+
+
+def protokoll_lesen(ordner: Path, grenze: int = 256 * 1024) -> str:
+    """Text der Fehlerprotokolle (``*.stderr.log``) unter ``ordner``; Links werden nicht gefolgt, je Datei höchstens ``grenze`` Byte."""
+    text = ""
+    for p in sorted(ordner.rglob("*.stderr.log")) if ordner.is_dir() else []:
+        try:
+            if p.is_symlink() or not p.is_file():
+                continue
+            with open(p, "rb") as h:
+                text += h.read(grenze).decode("utf-8", errors="replace") + "\n"
+        except OSError:
+            continue
+    return text
+
+
+def ausfallgruende_lesen(ausgabe: Path, agg: Path, status: dict, lauf, baeume: list) -> tuple:
+    """Grund je ausgefallenem Werkzeug (AP-SEC14b Teil B): letzte aussagekräftige Zeile des Fehlerprotokolls oder Rückgabewert
+    mit kurzer Erklärung, bereinigt (höchstens 200 Zeichen, ``~``, keine Pfade außerhalb des Baums, Geheimnisse maskiert).
+    Zweiter Wert: Grund des ASH-Aufrufs selbst, wenn keine Ergebnisdatei da ist."""
+    baeume = [b for b in baeume if b]
+    codes = {}
+    if agg.exists():
+        try:
+            codes = {n: (s or {}).get("exit_code") for n, s in (json.loads(agg.read_text(encoding="utf-8")).get("scanner_results") or {}).items()}
+        except (OSError, ValueError, AttributeError):
+            codes = {}
+    ausfall = {}
+    for n, s in status.items():
+        if s in GELAUFEN or s == "SKIPPED":
+            continue
+        ausfall[n] = werkzeugstatus.ausfallgrund(protokoll_lesen(ausgabe / "scanners" / n), codes.get(n), baeume)
+    ash_grund = ""
+    if not agg.exists():
+        ash_grund = werkzeugstatus.ausfallgrund(getattr(lauf, "stderr", "") or getattr(lauf, "stdout", ""), getattr(lauf, "returncode", None), baeume)
+    return ausfall, ash_grund
 
 
 def abhaengigkeiten_lesen(ausgabe: Path) -> list:
@@ -651,8 +803,14 @@ def abh_stand(e: dict) -> str:
     """Stand einer Abhängigkeitsdatei in einfachen Worten (AP-SEC13b): geprüft, teilweise geprüft oder nicht geprüft mit Grund.
     Nie der Inhalt einer Zeile."""
     if e.get("nicht_geprueft"):
-        grund = T("bericht.abh_grund." + str(e.get("grund") or "unbekannt"), detail=e.get("detail") or "?")
+        schluessel = str(e.get("grund") or "unbekannt")
+        if schluessel == "aufloesung" and not e.get("aufloesung_paket"):
+            schluessel = "aufloesung_allgemein"   # AP-SEC14b: die Auflösung scheiterte, ohne dass ein Paket genannt wird (zum Beispiel widersprüchliche Versionen)
+        grund = T("bericht.abh_grund." + schluessel, detail=e.get("detail") or "?", paket=e.get("aufloesung_paket") or "?")
         return T("bericht.abh_stand.nicht_geprueft", grund=grund)
+    if e.get("ohne_aufloesung"):   # AP-SEC14b: gelesen, aber ohne die Aufloesung der Abhaengigkeiten (nur festgelegte Versionen)
+        return T("bericht.abh_stand.ohne_aufloesung" if e.get("aufloesung_paket") else "bericht.abh_stand.ohne_aufloesung_allgemein",
+                 paket=e.get("aufloesung_paket") or "?")
     getrennt = e.get("getrennte_zeilen") or []
     weg = [z for z in e.get("fehlerhafte_zeilen") or [] if z not in getrennt]
     if weg:
@@ -772,7 +930,7 @@ def doppelungen_entfernen(funde: list) -> list:
 def passt(muster: dict, f: dict) -> bool:
     if muster.get("typ") == "datei_fehlt":
         return False
-    if muster.get("repo") and muster["repo"] != f["repo"]:
+    if muster.get("repo") and str(muster["repo"]).lower() != str(f["repo"]).lower():   # AP-SEC14b Teil D3: ohne Groß- und Kleinschreibung
         return False
     if muster.get("werkzeug") and muster["werkzeug"] != f["werkzeug"]:
         return False
@@ -984,11 +1142,12 @@ def guarddog_einstufen(g: list) -> dict:
 
 def abgleichen(liste: dict, funde: list, repos: dict, laeufe: dict, heute: str, lauf_name: str,
                einordnung_regeln: list | None = None, einordnung_einstellung: dict | None = None,
-               hand_einordnung: bool = True, hand_umstellen: bool = False, projekt: str = "") -> dict:
+               hand_einordnung: bool = True, hand_umstellen: bool = False, projekt: str = "", auslassen: dict | None = None) -> dict:
     zugeordnet = set()
+    repos = RepoMap(repos or {})   # AP-SEC14b Teil D3: Repo-Name ohne Groß- und Kleinschreibung
     aenderungen = {"behoben": [], "weiter_offen": [], "neu": [], "nicht_geprueft": [], "widerspruch_pl": [],
                    "fehlalarme": [], "braucht_ki": [], "braucht_konto": [], "auto_eingeordnet": [], "neu_pruefen": [],
-                   "hand_umgestellt": [], "umgestuft": [], "bekannte_fehlalarme": []}
+                   "hand_umgestellt": [], "umgestuft": [], "bekannte_fehlalarme": [], "auslassen_akzeptiert": []}
 
     nur_test_markieren(funde, repos)   # AP-SEC13b Teil B
 
@@ -1000,6 +1159,9 @@ def abgleichen(liste: dict, funde: list, repos: dict, laeufe: dict, heute: str, 
 
     for b in liste.get("befunde", []):
         b.pop("lauf_hinweis", None)
+        if b.get("status") == ZUSAMMENGELEGT:   # AP-SEC14b Teil D3: geführt unter der älteren Kennung, nimmt nicht mehr am Abgleich teil
+            b["in_diesem_lauf"] = False
+            continue
         muster = b.get("muster") or []
         if not b.get("in_code_lauf", bool(muster)) or not muster:
             b["in_diesem_lauf"] = False
@@ -1015,6 +1177,23 @@ def abgleichen(liste: dict, funde: list, repos: dict, laeufe: dict, heute: str, 
             if any(passt(m, f) for m in muster):
                 treffer.append(f)
                 zugeordnet.add(i)
+        # AP-SEC14b Teil C: Ordner nur für die Abhängigkeitsprüfung ausgelassen. Die Funde daraus gelten als akzeptiert (zählen nicht
+        # zur Note, bleiben sichtbar) und nie als behoben, auch wenn das Werkzeug sie nicht mehr meldet.
+        grund_aus = muster_ausgelassen(muster, auslassen)
+        if grund_aus and not treffer and (b.get("status") in ("neu", "offen") or (b.get("status") == "akzeptiert" and b.get("auslassen_akzeptiert"))):
+            war = b.get("status")
+            b["in_diesem_lauf"] = True
+            b["status"] = "akzeptiert"
+            b.setdefault("akzeptiert_am", heute)
+            b["begruendung_akzeptiert"] = T("bericht.auslassen.begruendung", grund=grund_aus)
+            b["auslassen_akzeptiert"] = True
+            b["lauf_treffer"] = 0
+            if war != "akzeptiert":
+                b.setdefault("verlauf", []).append({"datum": heute, "ereignis": T("bericht.verlauf.auslassen", lauf=lauf_name)})
+                aenderungen["auslassen_akzeptiert"].append(b["id"])
+            else:
+                aenderungen.setdefault("akzeptiert", []).append(b["id"])
+            continue
         if treffer and b.get("baustein") in GUARDDOG_BAUSTEINE and all(f["werkzeug"] == "guarddog" for f in treffer):
             e = guarddog_einstufen(treffer)   # AP-SEC9c: dieselben Regeln wie für neue Karten
             fa_wechsel = FEHLALARM_BAUSTEIN in (e["baustein"], b.get("baustein"))   # AP-SEC14a: Fehlalarm ist keine Umstufung der Schwere
@@ -1158,15 +1337,15 @@ def abgleichen(liste: dict, funde: list, repos: dict, laeufe: dict, heute: str, 
         f["_art"] = art_k
         hinweis = f["schwere"] == "hinweis"
         if f["werkzeug"] == "osv-scanner" and f["regel"] == REGEL_ABH_FEHLERHAFT:
-            k = (f["repo"], "abh_fehlerhaft", f["datei"])   # AP-SEC13b: eine Karte je Datei
+            k = (str(f["repo"]).lower(), "abh_fehlerhaft", f["datei"])   # AP-SEC13b: eine Karte je Datei
         elif f["werkzeug"] == "osv-scanner":
-            k = (f["repo"], "paket", (f.get("paket") or "").lower(), bool(f.get("festgelegt")))
+            k = (str(f["repo"]).lower(), "paket", (f.get("paket") or "").lower(), bool(f.get("festgelegt")))
         elif f["werkzeug"] == "guarddog":
-            k = (f["repo"], "guarddog", (f.get("paket") or "").lower(), hinweis)
+            k = (str(f["repo"]).lower(), "guarddog", (f.get("paket") or "").lower(), hinweis)
         elif art_k != "allgemein":
-            k = (f["repo"], art_k, hinweis)
+            k = (str(f["repo"]).lower(), art_k, hinweis)
         else:
-            k = (f["repo"], f["werkzeug"], f["regel"], hinweis)
+            k = (str(f["repo"]).lower(), f["werkzeug"], f["regel"], hinweis)
         gruppen.setdefault(k, []).append(f)
     nr = max([int(m.group(1)) for b in liste.get("befunde", []) if (m := re.fullmatch(r"X(\d+)", str(b.get("id"))))] + [0])
     for g in gruppen.values():
@@ -1419,11 +1598,26 @@ def quellen_satz(repos: list) -> str:
     return f" {T('allgemein.und')} ".join(teile) + "." if teile else T("bericht.quelle_keine")
 
 
-def satz_offen(z: dict) -> str:
-    """Satz zur Note mit Ein- und Mehrzahl (AP-SEC9c Teil D2): „Offen: 0 kritische und 1 hoher Befund.“"""
+def satz_offen(z: dict, hinweise: int = 0) -> str:
+    """Satz zur Note mit Ein- und Mehrzahl (AP-SEC9c Teil D2): „Offen: 0 kritische und 1 hoher Befund.“
+
+    AP-SEC14b Teil D2: Ist gar nichts offen, steht „Keine offenen Befunde.“. Sind nur mittlere, niedrige oder Hinweise offen,
+    nennt der Satz sie („Kein kritischer oder hoher Befund offen; offen sind noch 3 weitere (2 mittel, 1 niedrig) und 1 Hinweis.“),
+    statt „keine offenen“ zu behaupten."""
     k, h = z["kritisch"], z["hoch"]
     if k == 0 and h == 0:
-        return T("bericht.offen_keine")
+        stufen = [(w, int(z.get(w) or 0)) for w in ("mittel", "niedrig")]
+        weitere = sum(n for _, n in stufen)
+        hinweise = int(hinweise or 0)
+        if not weitere and not hinweise:
+            return T("bericht.offen_keine")
+        teile = []
+        if weitere:
+            teile.append(ANZ("bericht.offen_weitere", weitere, teile=", ".join(T(f"bericht.offen_stufe.{w}", n=n) for w, n in stufen if n)))
+        if hinweise:
+            teile.append(ANZ("bericht.offen_hinweise", hinweise))
+        return T("bericht.offen_rest_eins" if weitere + hinweise == 1 else "bericht.offen_rest_mehr",
+                 was=f" {T('allgemein.und')} ".join(teile))
     return T("bericht.offen_satz", kritisch=ANZ("bericht.offen_kritisch", k), hoch=ANZ("bericht.offen_hoch", h))
 
 
@@ -1543,7 +1737,7 @@ def bericht_daten(liste: dict, konfig: dict, repos: list, laeufe: dict, aend: di
     def code_ziele(xs) -> str:
         return ", ".join(f"`{x}`" for x in xs)
 
-    teile = [satz_offen(z)]
+    teile = [satz_offen(z, sum(1 for b in hinweise if offen(b)))]
     if behoben_ids(aend):
         teile.append(T("bericht.kurz.behoben", ids=ids(behoben_ids(aend, True))))
     teile.append(satz_neu(list(aend["neu"]), liste))
@@ -1552,12 +1746,13 @@ def bericht_daten(liste: dict, konfig: dict, repos: list, laeufe: dict, aend: di
     ang_text = aufzaehlen(ang) if ang else T("bericht.angegeben_nichts")
     n_aus = len(zs["ausgefallen"])
     unv_kurz = [ANZ("bericht.kurz.unvollstaendig", n_aus)] if zs["unvollstaendig"] else []
+    # AP-SEC14b Teil D2: sind nur Hinweise offen, nennt die Liste diese; „Keine offenen Befunde“ steht schon im Satz davor und wird nicht wiederholt
+    offene_liste = [b for b in (befunde if n_offen else hinweise) if offen(b)]
     kurz = unv_kurz + ([T("bericht.kurz.code_nicht_geprueft", ziele=ang_text)] if extra.get("code_nicht_geprueft") else []) + [
         " ".join(teile),
-        T("bericht.kurz.offen_liste", n=n_offen, liste=", ".join(T("bericht.kurz.offen_eintrag", id=b["id"], schwere=schwere_text(b["schwere"]))
-                                                                 for b in befunde if offen(b))) if n_offen
-        else T("bericht.kurz.keine_offenen"),
-    ]
+    ] + ([T("bericht.kurz.offen_liste" if n_offen else "bericht.kurz.offen_hinweise_liste", n=len(offene_liste),
+            liste=", ".join(T("bericht.kurz.offen_eintrag", id=b["id"], schwere=schwere_text(b.get("schwere") or "niedrig")) for b in offene_liste))]
+         if offene_liste else [])
     if abh_offen:
         # AP-SEC13b: nichts still weglassen; ohne diese Dateien gibt es höchstens Note B
         kurz.append(ANZ("bericht.kurz.abh_nicht_geprueft", len(abh_offen), liste="; ".join(f"`{p}` ({g})" for _, p, g in abh_offen))
@@ -1641,6 +1836,10 @@ def bericht_daten(liste: dict, konfig: dict, repos: list, laeufe: dict, aend: di
     if kosten_x and kosten_x.get("zustand") != "nicht vorhanden" and kosten_x.get("kennzahl") is not None:
         k0 = kosten_x["text"][0]
         kurz.append(k0 if k0.startswith("**") else T("bericht.kurz.kosten", text=k0))   # nicht doppelt fett
+    if aend.get("auslassen_akzeptiert"):   # AP-SEC14b Teil C
+        kurz.append(T("bericht.kurz.auslassen_akzeptiert", ids=ids(aend["auslassen_akzeptiert"])))
+    if aend.get("zusammengelegt"):   # AP-SEC14b Teil D3
+        kurz.append(T("bericht.kurz.zusammengelegt", paare=", ".join(f"{neu} {T('bericht.kurz.mit')} {alt}" for alt, neu in aend["zusammengelegt"])))
     if aend["nicht_geprueft"]:
         kurz.append(T("bericht.kurz.nicht_in_lauf", ids=ids(aend["nicht_geprueft"])))
     if aend["widerspruch_pl"]:
@@ -1696,6 +1895,9 @@ def bericht_daten(liste: dict, konfig: dict, repos: list, laeufe: dict, aend: di
         wie.append(T("bericht.wie.ki"))
     if "code" in teile_lauf:
         wie.append(T("bericht.wie.ausgelassen", opengrep=", ".join(AUSGELASSEN_OPENGREP), betterleaks=", ".join(AUSGELASSEN_BETTERLEAKS)))
+        for r in repos:   # AP-SEC14b Teil C: Ordner nur für die Abhängigkeitsprüfung ausgelassen, mit Grund
+            for e in r.get("abhaengigkeiten_auslassen_gruende") or []:
+                wie.append(T("bericht.wie.ausgelassen_abh", repo=r["name"], pfad=e["pfad"], grund=e["grund"]))
         wie.append(T("bericht.wie.einordnung"))
     wie.append(T("bericht.wie.keine_ki"))
     entf = entfallen_saetze(extra, gh, uebers)
@@ -1877,7 +2079,12 @@ def weitergabe(daten: dict, aend: dict, liste: dict, konfig: dict, heute: str, a
     art_t = (sprache.roh("bericht.art") or {}).get(art, art)
     z = [T("weitergabe.titel", projekt=konfig.get("projekt"), art=art_t, datum=datum_anzeige(heute)), "",
          T("weitergabe.von", pl=konfig.get("pl", "PL")),
-         "", T("weitergabe.pruefstand", stand=daten["pruefstand"]), "", daten["ergebnis"], "", f"## {T('weitergabe.bestaetigt')}", ""]
+         "", T("weitergabe.pruefstand", stand=daten["pruefstand"]), "", daten["ergebnis"], ""]
+    if daten.get("unvollstaendig"):   # AP-SEC14b Teil B: ausgefallene Werkzeuge mit Grund auch in der Weitergabe
+        ui = daten.get("ui") or sprache.roh("vorlage") or {}
+        z += [f"> **{ui.get('unvollstaendig_kasten', '')}** {daten.get('unvollstaendig_satz') or ''}".rstrip()]
+        z += [f"> - {x}" for x in daten["unvollstaendig"]] + [""]
+    z += [f"## {T('weitergabe.bestaetigt')}", ""]
     z += ([f"- **{i}** {nach_id[i]['titel']}" for i in aend["behoben"]]
           + [T("weitergabe.stelle_behoben", id=i, titel=nach_id[i]["titel"], behoben=", ".join(f"`{x}`" for x in b),
                offen=", ".join(f"`{x}`" for x in o) or T("bericht.anhang.keine"))
@@ -1923,10 +2130,18 @@ def weitergabe(daten: dict, aend: dict, liste: dict, konfig: dict, heute: str, a
 
 # ---------------------------------------------------------------- Hauptablauf
 
-def code_teil(konfig: dict, projekt: str, roh: Path, tmp_konfig: Path, env: dict) -> tuple:
-    """Code-Teil: frische Kopien, ASH mit Betterleaks, OSV-Scanner, zizmor und Opengrep."""
+def code_teil(konfig: dict, projekt: str, roh: Path, tmp_konfig: Path, env: dict, auslassen: dict | None = None) -> tuple:
+    """Code-Teil: frische Kopien, ASH mit Betterleaks, OSV-Scanner, zizmor und Opengrep.
+    ``auslassen``: Ordner je Repo (klein geschrieben), die nur für die Abhängigkeitsprüfung ausgelassen sind (AP-SEC14b Teil C)."""
+    auslassen = auslassen if auslassen is not None else auslassen_lesen(konfig)
     meldung(T("konsole.kopien_holen", projekt=projekt))
     repos = kopien_holen(konfig, roh, env)
+    for r in repos:
+        eintraege = auslassen.get(str(r["name"]).lower()) or []
+        r["abhaengigkeiten_auslassen"] = [e["pfad"] for e in eintraege]
+        r["abhaengigkeiten_auslassen_gruende"] = eintraege
+        for e in eintraege:
+            meldung(T("konsole.auslassen_hinweis", repo=r["name"], pfad=e["pfad"], grund=e["grund"]))
     # Regeln und Betterleaks-Konfig liegen wie die ASH-Konfig im Wegwerf-Ordner ausserhalb jedes
     # git-Ordners: ASH gibt Dateien aus einem git-Ordner, der die Kopien enthaelt, nicht an die Werkzeuge.
     regel_ordner = tmp_konfig / "regeln"
@@ -1951,7 +2166,11 @@ def code_teil(konfig: dict, projekt: str, roh: Path, tmp_konfig: Path, env: dict
         if not r.get("ok"):
             continue
         meldung(T("konsole.ash_lauf", name=r["name"]))
-        erg = ash_laufen(r, roh / "ash" / r["name"], ash_konfig, env, roh / f"ash_{r['name']}.log", scanner)
+        konfig_r = ash_konfig
+        if r.get("abhaengigkeiten_auslassen"):   # eigene ASH-Konfig mit den ausgelassenen Ordnern für den OSV-Scanner
+            konfig_r = betreiber_konfig(tmp_konfig, kurzname(konfig, projekt), regel_ordner if regeln else None, bl,
+                                        r["abhaengigkeiten_auslassen"], f"ash_{r['name']}.yaml")
+        erg = ash_laufen(r, roh / "ash" / r["name"], konfig_r, env, roh / f"ash_{r['name']}.log", scanner)
         if regel_fehler:   # ohne geprüfte Regeln läuft Opengrep nicht (nie mit Standard-Regeln von ASH)
             erg["status"]["opengrep"] = "REGELN"
             erg["opengrep_regelfehler"] = regel_fehler
@@ -2524,6 +2743,7 @@ def main(argv=None) -> int:
     # Angaben auf der Kommandozeile gelten nur fuer diesen Lauf und ersetzen die Code-Quelle der Einstellungsdatei.
     if cli_repo:
         konfig["repos"] = [cli_repo]
+    auslassen = auslassen_lesen(konfig)   # AP-SEC14b Teil C: ohne Grund bricht der Lauf hier ab, bevor etwas geholt wird
     if cli_lokal:   # Website auf dem eigenen Rechner (127.0.0.1:PORT): nur Header und fremde Skripte
         konfig["lokale_websites"] = sorted(set(cli_lokal) | {str(x) for x in konfig.get("lokale_websites") or []})
     if cli_websites:
@@ -2571,7 +2791,7 @@ def main(argv=None) -> int:
         os.chmod(roh, 0o700)
         repos, regeln, versionen, laeufe, funde = [], [], {}, {}, []
         if "code" in teile_lauf:
-            repos, regeln, versionen, laeufe, funde = code_teil(konfig, a.projekt, roh, tmp_konfig, env)
+            repos, regeln, versionen, laeufe, funde = code_teil(konfig, a.projekt, roh, tmp_konfig, env, auslassen)
 
         ki = None
         if "ki" in teile_lauf:
@@ -2658,6 +2878,9 @@ def main(argv=None) -> int:
                 meldung("  - " + werkzeugstatus.anzeige(x))
 
         liste = json.loads(liste_pfad.read_text(encoding="utf-8")) if liste_pfad.exists() else {"befunde": [], "kein_befund": []}
+        zusammengelegt = kennungen_zusammenlegen(liste, heute, lauf_name)   # AP-SEC14b Teil D3: nur die Schreibweise des Repo-Namens war anders
+        for alt, neu in zusammengelegt:
+            meldung(T("konsole.zusammengelegt", neu=neu, alt=alt))
         funde_roh = list(funde)
         try:
             regeln_ein = standard_regeln_laden()
@@ -2665,7 +2888,9 @@ def main(argv=None) -> int:
             raise SystemExit(T("konsole.standard_einordnung", fehler=e))
         aend = abgleichen(liste, funde, {r["name"]: r for r in repos}, laeufe, heute, lauf_name,
                           einordnung_regeln=regeln_ein, einordnung_einstellung=konfig.get("einordnung") or {},
-                          hand_einordnung=not a.ohne_hand_einordnung, hand_umstellen=a.hand_umstellen, projekt=a.projekt)
+                          hand_einordnung=not a.ohne_hand_einordnung, hand_umstellen=a.hand_umstellen, projekt=a.projekt,
+                          auslassen=auslassen)
+        aend["zusammengelegt"] = zusammengelegt
         erkl = erklaerungen.laden()
         for b in liste["befunde"]:
             baustein_ergaenzen(b, erkl)
@@ -2746,7 +2971,9 @@ def main(argv=None) -> int:
         if ki is not None:
             (berichte / f"{heute}_ki_karte.json").write_text(json.dumps(ki["karte"], ensure_ascii=False, indent=1) + "\n",
                                                               encoding="utf-8")
-        daten = bericht_daten(liste, konfig, repos, laeufe, aend, regeln, versionen, heute, lauf_name, extra)
+        # Zusammengelegte Karten (AP-SEC14b Teil D3) bleiben in befunde.json, erscheinen aber nicht im Bericht
+        liste_b = dict(liste, befunde=[b for b in liste["befunde"] if b.get("status") != ZUSAMMENGELEGT])
+        daten = bericht_daten(liste_b, konfig, repos, laeufe, aend, regeln, versionen, heute, lauf_name, extra)
         kurz = kurzname(konfig, a.projekt)
         art = "Gesamtlauf" if teile_lauf == set(TEILE) else "Nachkontrolle"
         zusatz_name = ""
@@ -2757,9 +2984,9 @@ def main(argv=None) -> int:
         daten_pfad = berichte / f"bericht_daten_{heute}{zusatz_name}_pruefen.json"
         daten_pfad.write_text(json.dumps(daten, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
         md = berichte / f"{heute}{zusatz_name}_pruefen.md"
-        md.write_text(markdown(daten, aend, liste, repos), encoding="utf-8")
+        md.write_text(markdown(daten, aend, liste_b, repos), encoding="utf-8")
         wg = berichte / f"Befunde_{kurz}_{art}_{heute}{zusatz_name}.md"
-        wg.write_text(weitergabe(daten, aend, liste, konfig, heute, art), encoding="utf-8")
+        wg.write_text(weitergabe(daten, aend, liste_b, konfig, heute, art), encoding="utf-8")
         html_aus = berichte / f"Sicherheitsbericht_{kurz}{zusatz_name}_{heute}.html"
         pdf_aus = berichte / f"Sicherheitsbericht_{kurz}{zusatz_name}_{heute}.pdf"
         # Die Vorlage braucht nur die Standardbibliothek.
@@ -2778,7 +3005,7 @@ def main(argv=None) -> int:
             for p in (html_aus, pdf_aus, wg, aufg):
                 if p and p.exists():
                     shutil.copy2(p, a.downloads / p.name)
-        note, _ = note_kurz(liste["befunde"], bool(abh_nicht_geprueft(laeufe)))
+        note, _ = note_kurz(liste_b["befunde"], bool(abh_nicht_geprueft(laeufe)))
         if teil_lauf:
             if a.plakette:
                 meldung(T("plakette.teil_lauf"))

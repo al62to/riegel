@@ -1260,6 +1260,8 @@ texte:
       nicht_geprueft: not checked in this run
       app_unveraendert: app unchanged since {datum}
     hand_andere_stelle: the manual triage was for a different location in this file
+    auslassen:
+      begruendung: 'Folder deliberately left out of the dependency check: {grund}'
     verlauf:
       umgestuft: 'reclassified: {art} ({lauf}, rules for suspicious packages)'
       art_hinweis: note
@@ -1271,6 +1273,8 @@ texte:
       behoben: detected as fixed ({lauf})
       stelle_behoben: 'detected as fixed for `{ziel}` ({lauf}); the card stays open while another target is affected'
       neu: newly found ({lauf})
+      zusammengelegt: 'merged with {id} (only the spelling of the repo name differed, {lauf})'
+      auslassen: 'folder deliberately left out of the dependency check, entered as accepted ({lauf})'
       akzeptiert: 'accepted on purpose: {begruendung}'
       extern: 'confirmed externally on {datum}: {beleg}'
     neu_pruefen_akzeptiert: 'Check again: the location has changed since it was accepted; the reason no longer applies to it.'
@@ -1295,8 +1299,12 @@ texte:
       lesefehler: 'OSV-Scanner could not read the file (message: {detail})'
       keine_zeile: 'no readable line'
       unbekannt: 'not read by OSV-Scanner, reason unknown'
+      aufloesung: 'package `{paket}` not found in the public package index; file not resolved'
+      aufloesung_allgemein: 'the packages could not be resolved; file not resolved'
     abh_stand:
       geprueft: checked
+      ohne_aufloesung: 'checked without resolution, because package `{paket}` was not found publicly (pinned versions only)'
+      ohne_aufloesung_allgemein: 'checked without resolution, because the packages could not be resolved (pinned versions only)'
       getrennt: 'checked (line {zeilen} split, see finding)'
       nicht_geprueft: 'found, but not checked: {grund}'
       teilweise:
@@ -1347,7 +1355,18 @@ texte:
     quelle_git: fresh shallow copy from the Git URL of another service
     quelle_ordner: copy of a local folder (only the copy is checked)
     quelle_keine: no code source.
-    offen_keine: No open critical or high findings.
+    offen_keine: No open findings.
+    offen_weitere:
+      eins: '{n} more ({teile})'
+      mehr: '{n} more ({teile})'
+    offen_hinweise:
+      eins: '{n} note'
+      mehr: '{n} notes'
+    offen_stufe:
+      mittel: '{n} medium'
+      niedrig: '{n} low'
+    offen_rest_eins: 'No critical or high finding is open; {was} is still open.'
+    offen_rest_mehr: 'No critical or high finding is open; {was} are still open.'
     offen_satz: 'Open: {kritisch} and {hoch}.'
     offen_kritisch:
       eins: '{n} critical'
@@ -1388,6 +1407,9 @@ texte:
       grund_mit_app: 'the app only got the light check. '
       grund_ohne_app: 'there was no app in this run. '
     kurz:
+      zusammengelegt: '**Duplicate IDs merged:** {paare} (only the spelling of the repo name differed; nothing deleted).'
+      mit: with
+      auslassen_akzeptiert: '**Folder deliberately left out of the dependency check:** {ids} entered as accepted. They do not count toward the grade, stay visible and do not count as fixed.'
       abh_nicht_geprueft:
         eins: '**Dependencies not fully checked:** {n} dependency file was found, but not checked: {liste}.'
         mehr: '**Dependencies not fully checked:** {n} dependency files were found, but not checked: {liste}.'
@@ -1399,6 +1421,7 @@ texte:
       code_nicht_geprueft: '**Code not checked.** No code source was given; this report only covers {ziele}.'
       offen_liste: '**Open ({n}):** {liste}'
       offen_eintrag: '{id} ({schwere})'
+      offen_hinweise_liste: '**Open ({n}, notes only):** {liste}'
       keine_offenen: '**No open findings.**'
       code_wo:
         eins: of the repo {liste}
@@ -1466,6 +1489,7 @@ texte:
       gh: GitHub command line `gh api` (GET only, signed-in account)
     pruefstand_ohne_code: Code not checked (no code source; only {ziele} was checked).
     wie:
+      ausgelassen_abh: 'Deliberately left out of the dependency check (OSV-Scanner and GuardDog): `{pfad}` in the repo `{repo}`. Reason: {grund}. Betterleaks and Opengrep are not affected.'
       quelle: '{lauf}: {quellen} Nothing was fetched into or changed in the project folder.'
       code:
       - ASH in local mode with an output folder outside the copy (otherwise ASH writes `.ash/ash_output` into the checked folder).
@@ -1706,6 +1730,11 @@ texte:
     geprueft: 'Checked: {gueltig} valid, {abgelehnt} rejected, {freigegeben} approved, {harmlos} harmless texts. Only approved cases run.'
     keine_repos: 'No repos: konfig/{projekt}.yaml is missing or has no repos; otherwise use --repo OWNER/NAME.'
   konsole:
+    auslassen_form: 'Abort: `abhaengigkeiten_auslassen` in the repo `{repo}` must be a list with `pfad` and `grund`.'
+    auslassen_pfad: 'Abort: `abhaengigkeiten_auslassen` in the repo `{repo}`: the path `{pfad}` is empty, absolute or leaves the project folder.'
+    auslassen_ohne_grund: 'Abort: `abhaengigkeiten_auslassen` in the repo `{repo}`: `{pfad}` has no reason (`grund:`). Riegel does not leave out a folder without a reason.'
+    auslassen_hinweis: '  {repo}: `{pfad}` is left out of the dependency check ({grund})'
+    zusammengelegt: '  Duplicate ID {neu} merged with {alt} (nothing deleted).'
     belegt_fehlt: 'Busy note {pfad} not found: no entry, continuing.'
     lokal_fehler: 'Local setting konfig/{datei} is not readable ({fehler}). Please check or delete the file.'
     belegt_abbruch: "Stopped: the Mac is busy or someone else is already in the queue.\n  Entry: {wer}\n  Added to the waiting list: {zeile}\n  Please start again later (and then remove your own waiting list line)."
@@ -1901,6 +1930,17 @@ texte:
     titel_uebersprungen: "Skipped"
     titel_gelaufen: "Ran"
     original: " (Tool status: {status})"
+    ausfall_grund: ": {grund}"
+    ausfall_exit: "exit code {code} ({erklaerung})"
+    ausfall_exit_roh: "exit code {code}"
+    ausfall_ohne_angabe: "the tool gave no reason"
+    ausfall_erklaerung:
+      zeit: "time limit exceeded"
+      nicht_ausfuehrbar: "tool not executable"
+      nicht_gestartet: "tool not found or not started"
+      abgebrochen: "cancelled"
+      beendet: "ended by the system, probably out of memory"
+      abgestuerzt: "tool crashed"
     keine_zeilen: "No tool lines in this run."
     stufe_voll: "full level"
     stufe_grund: "basic level"

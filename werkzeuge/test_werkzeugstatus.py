@@ -371,5 +371,107 @@ class Englisch(unittest.TestCase):
                          "kein Code angegeben (nur Website)")
 
 
+class AusfallGrund(unittest.TestCase):
+    """AP-SEC14b Teil B: Grund jedes Ausfalls in einer Zeile, bereinigt (erfundene Fehlerprotokolle)."""
+
+    # Erfundener Schluessel (Google-artig), erst zur Laufzeit zusammengesetzt
+    SCHLUESSEL = "AI" + "za" + "Sy" + "X" * 33
+
+    def test_letzte_aussagekraeftige_zeile(self):
+        proto = "Starting up\nError: database not reachable\nCleaning up\nDone\n"
+        self.assertEqual(ws.letzte_zeile(proto), "Error: database not reachable")
+        self.assertEqual(ws.letzte_zeile("eins\nzwei\n\n"), "zwei")   # ohne Fehlerwort: die letzte nicht leere
+        self.assertEqual(ws.letzte_zeile(""), "")
+
+    def test_ohne_protokoll_der_rueckgabewert_mit_erklaerung(self):
+        self.assertEqual(ws.ausfallgrund("", 127), "Rückgabewert 127 (Werkzeug nicht gefunden oder nicht gestartet)")
+        self.assertEqual(ws.ausfallgrund("", 3), "Rückgabewert 3")
+        self.assertEqual(ws.ausfallgrund("", None), "ohne Angabe des Werkzeugs")
+
+    def test_schluessel_im_protokoll_ist_maskiert(self):
+        t = ws.ausfallgrund(f"Error: Anfrage mit Schluessel {self.SCHLUESSEL} abgelehnt", 1)
+        self.assertNotIn(self.SCHLUESSEL, t)
+        self.assertNotIn("X" * 10, t)
+        self.assertIn("geschwärzt", t)
+        t2 = ws.ausfallgrund("Fehler: Anmeldung mit token=geheimwert123 abgelehnt", 1)
+        self.assertNotIn("geheimwert123", t2)
+
+    def test_pfade_und_heimordner(self):
+        baum = os.path.join(tempfile.gettempdir(), "riegel_test_baum", "repos", "demo")   # nur ein Name, es wird nichts angelegt
+        home = "/home/beispiel"
+        t = ws.bereinigen(f"Fehler in {baum}/src/a.py und {home}/.cache/x/db.json und /usr/bin/python und {home}", [baum], home)
+        self.assertIn("src/a.py", t)
+        self.assertNotIn(baum, t)
+        self.assertNotIn(home + "/", t)
+        self.assertNotIn("/usr/bin", t)
+        self.assertNotIn(".cache", t)
+        self.assertIn("~", t)
+        self.assertEqual(ws.bereinigen("Fehler beim Abruf von https://example.invalid/v1/x", [], home),
+                         "Fehler beim Abruf von https://example.invalid/v1/x")   # Adresse ist kein Pfad
+
+    def test_hoechstens_200_zeichen_in_einer_zeile(self):
+        t = ws.ausfallgrund("Error: " + "lang " * 200 + "\nnoch eine Zeile", 1)
+        self.assertLessEqual(len(t), 200)
+        self.assertNotIn("\n", t)
+
+    def test_zeile_im_bericht_nennt_den_grund(self):
+        laeufe = lauf(**{"osv-scanner": "ERROR"})
+        laeufe["app"]["ausfall"] = {"osv-scanner": ws.ausfallgrund("Error: Datei nicht lesbar", 2)}
+        z = sammle(laeufe)
+        aus = [x for x in z["ausgefallen"] if x["werkzeug"] == "osv-scanner"]
+        self.assertEqual(len(aus), 1)
+        self.assertIn("Error: Datei nicht lesbar", aus[0]["grund"])
+        self.assertIn("Fehler beim Lauf", aus[0]["grund"])
+        self.assertIn("Error: Datei nicht lesbar", ws.anzeige(aus[0]))
+        self.assertTrue(any("Error: Datei nicht lesbar" in x for x in ws.zeilen_fuer_bericht(z)))
+
+    def test_fehlendes_werkzeug_ohne_leere_angabe(self):
+        laeufe = lauf(**{"betterleaks": "MISSING"})
+        laeufe["app"]["ausfall"] = {"betterleaks": ws.ausfallgrund("", None)}
+        z = sammle(laeufe)
+        aus = [x for x in z["ausgefallen"] if x["werkzeug"] == "betterleaks"][0]
+        self.assertNotIn("ohne Angabe", aus["grund"])
+        laeufe["app"]["ausfall"] = {"betterleaks": ws.ausfallgrund("", 4)}
+        aus = [x for x in sammle(laeufe)["ausgefallen"] if x["werkzeug"] == "betterleaks"][0]
+        self.assertIn("Rückgabewert 4", aus["grund"])
+
+    def test_jeder_grund_im_bericht_ist_bereinigt(self):
+        # auch ein Grund, der nicht aus ASH kommt (hier: GuardDog), geht durch die Bereinigung
+        laeufe = lauf()
+        laeufe["app"]["status"]["guarddog"] = "FEHLER"
+        laeufe["app"]["guarddog_grund"] = f"kein Antwort mit {self.SCHLUESSEL} aus /home/beispiel/geheim/ordner/x"
+        z = sammle(laeufe)
+        gd = [x for x in z["ausgefallen"] if x["werkzeug"] == "guarddog"][0]
+        self.assertNotIn(self.SCHLUESSEL, gd["grund"])
+        self.assertNotIn("/home/beispiel/geheim", gd["grund"])
+
+    def test_ausfallgruende_aus_ausgabeordner(self):
+        """pruefen.ausfallgruende_lesen: Protokoll und Rückgabewert aus der Ausgabe von ASH."""
+        with tempfile.TemporaryDirectory() as t:
+            aus = Path(t)
+            log = aus / "scanners" / "osv-scanner" / "source"
+            log.mkdir(parents=True)
+            (log / "OsvScanner.stderr.log").write_text("Scanning\nError: " + f"Zugriff mit {self.SCHLUESSEL} verweigert\n", encoding="utf-8")
+            agg = aus / "ash_aggregated_results.json"
+            agg.write_text('{"scanner_results": {"osv-scanner": {"status": "ERROR", "exit_code": 4}, "opengrep": {"status": "ERROR", "exit_code": 2}}}')
+            class L:   # noqa: E301
+                returncode = 0
+                stderr = ""
+            gr, ash = pruefen.ausfallgruende_lesen(aus, agg, {"osv-scanner": "ERROR", "opengrep": "ERROR", "zizmor": "PASSED"}, L(), [])
+            self.assertEqual(sorted(gr), ["opengrep", "osv-scanner"])
+            self.assertIn("verweigert", gr["osv-scanner"])
+            self.assertNotIn(self.SCHLUESSEL, gr["osv-scanner"])
+            self.assertEqual(gr["opengrep"], "Rückgabewert 2")   # kein Protokoll: Rückgabewert
+            self.assertEqual(ash, "")
+            # ohne Ergebnisdatei von ASH: der Grund steht im Aufruf von ASH
+            class M:   # noqa: E301
+                returncode = 5
+                stderr = "Fatal: Konfiguration nicht lesbar"
+            gr2, ash2 = pruefen.ausfallgruende_lesen(aus, aus / "gibt-es-nicht.json", {}, M(), [])
+            self.assertEqual(gr2, {})
+            self.assertEqual(ash2, "Fatal: Konfiguration nicht lesbar")
+
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

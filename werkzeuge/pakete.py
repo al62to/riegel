@@ -294,11 +294,15 @@ def pruefsummen_holen(name: str, oeko: str, version: str, holen=None) -> list:
     return pruefsummen_pypi(d, version) if d else []
 
 
-def dateien_finden(wurzel: Path) -> list:
-    """Gibt [(oekosystem, relativer Pfad)] zurück: requirements*.txt (pypi) und package.json (npm)."""
+def dateien_finden(wurzel: Path, auslassen=()) -> list:
+    """Gibt [(oekosystem, relativer Pfad)] zurück: requirements*.txt (pypi) und package.json (npm).
+    ``auslassen`` (AP-SEC14b Teil C): Ordner (relativ zur Wurzel), die nicht durchsucht werden."""
     out = []
+    raus = {str(a).strip("/") for a in auslassen or () if str(a).strip("/")}
     for ordner, unter, dateien in os.walk(wurzel):
-        unter[:] = sorted(u for u in unter if u not in AUSGELASSEN and not u.startswith("."))
+        rel_ordner = Path(ordner).relative_to(wurzel).as_posix()
+        unter[:] = sorted(u for u in unter if u not in AUSGELASSEN and not u.startswith(".")
+                          and (u if rel_ordner == "." else f"{rel_ordner}/{u}") not in raus)
         for d in sorted(dateien):
             p = Path(ordner) / d
             rel = p.relative_to(wurzel).as_posix()
@@ -496,7 +500,7 @@ def laufen(guarddog: Path, repos: list, env: dict, meldung=print, holen=None, fe
         if not r.get("ok"):
             continue
         name, wurzel = r["name"], Path(r["pfad"])
-        dateien = dateien_finden(wurzel)
+        dateien = dateien_finden(wurzel, r.get("abhaengigkeiten_auslassen") or [])
         if not dateien:
             erg["status"][name] = "SKIPPED"
             erg["grund"][name] = sprache.t("pakete.keine_paketdatei")

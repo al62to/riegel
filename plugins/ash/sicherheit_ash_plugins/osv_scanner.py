@@ -27,6 +27,14 @@ getrennt und beide geprueft, wenn das eindeutig geht. Jede fehlerhafte Zeile erg
 ``riegel-abhaengigkeitsliste-fehlerhaft`` (Datei und Zeile; der Inhalt der Zeile steht nur in den Eigenschaften).
 Jede Abhaengigkeitsdatei, die der OSV-Scanner gefunden, aber nicht gelesen hat (Meldung ``Error during extraction``
 im Fehlerprotokoll), steht in ``abhaengigkeiten.json`` als "nicht geprueft" mit Grund.
+
+Nicht aufloesbare Pakete (AP-SEC14b): Nennt eine requirements- oder pom-Datei ein Paket, das es oeffentlich nicht gibt
+(zum Beispiel ein eigenes, nicht oeffentliches Paket), scheitert beim OSV-Scanner die Aufloesung der Abhaengigkeiten. Er
+beendet sich dann mit Rueckgabewert 127, wenn er sonst nichts findet (bei einem Fund mit 1), schreibt die Ergebnisdatei
+aber vollstaendig. ASH liest 127 sonst als "Werkzeug nicht gestartet". Regel hier: Ist die Ergebnisdatei gueltiges JSON und
+nennt das Protokoll Lesefehler (``Error during extraction``), zaehlt der Lauf als gelaufen. Die betroffenen Dateien
+werden danach ein zweites Mal mit ``--no-resolve`` geprueft (nur festgelegte Versionen): Gelingt das, stehen sie als
+"geprueft, ohne Aufloesung" in der Liste (Grund: Paket oeffentlich nicht gefunden), sonst als "nicht geprueft".
 """
 
 from __future__ import annotations
@@ -254,6 +262,30 @@ def eigene_gradle_lockfiles(wurzel: Path, auslassen: List[Path] | None = None) -
 # Zeilen im Fehlerprotokoll des OSV-Scanners (--verbosity info), AP-SEC13b
 _OSV_GELESEN = re.compile(r"^Scanned (.+) file and found (\d+) packages?$")
 _OSV_FEHLER = re.compile(r"^Error during extraction: \(extracting as ([^)]+)\) (.+?): (.+)$")
+# AP-SEC14b: Aufloesung scheitert ("failed resolution for <pfad>: package System(7):<name>: not found")
+_OSV_AUFLOESUNG = re.compile(r"^failed resolution for (.+?): (.+)$")
+_AUFLOESUNG_VOR = "failed resolution for "
+_PAKET_NICHT_GEFUNDEN = re.compile(r"\bpackage (?:[A-Za-z]+\(\d+\):)?(\S+?): not found\b")
+# Leser des OSV-Scanners -> Typ fuer ``-L typ:pfad``
+LESER_TYP = {"transitivedependency/requirements": "requirements.txt", "transitivedependency/pomxml": "pom.xml"}
+
+
+def lockfile_typ(leser: str, pfad: str) -> Optional[str]:
+    """Typ fuer ``-L typ:pfad`` aus dem Leser im Protokoll, sonst aus dem Dateinamen; None, wenn unbekannt."""
+    if leser in LESER_TYP:
+        return LESER_TYP[leser]
+    name = Path(pfad).name.lower()
+    if _ist_requirements(pfad):
+        return "requirements.txt"
+    if name == "pom.xml":
+        return "pom.xml"
+    return None
+
+
+def _aufloesung_eintrag(pfad: str, rest: str, leser: str = "") -> dict:
+    treffer = _PAKET_NICHT_GEFUNDEN.search(rest)
+    meldung = rest.replace(pfad, "…")
+    return {"leser": leser, "paket": treffer.group(1) if treffer else "", "meldung": meldung[:200]}
 
 
 def osv_protokoll_lesen(text: str) -> Dict[str, Any]:
@@ -261,9 +293,13 @@ def osv_protokoll_lesen(text: str) -> Dict[str, Any]:
 
     ``gelesen``: Pfad -> Anzahl Pakete; ``fehler``: Pfad -> (Leser, Meldung ohne Pfad). Meldungen ohne Datei (zum
     Beispiel zur Datenbank, Leser ``vulnmatch/...``) zaehlen nicht.
+    AP-SEC14b: ``aufloesung``: Pfad -> {"leser", "paket", "meldung"} fuer Dateien, deren Aufloesung scheiterte (steht
+    nicht zugleich in ``fehler``); ``lesefehler``: Zahl der Zeilen ``Error during extraction`` mit Datei.
     """
     gelesen: Dict[str, int] = {}
     fehler: Dict[str, Tuple[str, str]] = {}
+    aufloesung: Dict[str, dict] = {}
+    lesefehler = 0
     for zeile in (text or "").splitlines():
         z = zeile.strip()
         m = _OSV_GELESEN.match(z)
@@ -272,10 +308,21 @@ def osv_protokoll_lesen(text: str) -> Dict[str, Any]:
             continue
         m = _OSV_FEHLER.match(z)
         if m and not m.group(1).startswith("vulnmatch"):
+            lesefehler += 1
             pfad = m.group(2)
+            if pfad.startswith(_AUFLOESUNG_VOR):
+                pfad = pfad[len(_AUFLOESUNG_VOR):]
+                aufloesung[pfad] = _aufloesung_eintrag(pfad, m.group(3), m.group(1))
+                continue
             meldung = m.group(3).replace(pfad, "…").replace("/" + pfad, "…")
             fehler[pfad] = (m.group(1), meldung[:200])
-    return {"gelesen": gelesen, "fehler": fehler}
+            continue
+        m = _OSV_AUFLOESUNG.match(z)
+        if m:
+            pfad = m.group(1)
+            if pfad not in aufloesung:
+                aufloesung[pfad] = _aufloesung_eintrag(pfad, m.group(2))
+    return {"gelesen": gelesen, "fehler": fehler, "aufloesung": aufloesung, "lesefehler": lesefehler}
 
 
 def _pfad_im_baum(pfad: str, wurzel: Optional[Path], cwd: Optional[Path] = None) -> Optional[str]:
@@ -317,12 +364,15 @@ def abhaengigkeiten_liste(daten: Any, wurzel: Optional[Path] = None) -> List[dic
 
 def abhaengigkeiten_gesamt(daten: Any, wurzel: Optional[Path], protokoll: Dict[str, Any],
                            gradle_fehler: Dict[str, Dict[str, Any]], uebergeben: List[str] | None = None,
-                           cwd: Optional[Path] = None) -> List[dict]:
+                           cwd: Optional[Path] = None, zweiter: Optional[Dict[str, dict]] = None) -> List[dict]:
     """Liste aller gefundenen Abhaengigkeitsdateien fuer den Bericht und die Weitergabe (AP-SEC13b).
 
     Aus der OSV-Ausgabe (mit Paketen), dazu Dateien, die der OSV-Scanner gelesen hat, ohne ein Paket zu finden
     (0 Pakete), und Dateien, die er gefunden, aber nicht gelesen hat (``nicht_geprueft`` mit ``grund`` und ``detail``).
     ``gradle_fehler``: relativer Pfad -> Lesung der Gradle-Lockfile mit fehlerhaften Zeilen.
+    AP-SEC14b: ``zweiter``: relativer Pfad -> {"gelesen": bool, "pakete": n} aus dem zweiten Versuch mit ``--no-resolve``
+    fuer Dateien, deren Aufloesung scheiterte (``protokoll["aufloesung"]``). Gelesen: "geprueft, ohne Aufloesung"
+    (``ohne_aufloesung``); sonst "nicht geprueft" mit Grund ``aufloesung``.
     """
     liste = {e["pfad"]: e for e in abhaengigkeiten_liste(daten, wurzel)}
     for pfad, n in (protokoll.get("gelesen") or {}).items():
@@ -339,6 +389,25 @@ def abhaengigkeiten_gesamt(daten: Any, wurzel: Optional[Path], protokoll: Dict[s
             e["nicht_geprueft"] = True
             e["grund"] = "lesefehler"
             e["detail"] = f"{leser}: {meldung}"
+    for pfad, info in (protokoll.get("aufloesung") or {}).items():
+        rel = _pfad_im_baum(pfad, wurzel, cwd)
+        if rel is None:
+            continue
+        e = liste.setdefault(rel, {"pfad": rel, "art": "lockfile", "oekosysteme": [], "pakete": 0,
+                                   "gradle": ist_gradle_lockfile_name(rel)})
+        z = (zweiter or {}).get(rel) or {}
+        e["aufloesung_paket"] = info.get("paket") or ""
+        if z.get("gelesen"):
+            e["ohne_aufloesung"] = True
+            if z.get("pakete") and not e.get("pakete"):
+                e["pakete"] = z["pakete"]
+            e.pop("nicht_geprueft", None)
+            e.pop("grund", None)
+            e.pop("detail", None)
+        else:
+            e["nicht_geprueft"] = True
+            e["grund"] = "aufloesung"
+            e["detail"] = info.get("meldung") or ""
     for rel, lesung in sorted(gradle_fehler.items()):
         e = liste.setdefault(rel, {"pfad": rel, "art": "lockfile", "oekosysteme": ["Maven"], "pakete": 0, "gradle": True})
         e["fehlerhafte_zeilen"] = [f["zeile"] for f in lesung["fehler"]]
@@ -531,6 +600,10 @@ class OsvOptions(ScannerOptionsBase):
         bool,
         Field(description="Nicht festgelegte Anforderungen aufloesen (Funde daraus nur als Hinweis)"),
     ] = True
+    auslassen: Annotated[
+        List[str],
+        Field(description="Ordner (relativ zum Scan-Ordner), die der OSV-Scanner nicht liest (AP-SEC14b)"),
+    ] = []
 
 
 class OsvConfig(ScannerPluginConfigBase):
@@ -586,8 +659,15 @@ class OsvScanner(ScannerPluginBase[OsvConfig]):
         if self._scanner_offline():
             args += ["--offline-vulnerabilities"]
         innen_liste = [Path(target) / innen for innen in self._ash_output_dirs_inside(target)]
+        # AP-SEC14b: Ordner, die nur fuer die Abhaengigkeitspruefung ausgelassen sind (Grund steht in der Projekt-Konfiguration)
+        for rel in self.config.options.auslassen or []:
+            teile = Path(str(rel)).parts
+            if not teile or Path(str(rel)).is_absolute() or ".." in teile:
+                continue   # nur Ordner innerhalb des Scan-Ordners
+            innen_liste.append(Path(target) / Path(*teile))
         for innen in innen_liste:
             args += ["--x-exclude", innen.as_posix()]
+        self._roh = roh
         # AP-SEC13a: Gradle-Lockfiles mit eigenem Namen erkennt OSV nicht selbst, deshalb ausdruecklich uebergeben.
         # AP-SEC13b: Hat eine Gradle-Lockfile fehlerhafte Zeilen, bekommt OSV eine bereinigte Kopie (im privaten
         # Ergebnisordner); die Ergebnisse der Originaldatei werden spaeter durch die der Kopie ersetzt.
@@ -639,7 +719,7 @@ class OsvScanner(ScannerPluginBase[OsvConfig]):
         """Fehlerprotokoll des OSV-Scanners (von ASH in den Ergebnisordner geschrieben), hoechstens 2 MB."""
         ordner = getattr(self, "_ordner", None)
         if ordner is None:
-            return {"gelesen": {}, "fehler": {}}
+            return {"gelesen": {}, "fehler": {}, "aufloesung": {}, "lesefehler": 0}
         text = ""
         for log in sorted(Path(ordner).glob("*.stderr.log")):
             try:
@@ -652,10 +732,119 @@ class OsvScanner(ScannerPluginBase[OsvConfig]):
         prot = osv_protokoll_lesen(text)
         ersatz = getattr(self, "_ersatz", {}) or {}
         originale = {os.path.realpath(o) for o in ersatz.values()}
-        for teil in ("gelesen", "fehler"):
+        for teil in ("gelesen", "fehler", "aufloesung"):
             prot[teil] = {k: v for k, v in prot[teil].items()
                           if os.path.realpath(k if os.path.isabs(k) else "/" + k) not in set(ersatz) | originale}
         return prot
+
+    # ------------------------------------------------------------ Rueckgabewert 127 (AP-SEC14b)
+
+    def _roh_ist_gueltig(self) -> bool:
+        """Die Ergebnisdatei des OSV-Scanners ist gueltiges JSON mit der Liste ``results``."""
+        roh = getattr(self, "_roh", None)
+        if roh is None:
+            return False
+        try:
+            if os.path.islink(roh) or os.path.getsize(roh) > 64 * 1024 * 1024:
+                return False
+            with open(roh, "rb") as h:
+                daten = json.loads(h.read().decode("utf-8"))
+        except (OSError, ValueError):
+            return False
+        return isinstance(daten, dict) and isinstance(daten.get("results"), list)
+
+    def _record_target_exit_code(self, response: Any) -> None:
+        """Rueckgabewert 127 des OSV-Scanners selbst (Aufloesung gescheitert) ist ein Lauf, kein Startfehler.
+
+        ASH liest 127 als "Werkzeug nicht gestartet" (``spawn_failed``). Hier zaehlt 127 nur dann als gelaufen, wenn das
+        Werkzeug wirklich gestartet wurde (keine Flagge in der Antwort), die Ergebnisdatei gueltiges JSON ist und das
+        Protokoll Lesefehler nennt. Sonst bleibt es ein Ausfall.
+        """
+        super()._record_target_exit_code(response)
+        self._lauf127 = False
+        if not isinstance(response, dict) or response.get("returncode") != 127:
+            return
+        try:
+            from automated_security_helper.utils.subprocess_utils import FLAG_ORDER
+        except ImportError:   # aeltere ASH-Fassung: nur die bekannte Startfehler-Flagge
+            FLAG_ORDER = ("spawn_failed",)
+        if any(response.get(f) is True for f in FLAG_ORDER):
+            return
+        if self._roh_ist_gueltig() and self._protokoll().get("lesefehler", 0) > 0:
+            self._lauf127 = True
+
+    def _code_is_accepted(self, code: Optional[int], success_codes: Optional[set] = None) -> bool:
+        if code == 127 and getattr(self, "_lauf127", False):
+            return True
+        return super()._code_is_accepted(code, success_codes)
+
+    def _zweiter_versuch(self, prot: Dict[str, Any], wurzel: Optional[Path], ordner: Path) -> Tuple[List[dict], Dict[str, dict]]:
+        """Prueft Dateien, deren Aufloesung scheiterte, noch einmal mit ``--no-resolve`` (nur festgelegte Versionen).
+
+        Rueckgabe: (Ergebnisbloecke der Dateien, relativer Pfad -> {"gelesen": bool, "pakete": n}). Ohne gueltige Datei,
+        bei Startfehler oder Zeitgrenze gilt die Datei als nicht gelesen.
+        """
+        if wurzel is None or not (prot.get("aufloesung") or {}):
+            return [], {}
+        dateien: Dict[str, Tuple[str, str]] = {}
+        for pfad, info in prot["aufloesung"].items():
+            rel = _pfad_im_baum(pfad, wurzel, ordner)
+            typ = lockfile_typ(info.get("leser") or "", pfad)
+            if rel is not None and typ:
+                dateien[rel] = (os.path.join(os.path.realpath(wurzel), rel), typ)
+        if not dateien:
+            return [], {}
+        ordner2 = privater_ordner(ordner / "ohne_aufloesung")
+        roh2 = leere_rohdatei(ordner2 / "osv.roh.json")
+        args = [self.command, "scan", "source", "--no-resolve", "--all-packages", "--format", "json",
+                "--output-file", roh2.as_posix(), "--verbosity", "info"]
+        if self._scanner_offline():
+            args += ["--offline-vulnerabilities"]
+        for rel in sorted(dateien):
+            absolut, typ = dateien[rel]
+            args += ["-L", f"{typ}:{absolut}"]
+        stand = {rel: {"gelesen": False, "pakete": 0} for rel in dateien}
+        try:
+            self._run_subprocess(command=args, results_dir=ordner2, cwd=self._subprocess_cwd(ordner2),
+                                 env=None, timeout=self._effective_scan_timeout())
+            with open(roh2, "rb") as h:
+                daten = json.loads(h.read(64 * 1024 * 1024).decode("utf-8"))
+        except Exception:   # noqa: BLE001 (jeder Fehler hier heisst: zweiter Versuch ohne Ergebnis)
+            return [], stand
+        finally:
+            rohdatei_loeschen(roh2)
+        if not isinstance(daten, dict) or not isinstance(daten.get("results"), list):
+            return [], stand
+        text = ""
+        for log in sorted(Path(ordner2).glob("*.stderr.log")):
+            try:
+                if not log.is_symlink() and log.is_file():
+                    with open(log, "rb") as h:
+                        text += h.read(2 * 1024 * 1024).decode("utf-8", errors="replace") + "\n"
+            except OSError:
+                continue
+        prot2 = osv_protokoll_lesen(text)
+        gelesen = {_pfad_im_baum(p, wurzel, ordner2): n for p, n in prot2["gelesen"].items()}
+        schlecht = {_pfad_im_baum(p, wurzel, ordner2) for p in list(prot2["fehler"]) + list(prot2["aufloesung"])}
+        for rel in stand:
+            if rel in gelesen and rel not in schlecht:
+                stand[rel] = {"gelesen": True, "pakete": gelesen[rel]}
+        bloecke = []
+        for block in daten["results"]:
+            rel = _pfad_im_baum(str((block.get("source") or {}).get("path") or ""), wurzel, ordner2)
+            if rel in stand and stand[rel]["gelesen"]:
+                bloecke.append(block)
+        return bloecke, stand
+
+    @staticmethod
+    def _zweite_einsetzen(daten: Any, bloecke: List[dict], stand: Dict[str, dict], wurzel: Optional[Path], cwd: Path) -> Any:
+        """Ergebnisse des ersten Laufs fuer erfolgreich zweitgeprueefte Dateien fallen weg; die des zweiten Laufs kommen dazu."""
+        if not bloecke or not isinstance(daten, dict):
+            return daten
+        ersetzt = {rel for rel, z in stand.items() if z.get("gelesen")}
+        neu = [b for b in daten.get("results") or []
+               if _pfad_im_baum(str((b.get("source") or {}).get("path") or ""), wurzel, cwd) not in ersetzt]
+        return dict(daten, results=neu + list(bloecke))
 
     def _requirements_lesen(self, pfad: str) -> Optional[str]:
         try:
@@ -678,13 +867,15 @@ class OsvScanner(ScannerPluginBase[OsvConfig]):
         gradle_fehler = getattr(self, "_gradle_fehler", {}) or {}
         # Nicht geprueft wird nur, wer weder in der Ausgabe noch im Protokoll als gelesen steht (AP-SEC13b).
         prot = self._protokoll()
+        bloecke, zweiter = self._zweiter_versuch(prot, wurzel, results_file.parent)   # AP-SEC14b
+        roh = self._zweite_einsetzen(roh, bloecke, zweiter, wurzel, results_file.parent)
         gelesen_rel = {_pfad_im_baum(p, wurzel, results_file.parent) for p in prot["gelesen"]}
         uebergeben = [r for r in getattr(self, "_uebergeben", []) if r not in gelesen_rel]
         try:
             ziel = results_file.parent / ABHAENGIGKEITEN_DATEI
             fd = os.open(ziel, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
             with os.fdopen(fd, "w", encoding="utf-8") as h:
-                json.dump(abhaengigkeiten_gesamt(roh, wurzel, prot, gradle_fehler, uebergeben, results_file.parent), h,
+                json.dump(abhaengigkeiten_gesamt(roh, wurzel, prot, gradle_fehler, uebergeben, results_file.parent, zweiter), h,
                           ensure_ascii=False)
         except OSError:
             pass   # die Liste ist nur fuer den Anhang; die Funde gehen trotzdem weiter

@@ -12,7 +12,9 @@ und kein Befund dieses Werkzeugs gilt als behoben. Nur Standardbibliothek.
 """
 from __future__ import annotations
 
+import os
 import re
+from pathlib import Path
 
 import sprache
 
@@ -80,6 +82,83 @@ def opengrep_fehler_lesen(daten: dict) -> dict:
     return {"fatal": fatal, "syntax": syntax}
 
 
+# ---------------------------------------------------------------- Grund eines Ausfalls (AP-SEC14b, Teil B)
+
+GRUND_MAX = 200
+# Zeilen, die nach einem Fehler klingen: die letzte davon ist „die letzte aussagekräftige Zeile“ des Fehlerprotokolls
+_FEHLERWORT = re.compile(r"error|fehler|fail|fatal|panic|exception|traceback|cannot|can't|unable|denied|not found|invalid|"
+                         r"time(?:d)? ?out|no such|refused|unauthori[sz]ed|killed|abort|crash", re.I)
+_PFAD_TOKEN = re.compile(r"(?:~/|/)[^\s'\"`),;|]*")
+_WERT_NACH_NAME = re.compile(r"(?i)\b(token|secret|password|passwort|passwd|api[_-]?key|apikey|authorization|bearer)\b(\s*[=:]\s*|\s+)(\S+)")
+EXIT_ERKLAERUNG = {124: "zeit", 126: "nicht_ausfuehrbar", 127: "nicht_gestartet", 130: "abgebrochen", 137: "beendet", 139: "abgestuerzt"}
+
+
+def _schwaerzen(text: str) -> str:
+    """Die vorhandene Maskierung für Geheimnisse (plugins/app/pruefung_app.schwaerzen); fehlt sie, eine einfache Ersatzregel."""
+    try:
+        import pruefung_app
+        return pruefung_app.schwaerzen(text)
+    except ImportError:
+        return re.sub(r"[A-Za-z0-9+/_\-]{24,}", "[…]", text)
+
+
+def bereinigen(text, baeume=(), home=None, grenze: int = GRUND_MAX) -> str:
+    """Macht einen Fehlertext für den Bericht tauglich: Ordner des geprüften Baums als relative Pfade, Heimordner als „~“,
+    Pfade außerhalb des Baums als „…“, Geheimnisse maskiert, höchstens ``grenze`` Zeichen in einer Zeile."""
+    t = str(text or "")
+    wurzeln = []
+    for b in baeume or ():
+        for x in (str(b), os.path.realpath(str(b))):
+            x = x.rstrip("/")
+            if x and x not in wurzeln:
+                wurzeln.append(x)
+    for w in sorted(wurzeln, key=len, reverse=True):
+        t = t.replace(w + "/", "").replace(w.lstrip("/") + "/", "").replace(w, ".")
+    h = str(home or Path.home()).rstrip("/")
+    if h:
+        t = t.replace(h, "~")
+
+    def pfad(m):
+        tok = m.group(0)
+        vorher = m.string[m.start() - 1] if m.start() > 0 else ""
+        if vorher and (vorher.isalnum() or vorher in ".:/~-_"):
+            return tok   # Teil eines Wortes oder einer Adresse (https://…), kein Pfad
+        ende = re.search(r"[:.]+$", tok)
+        return "…" + (ende.group(0) if ende else "")
+    t = _PFAD_TOKEN.sub(pfad, t)
+    t = _WERT_NACH_NAME.sub(lambda m: f"{m.group(1)}{m.group(2)}[…]", t)
+    t = _schwaerzen(t)
+    t = " ".join(t.split())
+    return t if len(t) <= grenze else t[:grenze - 1].rstrip() + "…"
+
+
+def letzte_zeile(text: str) -> str:
+    """Letzte aussagekräftige Zeile eines Fehlerprotokolls: die letzte, die nach Fehler klingt, sonst die letzte nicht leere."""
+    zeilen = [z.strip() for z in str(text or "").splitlines() if z.strip()]
+    for z in reversed(zeilen):
+        if _FEHLERWORT.search(z):
+            return z
+    return zeilen[-1] if zeilen else ""
+
+
+def exit_text(code) -> str:
+    """Rückgabewert mit kurzer Erklärung (leer, wenn es keinen Wert gibt)."""
+    if not isinstance(code, int) or isinstance(code, bool):
+        return ""
+    k = EXIT_ERKLAERUNG.get(code)
+    if k:
+        return sprache.t("status.ausfall_exit", code=code, erklaerung=sprache.t("status.ausfall_erklaerung." + k))
+    return sprache.t("status.ausfall_exit_roh", code=code)
+
+
+def ausfallgrund(protokoll: str, code, baeume=(), home=None) -> str:
+    """Grund eines Ausfalls in einer Zeile: die letzte aussagekräftige Zeile des Fehlerprotokolls, sonst der Rückgabewert
+    mit kurzer Erklärung, sonst „ohne Angabe“. Bereinigt (siehe ``bereinigen``)."""
+    zeile = letzte_zeile(protokoll)
+    roh = zeile or exit_text(code) or sprache.t("status.ausfall_ohne_angabe")
+    return bereinigen(roh, baeume, home)
+
+
 def _zeile(teil: str, werkzeug: str, ziel: str, zustand: str, grund: str = "", original: str = "") -> dict:
     z = {"teil": teil, "werkzeug": werkzeug, "ziel": ziel, "zustand": zustand, "grund": grund}
     if original:
@@ -111,8 +190,13 @@ def sammeln(teile: set, repos: list, laeufe: dict, aussen: dict | None, app: dic
                     z.append(_zeile("Code", w, r["name"], AUSGEFALLEN,
                                     sprache.t("status.teilweise", grund=lauf.get("opengrep_fatal") or sprache.t("status.fehler_im_werkzeug"))))
                 else:
+                    # AP-SEC14b Teil B: der Grund des Werkzeugs (bereinigt) steht in derselben Zeile
+                    ursache = (lauf.get("ausfall") or {}).get(w) or lauf.get("ausfall_ash") or ""
+                    if s == "MISSING" and ursache == sprache.t("status.ausfall_ohne_angabe"):
+                        ursache = ""   # „Werkzeug fehlt“ ist schon der Grund; „ohne Angabe“ dahinter sagt nichts mehr
                     z.append(_zeile("Code", w, r["name"], AUSGEFALLEN,
-                                    status_anzeige(s) + (sprache.t("status.exitcode", code=lauf["exit"]) if lauf.get("exit") not in (None, 0, 1, 2) else ""),
+                                    status_anzeige(s) + (sprache.t("status.exitcode", code=lauf["exit"]) if lauf.get("exit") not in (None, 0, 1, 2) else "")
+                                    + (sprache.t("status.ausfall_grund", grund=ursache) if ursache else ""),
                                     original=str(s or "")))
             # GuardDog (verdächtige Pakete, AP-SEC9b): eigener Schritt neben ASH
             g = st.get("guarddog")
@@ -166,6 +250,11 @@ def sammeln(teile: set, repos: list, laeufe: dict, aussen: dict | None, app: dic
                 z.append(_zeile("GitHub", "GitHub-Einstellungen lesen", "–", AUSGEFALLEN, str(f)))
         else:
             z.append(_zeile("GitHub", "GitHub-Einstellungen lesen", "–", GELAUFEN))
+    # AP-SEC14b Teil B: jeder Grund eines Ausfalls ist bereinigt (Heimordner als ~, keine fremden Pfade, Geheimnisse maskiert)
+    baeume = [r["pfad"] for r in repos if r.get("pfad")]
+    for x in z:
+        if x["zustand"] == AUSGEFALLEN and x.get("grund"):
+            x["grund"] = bereinigen(x["grund"], baeume, grenze=GRUND_MAX + 60)
     return z
 
 

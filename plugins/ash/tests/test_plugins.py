@@ -42,6 +42,7 @@ from sicherheit_ash_plugins.osv_scanner import (
     abhaengigkeiten_liste,
     REGEL_FEHLERHAFT,
     abhaengigkeiten_gesamt,
+    lockfile_typ,
     eigene_gradle_lockfiles,
     fehlerhaft_ergebnisse,
     gradle_bereinigt,
@@ -438,6 +439,136 @@ class Umsetzung(unittest.TestCase):
         self.assertEqual(_behoben_ab(vuln, "requests"), ["2.20.0"])
 
 
+# ---------------------------------------------------------------- AP-SEC14b Teil A: nicht aufloesbare Pakete
+
+ERFUNDEN_PROTOKOLL = (
+    "Scanning dir .\n"
+    "Scanned /w/requirements.txt file and found 1 package\n"
+    "Scanned /w/sub/requirements.txt file and found 1 package\n"
+    "failed resolution for w/requirements.txt: package System(7):erfundenes-paket: not found\n"
+    "Error during extraction: (extracting as transitivedependency/requirements) failed resolution for w/requirements.txt: "
+    "package System(7):erfundenes-paket: not found\n"
+    "failed resolution for w/sub/requirements.txt: package System(7):erfundenes-paket: not found\n"
+)
+
+
+def plugin_mit_dateien(ordner: Path, roh: str | None, protokoll: str):
+    """OSV-Plugin ohne ASH-Lauf, mit erfundener Ergebnisdatei und erfundenem Fehlerprotokoll."""
+    from automated_security_helper.base.plugin_context import PluginContext
+    from automated_security_helper.config.ash_config import AshConfig
+    from automated_security_helper.models.asharp_model import AshAggregatedResults
+    from sicherheit_ash_plugins.osv_scanner import OsvScanner
+    AshConfig.model_rebuild()
+    AshAggregatedResults.model_rebuild()
+    OsvScanner.model_rebuild()
+    s = OsvScanner(context=PluginContext(source_dir=ordner, output_dir=ordner / "o"))
+    s._ordner = ordner
+    s._roh = ordner / "osv.roh.json"
+    if roh is not None:
+        (ordner / "osv.roh.json").write_text(roh, encoding="utf-8")
+    (ordner / "OsvScanner.stderr.log").write_text(protokoll, encoding="utf-8")
+    return s
+
+
+class NichtAufloesbar(unittest.TestCase):
+    """Rueckgabewert 127 des OSV-Scanners, wenn ein Paket oeffentlich nicht gefunden wird (erfundene Ausgaben)."""
+
+    def test_protokoll_nennt_aufloesung_je_datei(self):
+        prot = osv_protokoll_lesen(ERFUNDEN_PROTOKOLL)
+        self.assertEqual(sorted(prot["aufloesung"]), ["w/requirements.txt", "w/sub/requirements.txt"])
+        self.assertEqual(prot["aufloesung"]["w/requirements.txt"]["paket"], "erfundenes-paket")
+        self.assertEqual(prot["aufloesung"]["w/requirements.txt"]["leser"], "transitivedependency/requirements")
+        self.assertEqual(prot["fehler"], {})       # keine Datei mit dem Vorsatz "failed resolution for" als Pfad
+        self.assertEqual(prot["lesefehler"], 1)
+        self.assertEqual(sorted(prot["gelesen"]), ["/w/requirements.txt", "/w/sub/requirements.txt"])
+
+    def test_127_mit_gueltigem_json_und_lesefehler_ist_gelaufen(self):
+        with tempfile.TemporaryDirectory() as t:
+            s = plugin_mit_dateien(Path(t), json.dumps({"results": []}), ERFUNDEN_PROTOKOLL)
+            s._record_target_exit_code({"returncode": 127})
+            self.assertTrue(s._exit_code_accepted())
+            self.assertTrue(s._code_is_accepted(127))
+
+    def test_127_mit_ungueltigem_json_bleibt_ausfall(self):
+        for roh in ("", "{kaputt", "[]", json.dumps({"ohne": "results"})):
+            with tempfile.TemporaryDirectory() as t:
+                s = plugin_mit_dateien(Path(t), roh, ERFUNDEN_PROTOKOLL)
+                s._record_target_exit_code({"returncode": 127})
+                self.assertFalse(s._exit_code_accepted(), roh)
+
+    def test_127_ohne_rohdatei_oder_ohne_lesefehler_bleibt_ausfall(self):
+        with tempfile.TemporaryDirectory() as t:
+            s = plugin_mit_dateien(Path(t), None, ERFUNDEN_PROTOKOLL)
+            s._record_target_exit_code({"returncode": 127})
+            self.assertFalse(s._exit_code_accepted())
+        with tempfile.TemporaryDirectory() as t:
+            s = plugin_mit_dateien(Path(t), json.dumps({"results": []}), "Scanning dir .\nScanned /w/a file and found 1 package\n")
+            s._record_target_exit_code({"returncode": 127})
+            self.assertFalse(s._exit_code_accepted())
+
+    def test_werkzeug_nicht_gestartet_bleibt_ausfall(self):
+        # ASH kennzeichnet einen Startfehler mit spawn_failed; dann zaehlt 127 nie als gelaufen, auch mit gueltiger Datei
+        with tempfile.TemporaryDirectory() as t:
+            s = plugin_mit_dateien(Path(t), json.dumps({"results": []}), ERFUNDEN_PROTOKOLL)
+            s._record_target_exit_code({"returncode": 127, "spawn_failed": True})
+            self.assertFalse(s._exit_code_accepted())
+
+    def test_rueckgabewert_1_mit_lesefehler_gelaufen_und_datei_aufgefuehrt(self):
+        with tempfile.TemporaryDirectory() as t:
+            w = Path(os.path.realpath(t))
+            s = plugin_mit_dateien(w, json.dumps({"results": []}), ERFUNDEN_PROTOKOLL)
+            s._record_target_exit_code({"returncode": 1})
+            self.assertTrue(s._exit_code_accepted())
+        prot = osv_protokoll_lesen(ERFUNDEN_PROTOKOLL.replace("w/", str(w)[1:] + "/"))
+        daten = {"results": [{"source": {"path": f"{w}/requirements.txt", "type": "lockfile"},
+                              "packages": [{"package": {"name": "erfundenes-paket", "version": "1.0.0", "ecosystem": "PyPI"}}]}]}
+        liste = {e["pfad"]: e for e in abhaengigkeiten_gesamt(daten, w, prot, {}, None, None)}
+        self.assertIn("requirements.txt", liste)
+        self.assertIn("sub/requirements.txt", liste)
+
+    def test_zweiter_versuch_gelungen_ist_geprueft_ohne_aufloesung(self):
+        with tempfile.TemporaryDirectory() as t:
+            w = Path(os.path.realpath(t))
+            prot = osv_protokoll_lesen(ERFUNDEN_PROTOKOLL.replace("w/", str(w)[1:] + "/"))
+            zweiter = {"requirements.txt": {"gelesen": True, "pakete": 1}, "sub/requirements.txt": {"gelesen": True, "pakete": 1}}
+            liste = {e["pfad"]: e for e in abhaengigkeiten_gesamt({"results": []}, w, prot, {}, None, None, zweiter)}
+            for rel in ("requirements.txt", "sub/requirements.txt"):
+                e = liste[rel]
+                self.assertTrue(e["ohne_aufloesung"], rel)
+                self.assertFalse(e.get("nicht_geprueft"), rel)
+                self.assertEqual(e["aufloesung_paket"], "erfundenes-paket")
+                self.assertEqual(e["pakete"], 1)
+
+    def test_zweiter_versuch_gescheitert_ist_nicht_geprueft_mit_gekuerzter_meldung(self):
+        with tempfile.TemporaryDirectory() as t:
+            w = Path(os.path.realpath(t))
+            prot = osv_protokoll_lesen(ERFUNDEN_PROTOKOLL.replace("w/", str(w)[1:] + "/"))
+            liste = {e["pfad"]: e for e in abhaengigkeiten_gesamt({"results": []}, w, prot, {}, None, None,
+                                                                   {"requirements.txt": {"gelesen": False, "pakete": 0}})}
+            e = liste["requirements.txt"]
+            self.assertEqual((e["nicht_geprueft"], e["grund"], e["aufloesung_paket"]), (True, "aufloesung", "erfundenes-paket"))
+            self.assertLessEqual(len(e["detail"]), 200)
+            self.assertNotIn(str(w), e["detail"])
+            self.assertTrue(liste["sub/requirements.txt"]["nicht_geprueft"])   # ohne zweiten Versuch: nicht geprueft
+
+    def test_lockfile_typ(self):
+        self.assertEqual(lockfile_typ("transitivedependency/requirements", "x/a.txt"), "requirements.txt")
+        self.assertEqual(lockfile_typ("", "x/requirements-dev.txt"), "requirements.txt")
+        self.assertEqual(lockfile_typ("transitivedependency/pomxml", "x/pom.xml"), "pom.xml")
+        self.assertIsNone(lockfile_typ("", "x/unbekannt.lock"))
+
+    def test_ausgelassene_ordner_nur_innerhalb_des_scan_ordners(self):
+        # Option "auslassen": absolute Pfade und ".." werden nie als --x-exclude uebergeben
+        with tempfile.TemporaryDirectory() as t:
+            w = Path(os.path.realpath(t))
+            s = plugin_mit_dateien(w, None, "")
+            s.config.options.auslassen = ["tests/beispiele", "/etc", "../aussen", ""]
+            args, _, _ = s._execute_scan(w, "source", [])
+            ausgeschlossen = [args[i + 1] for i, a in enumerate(args) if a == "--x-exclude"]
+            self.assertIn((w / "tests" / "beispiele").as_posix(), ausgeschlossen)
+            self.assertFalse([x for x in ausgeschlossen if x.endswith("/etc") or ".." in x])
+
+
 WERKZEUGE_DA = all(shutil.which(w) for w in ("ash", "betterleaks", "osv-scanner"))
 
 
@@ -550,6 +681,55 @@ class LaufMitAsh(unittest.TestCase):
 
     def test_ash_schreibt_nicht_in_den_geprueften_ordner(self):
         self.assertEqual(self.vorher, self.nachher)
+
+
+@unittest.skipUnless(WERKZEUGE_DA, "ash, betterleaks oder osv-scanner nicht im PATH")
+class LaufNichtAufloesbar(unittest.TestCase):
+    """Echter Kurztest (AP-SEC14b Teil A6): requirements.txt mit erfundenem Paketnamen, den es oeffentlich nicht gibt."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = Path(tempfile.mkdtemp(prefix="ash_plugin_test_"))
+        os.chmod(cls.tmp, 0o700)
+        cls.projekt = cls.tmp / "projekt"
+        (cls.projekt / "alt").mkdir(parents=True)
+        (cls.projekt / "requirements.txt").write_text("beispiel-laufzeit-erfunden==1.0.0\n", encoding="utf-8")
+        (cls.projekt / "tests" / "beispiele").mkdir(parents=True)
+        (cls.projekt / "tests" / "beispiele" / "requirements.txt").write_text("beispiel-laufzeit-erfunden==2.0.0\n", encoding="utf-8")
+        cls.aus = cls.tmp / "ausgabe"
+        cls.lauf = subprocess.run(
+            ["ash", "scan", "--mode", "local", "--source-dir", str(cls.projekt), "--output-dir", str(cls.aus),
+             "--ash-plugin-modules", "sicherheit_ash_plugins", "--scanners", "osv-scanner", "--no-progress", "--simple"],
+            capture_output=True, text=True, timeout=900)
+        agg = cls.aus / "ash_aggregated_results.json"
+        cls.agg = json.loads(agg.read_text()) if agg.exists() else {}
+
+    @classmethod
+    def tearDownClass(cls):
+        shutil.rmtree(cls.tmp, ignore_errors=True)
+
+    def test_osv_ist_gelaufen(self):
+        st = (self.agg.get("scanner_results") or {}).get("osv-scanner") or {}
+        self.assertIn(st.get("status"), ("PASSED", "FAILED"), self.lauf.stdout[-1500:] + self.lauf.stderr[-800:])
+
+    def test_dateien_ohne_aufloesung_geprueft(self):
+        liste = {e["pfad"]: e for d in self.aus.rglob("abhaengigkeiten.json") for e in json.loads(d.read_text())}
+        for rel in ("requirements.txt", "tests/beispiele/requirements.txt"):
+            self.assertTrue(liste[rel].get("ohne_aufloesung"), liste)
+            self.assertFalse(liste[rel].get("nicht_geprueft"))
+            self.assertEqual(liste[rel]["aufloesung_paket"], "beispiel-laufzeit-erfunden")
+
+    def test_ausgelassener_ordner_wird_nicht_gelesen(self):
+        # AP-SEC14b Teil C: Option "auslassen" des Plugins -> --x-exclude; der Ordner steht dann nicht in der Liste
+        konf = self.tmp / "ash.yaml"
+        konf.write_text("project_name: kurz\nscanners:\n  osv-scanner:\n    options:\n      auslassen: [tests/beispiele]\n", encoding="utf-8")
+        aus = self.tmp / "ausgabe2"
+        subprocess.run(["ash", "scan", "--mode", "local", "--source-dir", str(self.projekt), "--output-dir", str(aus),
+                        "--config", str(konf), "--ash-plugin-modules", "sicherheit_ash_plugins", "--scanners", "osv-scanner",
+                        "--no-progress", "--simple"], capture_output=True, text=True, timeout=900)
+        liste = {e["pfad"]: e for d in aus.rglob("abhaengigkeiten.json") for e in json.loads(d.read_text())}
+        self.assertIn("requirements.txt", liste)
+        self.assertNotIn("tests/beispiele/requirements.txt", liste, liste)
 
 
 if __name__ == "__main__":

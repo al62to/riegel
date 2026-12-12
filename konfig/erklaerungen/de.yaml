@@ -1266,6 +1266,8 @@ texte:
       nicht_geprueft: nicht in diesem Lauf geprüft
       app_unveraendert: App unverändert seit {datum}
     hand_andere_stelle: Hand-Einordnung galt für eine andere Stelle in dieser Datei
+    auslassen:
+      begruendung: 'Ordner für die Abhängigkeitsprüfung bewusst ausgelassen: {grund}'
     verlauf:
       umgestuft: 'neu eingestuft: {art} ({lauf}, Regeln für verdächtige Pakete)'
       art_hinweis: Hinweis
@@ -1277,6 +1279,8 @@ texte:
       behoben: behoben erkannt ({lauf})
       stelle_behoben: 'behoben erkannt für `{ziel}` ({lauf}); die Karte bleibt offen, solange ein anderes Ziel betroffen ist'
       neu: neu gefunden ({lauf})
+      zusammengelegt: 'zusammengelegt mit {id} (nur die Schreibweise des Repo-Namens war anders, {lauf})'
+      auslassen: 'Ordner für die Abhängigkeitsprüfung bewusst ausgelassen, als akzeptiert eingetragen ({lauf})'
       akzeptiert: 'bewusst akzeptiert: {begruendung}'
       extern: 'extern bestätigt am {datum}: {beleg}'
     neu_pruefen_akzeptiert: 'Neu prüfen: Die Stelle hat sich seit dem Akzeptieren geändert; die Begründung gilt dafür nicht mehr.'
@@ -1301,8 +1305,12 @@ texte:
       lesefehler: 'Der OSV-Scanner konnte die Datei nicht lesen (Meldung, englisch: {detail})'
       keine_zeile: 'keine Zeile lesbar'
       unbekannt: 'vom OSV-Scanner nicht gelesen, Grund unbekannt'
+      aufloesung: 'Paket `{paket}` nicht in der öffentlichen Paketliste gefunden; Datei nicht aufgelöst'
+      aufloesung_allgemein: 'die Pakete konnten nicht aufgelöst werden; Datei nicht aufgelöst'
     abh_stand:
       geprueft: geprüft
+      ohne_aufloesung: 'ohne Auflösung geprüft, weil Paket `{paket}` nicht öffentlich gefunden (nur festgelegte Versionen)'
+      ohne_aufloesung_allgemein: 'ohne Auflösung geprüft, weil die Pakete nicht aufgelöst werden konnten (nur festgelegte Versionen)'
       getrennt: 'geprüft (Zeile {zeilen} getrennt, siehe Befund)'
       nicht_geprueft: 'gefunden, aber nicht geprüft: {grund}'
       teilweise:
@@ -1353,7 +1361,18 @@ texte:
     quelle_git: frische flache Kopie von der Git-Adresse eines anderen Dienstes
     quelle_ordner: Kopie eines lokalen Ordners (nur die Kopie wird geprüft)
     quelle_keine: keine Code-Quelle.
-    offen_keine: Keine kritischen und keine hohen offenen Befunde.
+    offen_keine: Keine offenen Befunde.
+    offen_weitere:
+      eins: '{n} weiterer ({teile})'
+      mehr: '{n} weitere ({teile})'
+    offen_hinweise:
+      eins: '{n} Hinweis'
+      mehr: '{n} Hinweise'
+    offen_stufe:
+      mittel: '{n} mittel'
+      niedrig: '{n} niedrig'
+    offen_rest_eins: 'Kein kritischer oder hoher Befund offen; offen ist noch {was}.'
+    offen_rest_mehr: 'Kein kritischer oder hoher Befund offen; offen sind noch {was}.'
     offen_satz: 'Offen: {kritisch} und {hoch}.'
     offen_kritisch:
       eins: '{n} kritischer'
@@ -1394,6 +1413,9 @@ texte:
       grund_mit_app: 'die App bekam nur die leichte Prüfung. '
       grund_ohne_app: 'in diesem Lauf gab es keine App. '
     kurz:
+      zusammengelegt: '**Doppelte Kennungen zusammengelegt:** {paare} (nur die Schreibweise des Repo-Namens war anders; nichts gelöscht).'
+      mit: mit
+      auslassen_akzeptiert: '**Ordner für die Abhängigkeitsprüfung bewusst ausgelassen:** {ids} als akzeptiert eingetragen. Diese Befunde zählen nicht zur Note, bleiben aber sichtbar und gelten nicht als behoben.'
       abh_nicht_geprueft:
         eins: '**Abhängigkeiten nicht vollständig geprüft:** {n} Abhängigkeitsdatei wurde gefunden, aber nicht geprüft: {liste}.'
         mehr: '**Abhängigkeiten nicht vollständig geprüft:** {n} Abhängigkeitsdateien wurden gefunden, aber nicht geprüft: {liste}.'
@@ -1405,6 +1427,7 @@ texte:
       code_nicht_geprueft: '**Code nicht geprüft.** Es wurde keine Code-Quelle angegeben; der Bericht gilt nur für {ziele}.'
       offen_liste: '**Offen ({n}):** {liste}'
       offen_eintrag: '{id} ({schwere})'
+      offen_hinweise_liste: '**Offen ({n}, davon nur Hinweise):** {liste}'
       keine_offenen: '**Keine offenen Befunde.**'
       code_wo:
         eins: des Repos {liste}
@@ -1472,6 +1495,7 @@ texte:
       gh: GitHub-Kommandozeile `gh api` (nur GET, angemeldetes Konto)
     pruefstand_ohne_code: Code nicht geprüft (keine Code-Quelle; geprüft wurde nur {ziele}).
     wie:
+      ausgelassen_abh: 'Für die Abhängigkeitsprüfung bewusst ausgelassen (OSV-Scanner und GuardDog): `{pfad}` im Repo `{repo}`. Grund: {grund}. Betterleaks und Opengrep sind davon nicht betroffen.'
       quelle: '{lauf}: {quellen} Nichts im Projektordner geholt oder geändert.'
       code:
       - ASH im lokalen Modus mit Ausgabeordner außerhalb der Kopie (ASH schreibt sonst `.ash/ash_output` in den geprüften Ordner).
@@ -1712,6 +1736,11 @@ texte:
     geprueft: 'Geprüft: {gueltig} gültig, {abgelehnt} abgelehnt, {freigegeben} freigegeben, {harmlos} harmlose Texte. Nur freigegebene Fälle laufen.'
     keine_repos: 'Keine Repos: konfig/{projekt}.yaml fehlt oder hat keine repos; sonst --repo BESITZER/NAME.'
   konsole:
+    auslassen_form: 'Abbruch: `abhaengigkeiten_auslassen` im Repo `{repo}` muss eine Liste mit `pfad` und `grund` sein.'
+    auslassen_pfad: 'Abbruch: `abhaengigkeiten_auslassen` im Repo `{repo}`: der Pfad `{pfad}` ist leer, absolut oder verlässt den Projektordner.'
+    auslassen_ohne_grund: 'Abbruch: `abhaengigkeiten_auslassen` im Repo `{repo}`: für `{pfad}` fehlt der Grund (`grund:`). Ohne Grund lässt Riegel keinen Ordner aus.'
+    auslassen_hinweis: '  {repo}: `{pfad}` wird für die Abhängigkeitsprüfung ausgelassen ({grund})'
+    zusammengelegt: '  Doppelte Kennung {neu} mit {alt} zusammengelegt (nichts gelöscht).'
     belegt_fehlt: 'Belegt-Zettel {pfad} nicht gefunden: kein Eintrag, weiter.'
     lokal_fehler: 'Lokale Einstellung konfig/{datei} nicht lesbar ({fehler}). Bitte die Datei prüfen oder löschen.'
     belegt_abbruch: "Abbruch: Der Mac ist belegt oder jemand wartet schon vor uns.\n  Eintrag: {wer}\n  In die Warteliste eingetragen: {zeile}\n  Bitte spaeter erneut starten (und die eigene Wartelisten-Zeile dann entfernen)."
@@ -1910,6 +1939,17 @@ texte:
     titel_uebersprungen: "Übersprungen"
     titel_gelaufen: "Gelaufen"
     original: " (Status des Werkzeugs: {status})"
+    ausfall_grund: ": {grund}"
+    ausfall_exit: "Rückgabewert {code} ({erklaerung})"
+    ausfall_exit_roh: "Rückgabewert {code}"
+    ausfall_ohne_angabe: "ohne Angabe des Werkzeugs"
+    ausfall_erklaerung:
+      zeit: "Zeit überschritten"
+      nicht_ausfuehrbar: "Werkzeug nicht ausführbar"
+      nicht_gestartet: "Werkzeug nicht gefunden oder nicht gestartet"
+      abgebrochen: "abgebrochen"
+      beendet: "vom System beendet, vermutlich zu wenig Speicher"
+      abgestuerzt: "Werkzeug abgestürzt"
     keine_zeilen: "Keine Werkzeug-Zeilen in diesem Lauf."
     # Stufe (Kennzeichen neben der Note)
     stufe_voll: "volle Stufe"

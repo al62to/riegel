@@ -765,6 +765,22 @@ class Englisch(unittest.TestCase):
         teile += [h.get("titel", "") + " " + " ".join(h.get("text") or []) for h in d["hinweise"]]
         return "\n".join(teile)
 
+    def test_nur_hinweis_offen_widerspruchsfrei(self):
+        """AP-SEC14b Teil D2: ist nur ein Hinweis offen, sagt die Kurzfassung das einmal und nirgends „Keine offenen Befunde“ daneben."""
+        for sprachcode, erwartet in (("de", "**Offen (1, davon nur Hinweise):** X3 (niedrig)"), ("en", "**Open (1, notes only):** X3 (low)")):
+            sprache.setzen(sprachcode)
+            repos = [{"name": "app", "ok": True, "quelle": "github", "zweig": "main", "commit_kurz": "abc1234"}]
+            extra = {"teile": {"code"}, "werkzeugstatus": ws.zusammenfassung([]), "uebersicht": None, "stufe": {"mit_docker": False, "grund": "x", "browser": False}}
+            l = {"befunde": [{"id": "X3", "art": "hinweis", "schwere": "niedrig", "status": "offen", "titel": "A note", "text": "t"},
+                             {"id": "X5", "art": "befund", "schwere": "niedrig", "status": "behoben", "titel": "Gone", "behoben_am": "2026-12-02"}], "kein_befund": []}
+            aend = {k: [] for k in self.AEND}
+            d = pruefen.bericht_daten(l, {"projekt": "beispiel"}, repos, {}, aend, [], {"ash": "1"}, "2026-12-03", "Run", extra)
+            text = "\n".join(d["kurzfassung"])
+            self.assertIn(erwartet, d["kurzfassung"])
+            self.assertNotIn("Keine offenen Befunde.**", text)
+            self.assertNotIn("No open findings.**", text)
+            self.assertEqual(text.count("X3"), 1 + (1 if "X3" in " ".join(d["kurzfassung"][:1]) else 0))
+
     def test_kurzfassung_und_daten_englisch(self):
         d, l, repos = self.daten("en")
         self.assertEqual(d["sprache"], "en")
@@ -784,7 +800,7 @@ class Englisch(unittest.TestCase):
     def test_ein_und_mehrzahl(self):
         sprache.setzen("en")
         f = pruefen.satz_offen
-        self.assertEqual(f({"kritisch": 0, "hoch": 0}), "No open critical or high findings.")
+        self.assertEqual(f({"kritisch": 0, "hoch": 0}), "No open findings.")
         self.assertEqual(f({"kritisch": 0, "hoch": 1}), "Open: 0 critical and 1 high finding.")
         self.assertEqual(f({"kritisch": 1, "hoch": 2}), "Open: 1 critical and 2 high findings.")
         self.assertEqual(f({"kritisch": 2, "hoch": 0}), "Open: 2 critical and 0 high findings.")
@@ -881,12 +897,57 @@ class SpracheUndGruende(unittest.TestCase):
 
     def test_satz_offen_ein_und_mehrzahl(self):
         f = pruefen.satz_offen
-        self.assertEqual(f({"kritisch": 0, "hoch": 0}), "Keine kritischen und keine hohen offenen Befunde.")
+        self.assertEqual(f({"kritisch": 0, "hoch": 0}), "Keine offenen Befunde.")
         self.assertEqual(f({"kritisch": 0, "hoch": 1}), "Offen: 0 kritische und 1 hoher Befund.")
         self.assertEqual(f({"kritisch": 0, "hoch": 2}), "Offen: 0 kritische und 2 hohe Befunde.")
         self.assertEqual(f({"kritisch": 1, "hoch": 1}), "Offen: 1 kritischer und 1 hoher Befund.")
         self.assertEqual(f({"kritisch": 2, "hoch": 0}), "Offen: 2 kritische und 0 hohe Befunde.")
         self.assertEqual(f({"kritisch": 1, "hoch": 2}), "Offen: 1 kritischer und 2 hohe Befunde.")
+
+    def test_satz_offen_drei_faelle_deutsch(self):
+        """AP-SEC14b Teil D2: nichts offen / nur mittlere, niedrige und Hinweise offen / kritisch oder hoch offen."""
+        sprache.setzen("de")
+        f = pruefen.satz_offen
+        self.assertEqual(f({"kritisch": 0, "hoch": 0, "mittel": 0, "niedrig": 0}, 0), "Keine offenen Befunde.")
+        self.assertEqual(f({"kritisch": 0, "hoch": 0, "mittel": 2, "niedrig": 1}, 1),
+                         "Kein kritischer oder hoher Befund offen; offen sind noch 3 weitere (2 mittel, 1 niedrig) und 1 Hinweis.")
+        self.assertEqual(f({"kritisch": 0, "hoch": 0, "mittel": 0, "niedrig": 1}, 0),
+                         "Kein kritischer oder hoher Befund offen; offen ist noch 1 weiterer (1 niedrig).")
+        self.assertEqual(f({"kritisch": 0, "hoch": 0, "mittel": 1, "niedrig": 0}, 2),
+                         "Kein kritischer oder hoher Befund offen; offen sind noch 1 weiterer (1 mittel) und 2 Hinweise.")
+        self.assertEqual(f({"kritisch": 0, "hoch": 0, "mittel": 0, "niedrig": 0}, 1),
+                         "Kein kritischer oder hoher Befund offen; offen ist noch 1 Hinweis.")
+        self.assertEqual(f({"kritisch": 0, "hoch": 0, "mittel": 0, "niedrig": 0}, 3),
+                         "Kein kritischer oder hoher Befund offen; offen sind noch 3 Hinweise.")
+        self.assertEqual(f({"kritisch": 0, "hoch": 1, "mittel": 4, "niedrig": 0}, 2), "Offen: 0 kritische und 1 hoher Befund.")
+
+    def test_satz_offen_drei_faelle_englisch(self):
+        sprache.setzen("en")
+        try:
+            f = pruefen.satz_offen
+            self.assertEqual(f({"kritisch": 0, "hoch": 0, "mittel": 0, "niedrig": 0}, 0), "No open findings.")
+            self.assertEqual(f({"kritisch": 0, "hoch": 0, "mittel": 2, "niedrig": 1}, 1),
+                             "No critical or high finding is open; 3 more (2 medium, 1 low) and 1 note are still open.")
+            self.assertEqual(f({"kritisch": 0, "hoch": 0, "mittel": 1, "niedrig": 0}, 0),
+                             "No critical or high finding is open; 1 more (1 medium) is still open.")
+            self.assertEqual(f({"kritisch": 0, "hoch": 0, "mittel": 0, "niedrig": 0}, 2),
+                             "No critical or high finding is open; 2 notes are still open.")
+            self.assertEqual(f({"kritisch": 1, "hoch": 0, "mittel": 0, "niedrig": 0}, 0), "Open: 1 critical and 0 high findings.")
+        finally:
+            sprache.setzen("de")
+
+    def test_kurzfassung_nennt_offene_mittlere_und_hinweise(self):
+        """Ende zu Ende: die Kurzfassung sagt nicht „keine offenen“, wenn mittlere, niedrige oder Hinweise offen sind."""
+        sprache.setzen("de")
+        liste = {"befunde": [
+            {"id": "X1", "art": "befund", "schwere": "mittel", "status": "offen", "titel": "a"},
+            {"id": "X2", "art": "befund", "schwere": "niedrig", "status": "neu", "titel": "b"},
+            {"id": "X3", "art": "hinweis", "schwere": "niedrig", "status": "offen", "titel": "c"},
+            {"id": "X4", "art": "befund", "schwere": "hoch", "status": "akzeptiert", "titel": "d"}]}
+        note, z = pruefen.note_kurz(liste["befunde"], False)
+        hinweise = sum(1 for b in liste["befunde"] if b.get("art") == "hinweis" and pruefen.offen(b))
+        self.assertEqual(pruefen.satz_offen(z, hinweise),
+                         "Kein kritischer oder hoher Befund offen; offen sind noch 2 weitere (1 mittel, 1 niedrig) und 1 Hinweis.")
 
     def test_neu_trennt_befunde_und_hinweise(self):
         l = {"befunde": [{"id": f"X{i}", "art": "befund"} for i in range(1, 7)] + [{"id": "X7", "art": "hinweis"}]}

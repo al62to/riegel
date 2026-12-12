@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.2.5 (December 2026)
+
+Riegel says why a tool failed, no longer fails on packages it cannot look up, and folders can be left out of the dependency check on purpose. Grades of the example app do not change.
+
+- Unknown packages: if a dependency file names a package that OSV-Scanner cannot look up (for example a private or made-up
+  name), OSV-Scanner still counts as having run. Riegel then reads the pinned versions of that file in a second try without
+  looking anything up. Only if there is no usable result at all, OSV-Scanner counts as failed.
+- Reason for every failure: when a tool fails, the report, the list of tools, the appendix, the hand-over file and the fix
+  task now say why, in one short line (at most 200 characters). Paths outside the checked folder are cut, your home folder
+  is shown as `~`, and keys are masked as before.
+- Leave a folder out of the dependency check: in the settings file, a repo can have `abhaengigkeiten_auslassen` with a
+  `pfad` and a mandatory `grund`. OSV-Scanner and GuardDog skip that folder. Betterleaks and Opengrep still read it. Without
+  a reason, Riegel stops before it starts. Findings in such a folder count as accepted, with the note that the folder was left
+  out on purpose and the reason. They are never shown as fixed. The appendix lists the left-out folders per tool.
+- The summary line "open findings" is right now: with only medium or low findings it no longer says "no open findings". It
+  names the medium and low ones, and it also names open notes (singular and plural, German and English).
+- The same repo written with capital letters or not (`Demo` and `demo`) is now one repo. Two findings that only differ in
+  that spelling are merged when the list is loaded: the older ID stays, the newer one says "merged with ...". Nothing is deleted.
+
 ## 0.2.4 (December 2026)
 
 GuardDog findings now say where they are, and known false alarms can be listed. Grades of the example app do not change.

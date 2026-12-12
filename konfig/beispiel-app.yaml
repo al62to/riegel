@@ -12,6 +12,12 @@ repos:
   - name: beispiel-app
     github: beispielnutzer/beispiel-app
     inhalt: [app (Gradle), server (Python), github-workflows]
+    # Ordner, die nur die Abhaengigkeitspruefung (OSV-Scanner, GuardDog) auslaesst, zum Beispiel Testbeispiele, die nie
+    # installiert werden. Der Grund ist Pflicht; ohne Grund bricht Riegel ab. Betterleaks und Opengrep lesen sie weiter.
+    # Funde darin gelten als akzeptiert (zaehlen nicht zur Note, bleiben im Bericht sichtbar), nie als behoben.
+    # abhaengigkeiten_auslassen:
+    #   - pfad: tests/beispiele
+    #     grund: "Testbeispiele, werden nie installiert oder ausgefuehrt"
 opengrep_regeln: [auto]   # freie Regelsaetze mit festem Stand, nie mitgeliefert
 
 # Schutzschalter fuer Live-Pruefungen: nur eigene Systeme, nur passiv. Auf true setzen, wenn die Domain dir gehoert.

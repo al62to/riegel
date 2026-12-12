@@ -479,5 +479,181 @@ class BelegtZettel(unittest.TestCase):
         self.assertEqual((self.tmp / "mac_belegt.txt").read_text(), "")
 
 
+def osv_fund(**kw):
+    f = fund(repo="demo", werkzeug="osv-scanner", regel="OSV-2000-1", datei="proben/beispiele/requirements.txt", zeile=None,
+             schwere="mittel", paket="erfunden-paket", version="1.0", festgelegt=True)
+    f.update(kw)
+    return f
+
+
+class AuslassenUndZusammenlegen(unittest.TestCase):
+    """AP-SEC14b Teil C (Ordner nur für die Abhängigkeitsprüfung ausgelassen) und Teil D3 (Repo-Name ohne Groß/Klein). Nur erfundene Daten."""
+
+    AUSLASSEN = {"demo": [{"pfad": "proben/beispiele", "grund": "Beispiele, werden nie installiert"}]}
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp())
+        self.repos = {"demo": {"name": "demo", "ok": True, "pfad": self.tmp}}
+        self.laeufe = {"demo": {"status": {w: "PASSED" for w in pruefen.SCANNER}}}
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def karte(self, i, werkzeug="osv-scanner", datei="proben/beispiele/requirements.txt", status="offen", repo="demo", **kw):
+        m = {"repo": repo, "werkzeug": werkzeug, "datei": datei}
+        if werkzeug == "osv-scanner":
+            m["paket"] = "erfunden-paket"
+        k = {"id": i, "art": "befund", "schwere": "mittel", "status": status, "titel": "t", "repo": repo, "muster": [m]}
+        k.update(kw)
+        return k
+
+    # ---- Konfiguration lesen
+    def test_auslassen_lesen_ok_und_klein_geschrieben(self):
+        a = pruefen.auslassen_lesen({"repos": [{"name": "Demo", "abhaengigkeiten_auslassen": [{"pfad": "proben/beispiele/", "grund": "weil"}]}, {"name": "x"}]})
+        self.assertEqual(a, {"demo": [{"pfad": "proben/beispiele", "grund": "weil"}]})
+        self.assertEqual(pruefen.auslassen_lesen({"repos": [{"name": "x"}]}), {})
+
+    def test_auslassen_ohne_grund_bricht_ab(self):
+        for e in ({"pfad": "a/b"}, {"pfad": "a/b", "grund": "  "}):
+            with self.assertRaises(SystemExit) as c:
+                pruefen.auslassen_lesen({"repos": [{"name": "demo", "abhaengigkeiten_auslassen": [e]}]})
+            self.assertIn("a/b", str(c.exception))
+            self.assertIn("demo", str(c.exception))
+
+    def test_auslassen_pfad_muss_im_baum_liegen(self):
+        for pfad in ("/etc", "../aussen", "a/../../b", ""):
+            with self.assertRaises(SystemExit):
+                pruefen.auslassen_lesen({"repos": [{"name": "demo", "abhaengigkeiten_auslassen": [{"pfad": pfad, "grund": "g"}]}]})
+        with self.assertRaises(SystemExit):   # keine Liste
+            pruefen.auslassen_lesen({"repos": [{"name": "demo", "abhaengigkeiten_auslassen": "a/b"}]})
+
+    def test_ordner_grund_nur_ganze_ordnernamen(self):
+        e = self.AUSLASSEN["demo"]
+        self.assertEqual(pruefen.ordner_grund("proben/beispiele/requirements.txt", e), "Beispiele, werden nie installiert")
+        self.assertEqual(pruefen.ordner_grund("proben/beispiele", e), "Beispiele, werden nie installiert")
+        self.assertIsNone(pruefen.ordner_grund("proben/beispiele2/requirements.txt", e))
+        self.assertIsNone(pruefen.ordner_grund("proben/requirements.txt", e))
+        self.assertIsNone(pruefen.ordner_grund("proben/beispiele/x", []))
+
+    # ---- Abgleich
+    def test_osv_in_ausgelassenem_ordner_wird_akzeptiert_nicht_behoben(self):
+        l = {"befunde": [self.karte("X6")]}
+        a = pruefen.abgleichen(l, [], self.repos, self.laeufe, HEUTE, "Lauf", auslassen=self.AUSLASSEN)
+        b = l["befunde"][0]
+        self.assertEqual(b["status"], "akzeptiert")
+        self.assertIn("Ordner für die Abhängigkeitsprüfung bewusst ausgelassen: Beispiele, werden nie installiert", b["begruendung_akzeptiert"])
+        self.assertEqual(a["auslassen_akzeptiert"], ["X6"])
+        self.assertNotIn("X6", a["behoben"])
+        self.assertEqual(pruefen.note_kurz(l["befunde"])[0], "A")   # zählt nicht zur Note
+        # zweiter Lauf: bleibt akzeptiert, wird nicht doppelt gemeldet
+        a2 = pruefen.abgleichen(l, [], self.repos, self.laeufe, HEUTE, "Lauf 2", auslassen=self.AUSLASSEN)
+        self.assertEqual(l["befunde"][0]["status"], "akzeptiert")
+        self.assertEqual(a2["auslassen_akzeptiert"], [])
+        self.assertEqual(len([v for v in l["befunde"][0]["verlauf"]]), 1)
+
+    def test_ohne_auslassen_wird_der_fund_ohne_treffer_behoben(self):
+        l = {"befunde": [self.karte("X6")]}
+        pruefen.abgleichen(l, [], self.repos, self.laeufe, HEUTE, "Lauf")
+        self.assertEqual(l["befunde"][0]["status"], "behoben")
+
+    def test_opengrep_im_ausgelassenen_ordner_bleibt_offen(self):
+        """Wie X20: ein Fund eines anderen Werkzeugs gilt nicht als ausgelassen, auch nicht im Ordner."""
+        l = {"befunde": [self.karte("X20", werkzeug="opengrep", datei="proben/beispiele/a.py")]}
+        a = pruefen.abgleichen(l, [], self.repos, self.laeufe, HEUTE, "Lauf", auslassen=self.AUSLASSEN)
+        self.assertEqual(a["auslassen_akzeptiert"], [])
+        self.assertNotEqual(l["befunde"][0]["status"], "akzeptiert")
+        f = fund(repo="demo", werkzeug="opengrep", regel="x", datei="proben/beispiele/a.py", zeile=3)
+        l2 = {"befunde": [self.karte("X20", werkzeug="opengrep", datei="proben/beispiele/a.py")]}
+        pruefen.abgleichen(l2, [f], self.repos, self.laeufe, HEUTE, "Lauf", auslassen=self.AUSLASSEN)
+        self.assertEqual(l2["befunde"][0]["status"], "offen")
+
+    def test_osv_ausserhalb_des_ordners_bleibt_offen(self):
+        f = osv_fund(datei="requirements.txt")
+        l = {"befunde": [self.karte("X5", datei="requirements.txt")]}
+        pruefen.abgleichen(l, [f], self.repos, self.laeufe, HEUTE, "Lauf", auslassen=self.AUSLASSEN)
+        self.assertEqual(l["befunde"][0]["status"], "offen")
+
+    def test_karte_mit_einem_muster_ausserhalb_wird_nicht_akzeptiert(self):
+        k = self.karte("X7")
+        k["muster"].append({"repo": "demo", "werkzeug": "osv-scanner", "datei": "requirements.txt", "paket": "erfunden-paket"})
+        self.assertIsNone(pruefen.muster_ausgelassen(k["muster"], self.AUSLASSEN))
+
+    def test_funde_im_ordner_bleiben_sichtbar_wenn_das_werkzeug_sie_noch_meldet(self):
+        """Meldet ein Werkzeug trotz Auslassen etwas (z. B. ein anderes), bleibt die Karte unter der normalen Regel."""
+        f = osv_fund()
+        l = {"befunde": [self.karte("X6")]}
+        pruefen.abgleichen(l, [f], self.repos, self.laeufe, HEUTE, "Lauf", auslassen=self.AUSLASSEN)
+        self.assertEqual(l["befunde"][0]["status"], "offen")
+
+    # ---- D3: Groß- und Kleinschreibung
+    def test_passt_ohne_gross_und_klein(self):
+        self.assertTrue(pruefen.passt({"repo": "Demo", "werkzeug": "osv-scanner"}, osv_fund()))
+        self.assertTrue(pruefen.passt({"repo": "demo", "werkzeug": "osv-scanner"}, osv_fund(repo="DEMO")))
+        self.assertFalse(pruefen.passt({"repo": "demo2", "werkzeug": "osv-scanner"}, osv_fund()))
+
+    def test_zusammenlegen_aeltere_kennung_bleibt(self):
+        l = {"befunde": [self.karte("X2", repo="Demo", status="offen"), self.karte("X1", repo="demo", status="offen")]}
+        paare = pruefen.kennungen_zusammenlegen(l, HEUTE, "Lauf")
+        self.assertEqual(paare, [("X1", "X2")])
+        st = {b["id"]: b for b in l["befunde"]}
+        self.assertEqual(st["X1"]["status"], "offen")
+        self.assertEqual(st["X2"]["status"], "zusammengelegt")
+        self.assertEqual(st["X2"]["zusammengelegt_mit"], "X1")
+        self.assertEqual(len(l["befunde"]), 2)   # nichts gelöscht
+        self.assertIn("X1", st["X2"]["verlauf"][-1]["ereignis"])
+        self.assertEqual(pruefen.kennungen_zusammenlegen(l, HEUTE, "Lauf"), [])   # ein zweiter Lauf ändert nichts
+
+    def test_zusammenlegen_nicht_bei_verschiedenem_stand_oder_gleicher_schreibung(self):
+        l = {"befunde": [self.karte("X1", repo="demo", status="akzeptiert"), self.karte("X2", repo="Demo", status="offen")]}
+        self.assertEqual(pruefen.kennungen_zusammenlegen(l, HEUTE, "Lauf"), [])
+        l = {"befunde": [self.karte("X1", repo="demo"), self.karte("X2", repo="demo")]}
+        self.assertEqual(pruefen.kennungen_zusammenlegen(l, HEUTE, "Lauf"), [])
+
+    def test_zusammengelegte_karte_nimmt_nicht_mehr_am_abgleich_teil(self):
+        l = {"befunde": [self.karte("X1", repo="demo"), self.karte("X2", repo="Demo")]}
+        pruefen.kennungen_zusammenlegen(l, HEUTE, "Lauf")
+        a = pruefen.abgleichen(l, [osv_fund()], self.repos, self.laeufe, HEUTE, "Lauf")
+        st = {b["id"]: b["status"] for b in l["befunde"]}
+        self.assertEqual(st, {"X1": "offen", "X2": "zusammengelegt"})
+        self.assertEqual(a["neu"], [])
+        self.assertNotIn("X2", a["behoben"])
+
+    def test_neuer_fund_in_anderer_schreibung_legt_keine_zweite_karte_an(self):
+        l = {"befunde": [self.karte("X1", repo="Demo")]}
+        a = pruefen.abgleichen(l, [osv_fund(repo="demo")], self.repos, self.laeufe, HEUTE, "Lauf")
+        self.assertEqual(a["neu"], [])
+        self.assertEqual(len(l["befunde"]), 1)
+
+    def test_abh_stand_ohne_aufloesung_mit_und_ohne_paketname(self):
+        """Der Satz nennt das Paket nur, wenn es bekannt ist; bei widersprüchlichen Versionen steht kein „Paket ?“ im Bericht."""
+        mit = pruefen.abh_stand({"pfad": "r.txt", "ohne_aufloesung": True, "aufloesung_paket": "erfunden-paket"})
+        ohne = pruefen.abh_stand({"pfad": "r.txt", "ohne_aufloesung": True, "aufloesung_paket": ""})
+        self.assertIn("`erfunden-paket`", mit)
+        self.assertNotIn("?", ohne)
+        self.assertIn("nicht aufgelöst werden konnten", ohne)
+        nicht = pruefen.abh_stand({"pfad": "r.txt", "nicht_geprueft": True, "grund": "aufloesung", "aufloesung_paket": ""})
+        self.assertNotIn("?", nicht)
+        self.assertIn("nicht aufgelöst werden", nicht)
+        sprache.setzen("en")
+        try:
+            self.assertNotIn("?", pruefen.abh_stand({"pfad": "r.txt", "ohne_aufloesung": True}))
+        finally:
+            sprache.setzen("de")
+
+    def test_repomap_ohne_gross_und_klein(self):
+        r = pruefen.RepoMap({"Demo": 1})
+        self.assertEqual((r["demo"], r.get("DEMO"), "dEmO" in r, r.get("anders")), (1, 1, True, None))
+
+    def test_dateien_finden_laesst_ordner_aus(self):
+        import pakete
+        (self.tmp / "proben" / "vorlagen").mkdir(parents=True)
+        (self.tmp / "proben" / "vorlagen" / "requirements.txt").write_text("a==1\n")
+        (self.tmp / "proben" / "requirements.txt").write_text("b==1\n")
+        alle = [d for _, d in pakete.dateien_finden(self.tmp)]
+        self.assertEqual(sorted(alle), ["proben/requirements.txt", "proben/vorlagen/requirements.txt"])
+        self.assertEqual([d for _, d in pakete.dateien_finden(self.tmp, ["proben/vorlagen"])], ["proben/requirements.txt"])
+
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
