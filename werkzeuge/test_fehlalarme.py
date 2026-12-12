@@ -26,6 +26,7 @@ import bauen  # noqa: E402
 import fehlalarme  # noqa: E402
 import pakete  # noqa: E402
 import pruefen  # noqa: E402
+import regelsaetze  # noqa: E402
 import sprache  # noqa: E402
 import werkzeugstatus as ws  # noqa: E402
 
@@ -542,34 +543,60 @@ eintraege:
                       next(x for x in liste if x["id"] == "FA4")["begruendung"])
 
 
-class YamlLoadWirdGemeldet(unittest.TestCase):
-    """AP-SEC14f Teil B4: FA3 (PyYAML) stützt sich darauf, dass Opengrep unsichere yaml.load-Aufrufe getrennt meldet."""
+class YamlUnsicherWirdGemeldet(unittest.TestCase):
+    """AP-SEC14h Teil A: FA3 (PyYAML) stützt sich auf die eigene Regel riegel_python_yaml_unsicher (nur erfundener Code)."""
+    REGEL = "riegel_python_yaml_unsicher"
+    UNSICHER = [
+        "yaml.full_load(t)", "yaml.full_load_all(t)", "yaml.unsafe_load(t)", "yaml.unsafe_load_all(t)",
+        "yaml.load(t)", "yaml.load(stream=t)", "yaml.load(t, Loader=yaml.Loader)", "yaml.load(t, Loader=yaml.FullLoader)",
+        "yaml.load(t, Loader=yaml.UnsafeLoader)", "yaml.load(t, Loader=yaml.CLoader)", "yaml.load(t, yaml.Loader)",
+        "yaml.load_all(t)", "yaml.load_all(t, Loader=yaml.Loader)", "yaml.load_all(t, Loader=yaml.FullLoader)",
+        "yaml.load_all(t, Loader=yaml.UnsafeLoader)", "y.full_load(t)", "load(t, Loader=FullLoader)"]
+    SICHER = [
+        "yaml.safe_load(t)", "yaml.safe_load_all(t)", "yaml.load(t, Loader=yaml.SafeLoader)", "yaml.load(t, yaml.SafeLoader)",
+        "yaml.load(t, Loader=yaml.CSafeLoader)", "yaml.load_all(t, Loader=yaml.SafeLoader)", "load(t, Loader=SafeLoader)"]
 
-    def test_opengrep_mit_den_regeln_auto(self):
+    def test_jede_form(self):
         programm = pruefen.BIN / "opengrep"
         if not programm.exists():
             self.skipTest("Opengrep nicht installiert")
         tmp = Path(tempfile.mkdtemp(prefix="riegel_test_fa_"))
         try:
-            saetze, fehler = pruefen.regelsaetze_laden(pruefen.regelsaetze_waehlen(["auto"])[0], tmp / "regeln")
-            if not saetze:
-                self.skipTest("Regelsätze nicht installiert: " + fehler)
+            regelsaetze.eigene_kopieren(tmp / "regeln")
             (tmp / "code").mkdir()
-            zeilen = ["import yaml",
-                      'a = yaml.load(open("x"), Loader=yaml.Loader)', 'b = yaml.load(open("x"), Loader=yaml.FullLoader)',
-                      'c = yaml.load(open("x"), Loader=yaml.UnsafeLoader)',
-                      'd = yaml.safe_load(open("x"))', 'e = yaml.load(open("x"), Loader=yaml.SafeLoader)',
-                      'f = yaml.full_load(open("x"))', 'g = yaml.unsafe_load(open("x"))']
+            kopf = ["import yaml", "import yaml as y", "from yaml import load, FullLoader, SafeLoader", 't = "a: 1"']
+            zeilen = kopf + self.UNSICHER + self.SICHER
             (tmp / "code" / "erfunden.py").write_text("\n".join(zeilen) + "\n", encoding="utf-8")
             r = subprocess.run([str(programm), "scan", "--config", str(tmp / "regeln"), "--json", "--no-git-ignore", str(tmp / "code")],
                                capture_output=True, text=True, timeout=300, cwd=tmp)
-            gemeldet = {x["start"]["line"] for x in json.loads(r.stdout)["results"] if "yaml-load" in x["check_id"]}
-            # Zeilen 7 und 8 (full_load, unsafe_load) meldet die freie Regel nicht: diese Grenze steht im Text von FA3.
-            self.assertEqual(gemeldet, {2, 3, 4})
-            fa3 = next(e for e in fehlalarme.laden() if e["id"] == "FA3")
-            self.assertIn("yaml.full_load und yaml.unsafe_load meldet die Opengrep-Regel nicht", fa3["begruendung"])
+            gemeldet = {zeilen[x["start"]["line"] - 1] for x in json.loads(r.stdout)["results"] if x["check_id"].endswith(self.REGEL)}
+            self.assertEqual(gemeldet, set(self.UNSICHER))
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
+
+    def test_schwere_mittel_und_laeuft_mit_auto(self):
+        tmp = Path(tempfile.mkdtemp(prefix="riegel_test_fa_"))
+        try:
+            saetze, fehler = pruefen.regelsaetze_laden(["patched"], tmp / "regeln")
+            if not saetze:
+                self.skipTest("Regelsätze nicht installiert: " + fehler)
+            index = regelsaetze.stufen_index(tmp / "regeln")   # auch bei nur einem gewählten Satz dabei
+            self.assertEqual(index[self.REGEL], ("riegel", "WARNING"))
+            self.assertEqual(regelsaetze.schwere_fuer("pfad." + self.REGEL, "CRITICAL", index, pruefen.opengrep_schwere_laden()), ("mittel", "satz"))
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+    def test_fehlende_eigene_regeln_sind_ein_fehler(self):
+        tmp = Path(tempfile.mkdtemp(prefix="riegel_test_fa_"))
+        try:
+            with self.assertRaises(regelsaetze.RegelFehler):
+                regelsaetze.eigene_kopieren(tmp / "ziel", tmp)
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+    def test_text_von_fa3_nennt_die_regel(self):
+        fa3 = next(e for e in fehlalarme.laden() if e["id"] == "FA3")
+        self.assertIn("Opengrep meldet unsichere YAML-Aufrufe über die Riegel-Regel " + self.REGEL, fa3["begruendung"])
 
 
 def tearDownModule():

@@ -61,6 +61,20 @@ arten:
       Ausnahme ersetzen; die übrigen nennen, damit der Besitzer sie bewusst akzeptieren kann. Änderungen zeigen, dann
       `werkzeuge/pruefen {projekt}`.
 
+  og_yaml:
+    treffer:
+      - {werkzeug: opengrep, regel: "(^|\\.)riegel_python_yaml_unsicher$"}
+    titel: YAML wird unsicher geladen
+    risiko: >-
+      Der Code lädt YAML so, dass aus dem Text auch Python-Objekte entstehen können. Kommt der Text von außen, kann ein
+      Angreifer damit im schlimmsten Fall eigenen Code ausführen. Liest der Code nur eigene, feste Dateien, ist das Risiko gering.
+    vorschlag: "`yaml.safe_load` benutzen (bei mehreren Dokumenten `yaml.safe_load_all`)."
+    aufwand: klein
+    fix: >-
+      Im Projekt `{repo}`, {orte}: Opengrep meldet {regeln}. Ersetze die Aufrufe durch `yaml.safe_load` oder
+      `yaml.safe_load_all`. Prüfe vorher, ob eine der gelesenen Dateien besondere Python-Tags (`!!python/…`) braucht, und nenne
+      sie mir. Änderungen zeigen, dann `werkzeuge/pruefen {projekt}`.
+
   og_urlopen:
     treffer:
       - {werkzeug: opengrep, regel: "(^|\\.)python_urlopen_rule-urllib-urlopen$"}

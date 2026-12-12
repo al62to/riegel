@@ -78,6 +78,7 @@ Opengrep läuft nur mit **freien Regelsätzen**. `werkzeuge/installieren` holt s
 Eine Regel, die Opengrep 2.1 nicht lesen kann, wird beim Laden ausgelassen (eine C#-Regel). In der Einstellungsdatei
 nimmt `opengrep_regeln: [auto]` alle Sätze; einzelne gehen mit ihrem Namen (`patched`, `mobsfscan`, `njsscan`). Die Semgrep-Regeln
 (`p/...`, „Semgrep Rules License“) werden **nicht mehr genutzt**; eine alte Angabe wie `[p/ci]` läuft mit den freien Sätzen und meldet das.
+Dazu läuft immer eine eigene, mitgelieferte Regel für unsichere YAML-Aufrufe in Python (`plugins/ash/regeln/`).
 Opengrep selbst steht unter LGPL-2.1. Mehr in `THIRD_PARTY.md`.
 
 ## Was der Befehl macht

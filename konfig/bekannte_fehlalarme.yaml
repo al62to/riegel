@@ -1,0 +1,113 @@
+# Liste bekannter Fehlalarme: GuardDog-Funde in Paketen (Riegel 0.2.4) und Funde von Betterleaks oder Opengrep in einer Datei (0.2.6).
+#
+# Ein Eintrag gilt GENAU für das, was darin steht. Passt alles, ordnet Riegel den Fund als „bekannter Fehlalarm“ ein: Er zählt
+# nicht zur Note und bleibt im Bericht mit der Begründung sichtbar. Weicht irgendetwas ab, gilt der Eintrag nicht, und der Fund
+# erscheint normal mit dem Hinweis „früher als Fehlalarm bekannt, jetzt abweichend: bitte neu prüfen“. Abweichung heißt:
+#   - andere Version,
+#   - andere Prüfsumme der Datei, die GuardDog prüft,
+#   - eine andere oder zusätzliche Fundstelle (oder eine, die nicht mehr gemeldet wird),
+#   - eine weitere Regel (oder eine, die nicht mehr gemeldet wird).
+# Riegel liest nur diese Datei. Eine Datei im geprüften Projekt kann nie festlegen, was als Fehlalarm gilt.
+#
+# Felder je Eintrag für ein Paket (GuardDog, ohne `art`):
+#   id             Kennung, einmalig (FA1, FA2 ...)
+#   oekosystem     pypi oder npm
+#   paket          Name des Pakets
+#   version        genau diese Version
+#   pruefsummen    Prüfsumme(n) der Datei, die GuardDog prüft (bei PyPI die erste Archivdatei der Version laut
+#                  https://pypi.org/pypi/<name>/json, meist das Wheel; bei npm das Tarball: integrity oder sha1).
+#                  Je Eintrag {datei: Name, sha256: Wert}. Steht in der Lockfile des Projekts das Wheel, genügt die Wheel-Summe,
+#                  sonst beide eintragen (Wheel und Quellarchiv).
+#   regeln         je Regel: regel (GuardDog-Kennung) und fundstellen (Liste „Datei:Zeile“, wie GuardDog sie meldet, ohne den
+#                  Ordner <paket>-<version>/ vorn)
+#   begruendung    warum es ein Fehlalarm ist (ein bis zwei Sätze)
+#   geprueft       Datum der Prüfung (JJJJ-MM-TT)
+#   pruefer        wer geprüft hat
+#
+# Felder je Eintrag für eine Datei (`art: datei`, Betterleaks oder Opengrep):
+#   id, begruendung, geprueft, pruefer   wie oben
+#   werkzeug       betterleaks oder opengrep
+#   regel          Kennung der Regel, genau wie im Bericht
+#   sha256         SHA-256 der Datei im geprüften Stand
+#   zeilen         Liste der Zeilen, an denen der Fund liegen darf (Zahl, oder Bereich wie "5-7")
+#   pfad           nur zur Anzeige und für den Hinweis „jetzt abweichend“; entscheidet nie, ob der Eintrag gilt
+#   herkunft       {adresse: ..., version: ...} des Originals
+#
+# Nur öffentliche Pakete und Dateien, ohne Bezug zu einem Projekt. Neue Einträge nur nach einer echten Prüfung des Quellcodes an der Stelle.
+eintraege:
+  - id: FA1
+    oekosystem: pypi
+    paket: pygments
+    version: "2.21.0"
+    pruefsummen:
+      - {datei: pygments-2.21.0-py3-none-any.whl, sha256: "2363c69b61c4a97c838da3b130dcd6468f4848992b21a82f2a63ec34377137d9"}
+    regeln:
+      - regel: threat-network-exfiltration
+        fundstellen: ["pygments/lexers/tcl.py:45"]
+      - regel: threat-runtime-obfuscation-unicode
+        fundstellen: ["pygments/lexers/apl.py:62"]
+    begruendung: >-
+      Pygments ist ein Textfärber für Quellcode. Tcl-Lexer, Zeile 45 (tcl.py): Kennzeile des Lexers nach der Schlüsselwortliste,
+      Wörter wie socket, read und puts stehen dort als Text, es ist kein Netzcode. APL-Lexer, Zeile 62 (apl.py): APL-Zeichen in
+      einem regulären Ausdruck, keine Verschleierung. OSV meldet keine Schwachstelle zu 2.21.0.
+    geprueft: "2026-12-11"
+    pruefer: PL Sicherheit (GuardDog 3.2.0 direkt auf das Wheel)
+  - id: FA2
+    art: datei
+    werkzeug: betterleaks
+    regel: generic-password
+    sha256: "efc54d749e32a6e16abd19394b80b4c67d846e12c782e04505130375f94ea541"
+    zeilen: [5434]
+    pfad: schema/bom-1.6.schema.json
+    herkunft: {adresse: "https://github.com/CycloneDX/specification", version: "1.6.1"}
+    begruendung: >-
+      Offizielles Schema von CycloneDX. Zeile 5434 ist die englische Beschreibung des Aufzählungswerts password bei den
+      kryptografischen Materialarten. Das ist ein Beschreibungstext, kein Geheimnis.
+    geprueft: "2026-12-12"
+    pruefer: PL Sicherheit (Prüfsumme und Zeile mit dem Original verglichen)
+  - id: FA3
+    oekosystem: pypi
+    paket: pyyaml
+    version: "6.0.3"
+    pruefsummen:
+      - {datei: pyyaml-6.0.3-cp310-cp310-macosx_10_13_x86_64.whl, sha256: "214ed4befebe12df36bcc8bc2b64b396ca31be9304b8f59e25c11cf94a4c033b"}
+    regeln:
+      - regel: threat-runtime-dynamic-loader
+        fundstellen: ["yaml/constructor.py:531", "yaml/constructor.py:551", "yaml/constructor.py:563"]
+    begruendung: >-
+      Die drei Stellen liegen in FullConstructor und bilden die dokumentierten Tags !!python/module und !!python/name ab; mit
+      yaml.safe_load sind sie nie aktiv. Das ist kein Schadcode. OSV meldet keine Schwachstelle zu 6.0.3. Der Eintrag gilt nur bei
+      ausschließlich safe_load. Opengrep meldet unsichere YAML-Aufrufe über die Riegel-Regel riegel_python_yaml_unsicher getrennt
+      (yaml.full_load, yaml.unsafe_load, yaml.load und yaml.load_all ohne sicheren Loader).
+    geprueft: "2026-12-12"
+    pruefer: PL Sicherheit (GuardDog 3.2.0 direkt auf das Quellarchiv, gleiche Stellen im Wheel)
+  - id: FA4
+    oekosystem: pypi
+    paket: reportlab
+    version: "5.1.3"
+    pruefsummen:
+      - {datei: reportlab-5.1.3-py3-none-any.whl, sha256: "1e2f6879aa1c62c329620f2658204a2bf48dd4203d03d2b221b43aa466deb372"}
+    regeln:
+      - regel: threat-runtime-obfuscation-steganography
+        fundstellen: ["reportlab/lib/testutils.py:188"]
+    begruendung: >-
+      An der Stelle steht ein eval in ExtConfigParser.getstringlist, einer Testhilfe, die Listen aus einer Konfigurationsdatei
+      liest. Kein anderes Modul von reportlab lädt testutils. Gegenüber 5.1.2 sind nur Härtungen dazugekommen. OSV meldet keine
+      Schwachstelle zu 5.1.3. Der Eintrag gilt nur, solange das Projekt `reportlab.lib.testutils` nicht lädt; Riegel prüft das
+      nicht selbst, danach bitte selbst suchen.
+    geprueft: "2026-12-12"
+    pruefer: PL Sicherheit (GuardDog 3.2.0 direkt auf das Wheel, Vergleich mit 5.1.2)
+  - id: FA5
+    oekosystem: pypi
+    paket: pillow
+    version: "13.0.0"
+    pruefsummen:
+      - {datei: pillow-13.0.0-cp311-cp311-macosx_10_10_x86_64.whl, sha256: "6f38f3f885a09cafc93fd667b1173a92f379e43785d635e7983c893f0da319fb"}
+    regeln:
+      - regel: threat-runtime-obfuscation-steganography
+        fundstellen: ["PIL/Image.py:3791"]
+    begruendung: >-
+      An der Stelle steht die Funktion Image.eval(image, *args). Sie wendet eine Funktion auf Bildpunkte an und führt keinen Text
+      aus. OSV meldet keine Schwachstelle zu 13.0.0.
+    geprueft: "2026-12-12"
+    pruefer: PL Sicherheit (GuardDog 3.2.0 direkt auf das Wheel cp313 macosx_11_0_arm64; eingetragen ist das Wheel, das GuardDog in Riegel lädt)

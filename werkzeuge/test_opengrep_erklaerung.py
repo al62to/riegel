@@ -39,6 +39,7 @@ LISTE = [
     "ios_biometric_bool", "android_kotlin_sql_raw_query", "android_kotlin_pending_intent_not_immutable",
     "android_pending_intent_not_immutable", "android_kotlin_webview", "webview_javascript_interface", "world_readable",
     "android_kotlin_world_readable", "regex_dos", "express_open_redirect2",
+    "riegel_python_yaml_unsicher",   # eigene Regel von Riegel (AP-SEC14h)
 ]
 
 MELDUNG = ("The application was found doing something\nthat might be risky in some cases. " + "Lorem ipsum dolor sit amet. " * 20

@@ -22,4 +22,5 @@ konfig/*.yaml
 konfig/lokal.yaml
 !konfig/beispiel-app.yaml
 !konfig/standard_einordnung.yaml
+!konfig/bekannte_fehlalarme.yaml
 !konfig/preise.yaml

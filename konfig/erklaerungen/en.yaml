@@ -61,6 +61,20 @@ arten:
       `if not ...: raise ValueError(...)` or a fitting exception; list the others so the owner can accept them on purpose.
       Show the changes, then run `werkzeuge/pruefen {projekt}`.
 
+  og_yaml:
+    treffer:
+      - {werkzeug: opengrep, regel: "(^|\\.)riegel_python_yaml_unsicher$"}
+    titel: YAML is loaded in an unsafe way
+    risiko: >-
+      The code loads YAML in a way that can also create Python objects from the text. If the text comes from outside, an
+      attacker may in the worst case run their own code. If the code only reads its own fixed files, the risk is low.
+    vorschlag: "Use `yaml.safe_load` (for several documents `yaml.safe_load_all`)."
+    aufwand: small
+    fix: >-
+      In the project `{repo}`, {orte}: Opengrep reports {regeln}. Replace the calls with `yaml.safe_load` or
+      `yaml.safe_load_all`. First check whether any of the files needs special Python tags (`!!python/…`) and name them.
+      Show the changes, then run `werkzeuge/pruefen {projekt}`.
+
   og_urlopen:
     treffer:
       - {werkzeug: opengrep, regel: "(^|\\.)python_urlopen_rule-urllib-urlopen$"}

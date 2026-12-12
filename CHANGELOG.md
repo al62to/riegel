@@ -11,8 +11,13 @@ Known false alarms now also work for single files, and a second run on the same 
 - A file in the checked project can never decide what Riegel accepts. Only Riegel's own list counts.
 - Two new entries: one line of the official CycloneDX schema 1.6.1 (the word "password" in a description), and PyYAML 6.0.3
   (it loads Python modules only for special tags). The PyYAML entry is meant for projects that use only `yaml.safe_load`.
-  Opengrep reports `yaml.load` with an unsafe loader separately. It does not report `yaml.full_load` and `yaml.unsafe_load`,
-  so please search for those yourself.
+  Unsafe YAML calls are reported separately, see the next point.
+- The list `konfig/bekannte_fehlalarme.yaml` is now really part of the public repository. In 0.2.4 and 0.2.5 it was left out by
+  mistake (`.gitignore`), so a downloaded Riegel knew no false alarms.
+- New rule for unsafe YAML calls in Python: Riegel now brings its own Opengrep rule (`plugins/ash/regeln/`). It reports
+  `yaml.full_load`, `yaml.unsafe_load`, and `yaml.load` or `yaml.load_all` without a loader or with `Loader`, `FullLoader` or
+  `UnsafeLoader` (severity medium). `yaml.safe_load` and `SafeLoader` are fine. The rule always runs together with the free rule
+  sets. If a free rule also reports the same line, both findings appear.
 - Two more entries for PDF and image packages: reportlab 5.1.3 (an `eval` in a test helper; the entry is meant only for projects
   that do not load `reportlab.lib.testutils`, please check that yourself) and pillow 13.0.0 (the function `Image.eval`, which
   changes pixels and does not run text).

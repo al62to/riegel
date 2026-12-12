@@ -47,6 +47,8 @@ commit; new rules for these languages will not come from there.
 One rule that Opengrep 2.1 cannot parse is left out when loading (a C# rule in patched-codes); a single unreadable rule would stop
 the whole Opengrep run. The files on disk stay unchanged.
 
+Riegel's own Opengrep rule for unsafe YAML calls (`plugins/ash/regeln/`) is part of this repository and under Riegel's license.
+
 No longer used:
 
 - **Semgrep registry rules** (`semgrep.dev`, *Semgrep Rules License v1.0*): they allow use only for your own internal business

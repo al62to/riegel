@@ -1,0 +1,40 @@
+# Copyright 2026 Ali Tonc. License: see LICENSE and LICENSE-ADDITIONAL.md
+# SPDX-License-Identifier: LicenseRef-Riegel
+#
+# Eigene Opengrep-Regel von Riegel (0.2.6): unsichere Aufrufe von PyYAML. Die freien Regelsätze melden yaml.full_load,
+# yaml.unsafe_load und yaml.load ohne Loader nicht. Erklärung auf Deutsch und Englisch: konfig/erklaerungen/ (Art og_yaml).
+rules:
+  - id: riegel_python_yaml_unsicher
+    languages: [python]
+    severity: WARNING
+    message: >-
+      This call loads YAML in a way that can create Python objects from the text. If the text comes from outside,
+      an attacker may run their own code. Use yaml.safe_load instead.
+    pattern-either:
+      - pattern: yaml.full_load(...)
+      - pattern: yaml.full_load_all(...)
+      - pattern: yaml.unsafe_load(...)
+      - pattern: yaml.unsafe_load_all(...)
+      - patterns:   # ohne Loader
+          - pattern-either:
+              - pattern: yaml.load(...)
+              - pattern: yaml.load_all(...)
+          - pattern-not: yaml.load(..., Loader=$L, ...)
+          - pattern-not: yaml.load_all(..., Loader=$L, ...)
+          - pattern-not: yaml.load($S, $L)
+          - pattern-not: yaml.load_all($S, $L)
+      - patterns:   # mit unsicherem Loader, als Name oder an zweiter Stelle
+          - pattern-either:
+              - pattern: yaml.load(..., Loader=$L, ...)
+              - pattern: yaml.load_all(..., Loader=$L, ...)
+              - pattern: yaml.load($S, $L)
+              - pattern: yaml.load_all($S, $L)
+          - metavariable-pattern:
+              metavariable: $L
+              pattern-either:
+                - pattern: yaml.Loader
+                - pattern: yaml.FullLoader
+                - pattern: yaml.UnsafeLoader
+                - pattern: yaml.CLoader
+                - pattern: yaml.CFullLoader
+                - pattern: yaml.CUnsafeLoader

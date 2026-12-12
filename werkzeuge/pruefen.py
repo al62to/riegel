@@ -687,7 +687,9 @@ def regelsaetze_laden(namen: list, ziel: Path) -> tuple[list, str]:
     ziel.mkdir(parents=True, exist_ok=True)
     try:
         liste = regelsaetze.liste_lesen(WERKZEUGE / "pruefsummen_alle.txt")
-        return regelsaetze.vorbereiten(WURZEL, ziel, liste, namen), ""
+        regeln = regelsaetze.vorbereiten(WURZEL, ziel, liste, namen)
+        regelsaetze.eigene_kopieren(ziel)   # AP-SEC14h: eigene Regeln laufen immer mit
+        return regeln, ""
     except (regelsaetze.RegelFehler, OSError) as e:
         shutil.rmtree(ziel, ignore_errors=True)
         return [], str(e)

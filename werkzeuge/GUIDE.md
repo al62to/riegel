@@ -18,7 +18,7 @@ and install as above. The full level (MobSF) needs Docker Desktop with WSL2; the
 
 Opengrep runs only with free rule sets, each fetched at a fixed commit and checked with a SHA-256 over its content before every run:
 patched-codes/semgrep-rules (MIT, Apache-2.0), MobSF/mobsfscan and ajinabraham/njsscan (LGPL-3.0).
-They are not shipped. The Semgrep rules are no longer used. Versions and links: `THIRD_PARTY.md`.
+They are not shipped. One rule of our own for unsafe YAML calls in Python (`plugins/ash/regeln/`) is shipped and always runs too. The Semgrep rules are no longer used. Versions and links: `THIRD_PARTY.md`.
 
 If your project calls an AI model, you can let the setup assistant find those places and suggest a profile of what the AI may do:
 

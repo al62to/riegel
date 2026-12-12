@@ -48,6 +48,10 @@ SAETZE = {
     },
 }
 ENDUNGEN = (".yml", ".yaml")
+# AP-SEC14h: eigene Regeln von Riegel, mitgeliefert. Sie laufen immer zusätzlich zu den freien Sätzen.
+EIGEN = "riegel"
+EIGENE_REGELN = Path(__file__).resolve().parent.parent / "plugins" / "ash" / "regeln"
+EIGENE_SCHWERE = {"ERROR": "hoch", "WARNING": "mittel", "INFO": "niedrig"}
 AUSLASSEN = {"test", "tests"}
 
 
@@ -165,6 +169,14 @@ def vorbereiten(wurzel: Path, ziel: Path, liste: list, namen: list | None = None
     return out
 
 
+def eigene_kopieren(ziel: Path, quelle: Path = EIGENE_REGELN) -> int:
+    """Kopiert die eigenen Regeldateien nach ziel/riegel/ und gibt die Zahl der Regeln zurück. RegelFehler, wenn keine da ist."""
+    n = sum(_kopieren(p, ziel / EIGEN / p.name, set())[0] for p in sorted(quelle.glob("*")) if p.suffix in ENDUNGEN)
+    if not n:
+        raise RegelFehler(f"eigene Regeln fehlen in {quelle}")
+    return n
+
+
 def _kopf(pfad: Path) -> str | None:
     """Commit aus .git/HEAD (ohne git aufzurufen); None, wenn es kein Git-Ordner ist."""
     head = pfad / ".git" / "HEAD"
@@ -226,7 +238,7 @@ def schwere_zuordnung_pruefen(daten: dict | None) -> dict:
 def stufen_index(ordner: Path) -> dict:
     """{Regelkennung: (Satz, Stufe)} aus den geladenen Regeldateien unter ordner/<satz>/ (Stufe = Feld severity)."""
     index: dict = {}
-    for name in SAETZE:
+    for name in (*SAETZE, EIGEN):
         wurzel = Path(ordner) / name
         if not wurzel.is_dir():
             continue
@@ -263,7 +275,7 @@ def schwere_fuer(regel: str, ash_schwere: str, index: dict, zuordnung: dict, dat
         for e in zuordnung.get("regeln") or []:
             if e["satz"] == satz and e["regel"] == kurz and (not e.get("datei") or any(datei_passt(m, datei) for m in e["datei"])):
                 return e["schwere"], "regel"
-        s = ((zuordnung.get("saetze") or {}).get(satz) or {}).get(stufe)
+        s = (EIGENE_SCHWERE if satz == EIGEN else (zuordnung.get("saetze") or {}).get(satz) or {}).get(stufe)
         if s:
             return s, "satz"
     return ASH_SCHWERE.get(str(ash_schwere or "").upper(), "mittel"), "ash"
