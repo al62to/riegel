@@ -362,8 +362,9 @@ class Belegt:
     Zeilenformat: <Projekt> | <Auftrag> | <Lauf> (Ende ca. HH:MM) | Start <JJJJ-MM-TT HH:MM> | PID <PID>
     """
 
-    def __init__(self, ordner: Path | None, name: str, auftrag: str, minuten: int):
+    def __init__(self, ordner: Path | None, name: str, auftrag: str, minuten: int, wer: str | None = None):
         self.ordner = ordner
+        self.wer = wer   # AP-SEC14e: Name des eigenen Eintrags (Option --wer), sonst zählt nur die PID-Kette
         self.name = name
         self.auftrag = auftrag
         self.minuten = minuten
@@ -403,9 +404,34 @@ class Belegt:
                         "start": s.group(1) if s else ""})
         return out
 
+    @staticmethod
+    def _eltern(pid: int) -> int | None:
+        """Elternprozess über `ps -o ppid=` (AP-SEC14e Teil B). Unbekannt: None."""
+        try:
+            r = subprocess.run(["ps", "-o", "ppid=", "-p", str(pid)], capture_output=True, text=True, timeout=5)
+            return int(r.stdout.strip()) if r.returncode == 0 and r.stdout.strip() else None
+        except (OSError, ValueError, subprocess.SubprocessError):
+            return None
+
+    def _vorfahren(self) -> set[int]:
+        """Eigene PID und alle Vorfahren (Elternkette bis PID 1)."""
+        kette, pid = set(), os.getpid()
+        while pid and pid > 1 and pid not in kette and len(kette) < 64:
+            kette.add(pid)
+            pid = self._eltern(pid)
+        return kette
+
+    def _eigen(self, e: dict, kette: set[int]) -> bool:
+        """AP-SEC14e Teil B: Eintrag der eigenen Sitzung (PID eigen oder Vorfahre; mit --wer muss auch der Name passen)."""
+        if e["pid"] is None or e["pid"] not in kette:
+            return False
+        return not self.wer or e["projekt"] == self.wer
+
     def _fremd_aktiv(self, pfad: Path):
+        kette = self._vorfahren()
         return [e for e in self._eintraege(pfad)
-                if e["zeile"] != self.zeile and (e["pid"] is None or self._lebt(e["pid"]))]
+                if e["zeile"] != self.zeile and not self._eigen(e, kette)
+                and (e["pid"] is None or self._lebt(e["pid"]))]
 
     def _neue_zeile(self, lauf: str) -> str:
         jetzt = dt.datetime.now()
@@ -2711,6 +2737,7 @@ def main(argv=None) -> int:
     ap.add_argument("--belegt-ordner", "--mac-ordner", dest="belegt_ordner", type=Path, default=None, metavar=H("ordner_meta"),
                     help=H("belegt_ordner"))
     ap.add_argument("--belegt-name", "--mac-name", dest="belegt_name", default=None, help=H("belegt_name"))
+    ap.add_argument("--wer", default=None, help=H("wer"))
     w = ap.add_argument_group(H("wege"))
     w.add_argument("--ordner", type=Path, metavar=H("pfad_meta"), help=H("ordner"))
     w.add_argument("--ausschluss", action="append", default=[], metavar=H("muster_meta"), help=H("ausschluss"))
@@ -2853,7 +2880,7 @@ def main(argv=None) -> int:
     lauf_name = a.lauf_name or T("bericht.lauf_name", datum=datum_anzeige(heute))
     lokal = lokale_einstellung()
     belegt = Belegt(belegt_ordner_waehlen(a.belegt_ordner, lokal), a.belegt_name or str(lokal.get("belegt_name") or BASIS.name),
-                    f"pruefen {a.projekt}", 60 if "app" in teile_lauf else 30)
+                    f"pruefen {a.projekt}", 60 if "app" in teile_lauf else 30, wer=a.wer)
     belegt.belegen()
     tmp_konfig = Path(tempfile.mkdtemp(prefix="pruefen_ash_"))  # außerhalb jedes git-Ordners
     try:

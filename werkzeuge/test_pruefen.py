@@ -479,6 +479,69 @@ class BelegtZettel(unittest.TestCase):
         self.assertEqual((self.tmp / "mac_belegt.txt").read_text(), "")
 
 
+
+class BelegtEigeneSitzung(unittest.TestCase):
+    """AP-SEC14e Teil B: Eintrag eines Vorfahren gilt als eigen. Nur erfundene PIDs, nie der echte Zettel."""
+
+    EIGEN, VATER, OPA, FREMD, TOT = 50001, 50002, 50003, 60001, 70001
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="riegel_test_"))
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+        alt = pruefen.meldung, pruefen.time.sleep, pruefen.os.getpid, pruefen.Belegt.__dict__["_eltern"], pruefen.Belegt.__dict__["_lebt"]
+        self.addCleanup(self._zurueck, alt)
+        pruefen.meldung = lambda m: None
+        pruefen.time.sleep = lambda s: None
+        pruefen.os.getpid = lambda: self.EIGEN
+        kette = {self.EIGEN: self.VATER, self.VATER: self.OPA, self.OPA: 1, self.FREMD: 1}
+        pruefen.Belegt._eltern = staticmethod(lambda pid: kette.get(pid))
+        pruefen.Belegt._lebt = staticmethod(lambda pid: pid != self.TOT)
+        (self.tmp / "mac_warteliste.txt").write_text("")
+
+    @staticmethod
+    def _zurueck(alt):
+        pruefen.meldung, pruefen.time.sleep, pruefen.os.getpid, pruefen.Belegt._eltern, pruefen.Belegt._lebt = alt
+
+    def _zettel(self, pid, projekt="demo"):
+        z = f"{projekt} | AP-X | Lauf (Ende ca. 23:59) | Start 2000-01-01 00:00 | PID {pid}"
+        (self.tmp / "mac_belegt.txt").write_text(z + "\n")
+        return z
+
+    def test_vorfahre_ist_eigen(self):
+        z = self._zettel(self.OPA)
+        b = pruefen.Belegt(self.tmp, "demo", "pruefen x", 30)
+        b.belegen()
+        zeilen = (self.tmp / "mac_belegt.txt").read_text().splitlines()
+        self.assertEqual(zeilen[0], z)                                    # fremder Eintrag bleibt stehen
+        self.assertEqual(len(zeilen), 2)
+        self.assertEqual((self.tmp / "mac_warteliste.txt").read_text(), "")   # keine Warteliste
+        b.freigeben()
+        self.assertEqual((self.tmp / "mac_belegt.txt").read_text().splitlines(), [z])
+
+    def test_vorfahre_mit_wer(self):
+        self._zettel(self.VATER, "demo")
+        pruefen.Belegt(self.tmp, "demo", "pruefen x", 30, wer="demo").belegen()
+        self._zettel(self.VATER, "anders")
+        with self.assertRaises(SystemExit):
+            pruefen.Belegt(self.tmp, "demo", "pruefen x", 30, wer="demo").belegen()
+        self.assertEqual(len((self.tmp / "mac_warteliste.txt").read_text().splitlines()), 1)
+
+    def test_nicht_verwandt_lebt(self):
+        z = self._zettel(self.FREMD)
+        with self.assertRaises(SystemExit):
+            pruefen.Belegt(self.tmp, "demo", "pruefen x", 30).belegen()
+        self.assertEqual((self.tmp / "mac_belegt.txt").read_text().splitlines(), [z])
+        self.assertEqual(len((self.tmp / "mac_warteliste.txt").read_text().splitlines()), 1)
+
+    def test_toter_prozess(self):
+        self._zettel(self.TOT)
+        b = pruefen.Belegt(self.tmp, "demo", "pruefen x", 30)
+        b.belegen()
+        self.assertEqual(len((self.tmp / "mac_belegt.txt").read_text().splitlines()), 2)
+        self.assertEqual((self.tmp / "mac_warteliste.txt").read_text(), "")
+        b.freigeben()
+
+
 def osv_fund(**kw):
     f = fund(repo="demo", werkzeug="osv-scanner", regel="OSV-2000-1", datei="proben/beispiele/requirements.txt", zeile=None,
              schwere="mittel", paket="erfunden-paket", version="1.0", festgelegt=True)

@@ -24,6 +24,15 @@ Riegel says why a tool failed, no longer fails on packages it cannot look up, an
   names the medium and low ones, and it also names open notes (singular and plural, German and English).
 - The same repo written with capital letters or not (`Demo` and `demo`) is now one repo. Two findings that only differ in
   that spelling are merged when the list is loaded: the older ID stays, the newer one says "merged with ...". Nothing is deleted.
+- Tests leave no `__pycache__` behind: `werkzeuge/alle_tests.sh` now runs Python without writing bytecode. At the end it
+  deletes only the `__pycache__` folders that appeared during the run. Folders that were there before stay.
+- Shared computer: an entry in the busy note counts as your own if its process ID is Riegel's own or that of a parent
+  process (for example the session that started Riegel). Then the computer counts as free for this run, Riegel does not
+  add a waiting line, and it leaves that entry alone. With the new option `--wer`, the name must match too. Entries of
+  other processes work as before.
+- Release check (maintainers only): commits that exist only in a branch that GitHub or a bot created on GitHub (such as a
+  Dependabot branch) and in no local branch or tag no longer block a release. They show up as a note "foreign remote
+  branch ..., will not be pushed". The content check still covers all branches, so a secret or a blocked path there still blocks.
 
 ## 0.2.4 (December 2026)
 

@@ -1842,6 +1842,7 @@ texte:
     plakette: create an optional badge after the run (SVG, PNG, text) in berichte/<projekt>/plakette/; not when "incomplete"
     belegt_ordner: 'only for a shared computer: folder with mac_belegt.txt and mac_warteliste.txt (default: off; permanently via belegt_ordner in konfig/lokal.yaml, see GUIDE "Shared computer")'
     belegt_name: "name in the busy note line (default: name of the Riegel folder)"
+    wer: "name of your own entry in the busy note: an entry with this process chain and this name counts as yours, not as busy"
     ordner_meta: FOLDER
     wege: 'Three ways in (AP-SEC7a): without --ordner, --git and --website/--app the settings file applies'
     ordner: 'check a local folder (it is copied; in a Git repo only what Git knows or does not ignore; large generated folders stay out; Riegel stops above 2 GB or 100,000 files)'

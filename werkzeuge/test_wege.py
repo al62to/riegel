@@ -306,5 +306,23 @@ class AuslassenEchterWeg(unittest.TestCase):
         self.assertIn(GRUND_AUSLASSEN, md)
 
 
+
+class TestsOhnePycache(unittest.TestCase):
+    """AP-SEC14e Teil A: alle_tests.sh schreibt keinen Bytecode und loescht nur neu entstandene __pycache__-Ordner."""
+
+    def test_skript(self):
+        text = (Path(__file__).resolve().parent / "alle_tests.sh").read_text(encoding="utf-8")
+        self.assertIn("export PYTHONDONTWRITEBYTECODE", text)
+        aufrufe = [z for z in text.splitlines() if '"$PY" -I' in z]
+        self.assertTrue(aufrufe)
+        for z in aufrufe:
+            self.assertNotIn('"$PY" -I ', z.replace('"$PY" -I -B ', ""), z)   # -I ignoriert PYTHON*-Variablen, darum -B
+        self.assertIn("PYC_VORHER", text)
+        self.assertIn("PYC_NEU", text)
+
+    def test_dieser_lauf_schreibt_keinen_bytecode(self):
+        self.assertTrue(sys.dont_write_bytecode)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

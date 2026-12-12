@@ -1848,6 +1848,7 @@ texte:
     plakette: nach dem Lauf eine freiwillige Plakette erzeugen (SVG, PNG, Text) in berichte/<projekt>/plakette/; nicht bei „unvollständig“
     belegt_ordner: 'nur für einen gemeinsam genutzten Rechner: Ordner mit mac_belegt.txt und mac_warteliste.txt (Standard: aus; dauerhaft über belegt_ordner in konfig/lokal.yaml, siehe ANLEITUNG „Gemeinsamer Rechner“)'
     belegt_name: "Name in der Belegt-Zeile (Standard: Name des Riegel-Ordners)"
+    wer: "Name des eigenen Eintrags im Belegt-Zettel: ein Eintrag mit dieser PID-Kette und diesem Namen gilt als eigen, nicht als belegt"
     ordner_meta: ORDNER
     wege: 'Drei Wege hinein (AP-SEC7a): ohne --ordner, --git und --website/--app gilt die Einstellungsdatei'
     ordner: 'lokalen Ordner prüfen (wird kopiert; im Git-Repo nur, was Git kennt oder nicht ignoriert; große erzeugte Ordner bleiben draußen; über 2 GB oder 100.000 Dateien hält Riegel an)'
