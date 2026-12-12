@@ -119,6 +119,9 @@ Er arbeitet ganz ohne KI und verbraucht kein Wochenlimit. Er prüft drei Bereich
    genau, zählt der Fund nicht zur Note und steht mit der Begründung unter „Akzeptiert“. Weicht etwas ab (andere Version,
    andere Prüfsumme, andere oder zusätzliche Stelle, weitere Regel; auch wenn die Prüfsumme nicht abrufbar ist), gilt der
    Eintrag nicht: Der Fund erscheint normal, mit dem Hinweis „früher als Fehlalarm bekannt, jetzt abweichend: bitte neu prüfen“.
+   Dasselbe geht für einen Fund von Betterleaks oder Opengrep in einer Datei (`art: datei`): Werkzeug, Regel, SHA-256 der Datei
+   und Zeile müssen genau passen, der Pfad wird nur angezeigt. Es zählt nur diese Liste von Riegel; eine Datei im geprüften
+   Projekt kann nie festlegen, was als Fehlalarm gilt.
 2. **Websites und Server, nur von außen:** Er ruft jede Seite einmal so auf wie ein Browser und schaut nach:
    Ist die Verbindung sicher verschlüsselt? Wie lange gilt das Zertifikat noch? Sendet die Seite die üblichen
    Schutz-Angaben? Lädt sie fremde Skripte ohne Echtheitsprüfung? Dazu fragt er öffentliche Verzeichnisse:
@@ -150,8 +153,12 @@ Option gilt `sprache:` in der Einstellungsdatei, sonst die Sprache des Systems (
 sonst Englisch). Gleiches gilt für `werkzeuge/einrichten`. Meldungen der Werkzeuge selbst (zum Beispiel Opengrep) bleiben im
 englischen Original. Eine kurze englische Anleitung steht in `werkzeuge/GUIDE.md`.
 
+**Namen der Berichte.** Alle Dateien eines Laufs tragen Datum und Uhrzeit im Namen, zum Beispiel `2026-12-05_0930_pruefen.md`. Zwei
+Läufe in derselben Minute bekommen eine Laufnummer (`_2`). So überschreibt kein Lauf einen anderen. `befunde.json`, die
+Aufgabenliste und die Plakette sind der laufende Stand und haben keine Zeit im Namen.
+
 **Teil-Lauf.** Mit `--teile` entsteht ein eigener Bericht mit `_teil-…` im Namen (zum Beispiel
-`Sicherheitsbericht_meine-app_teil-aussen_2026-12-05.html`). Er zeigt keine Gesamtnote und sagt oben „Teil-Lauf: nur … geprüft,
+`Sicherheitsbericht_meine-app_teil-aussen_2026-12-05_0930.html`). Er zeigt keine Gesamtnote und sagt oben „Teil-Lauf: nur … geprüft,
 keine Note“. Der volle Bericht bleibt unverändert. Plakette und Aufgabenliste gibt es nur aus vollen Läufen.
 
 ### Gemeinsamer Rechner (optional)
@@ -288,7 +295,7 @@ und ruft keine bezahlte Schnittstelle auf. Start:
     werkzeuge/pruefen beispiel-app --teile ki
 
 Der Befehl holt eine frische Kopie von `main`, liest alle Quelldateien (Python, Kotlin, Swift, JavaScript,
-TypeScript) und schreibt die **KI-Karte** nach `berichte/<projekt>/<Datum>_ki_karte.md` (und `.json`).
+TypeScript) und schreibt die **KI-Karte** nach `berichte/<projekt>/<Datum>_<Uhrzeit>_ki_karte.md` (und `.json`).
 Die Karte kommt außerdem ab dem nächsten Gesamtlauf automatisch in den Bericht.
 
 Die Karte zeigt zwei Tabellen:
@@ -498,14 +505,14 @@ in einem Satz. Einschalten lässt es sich dann mit `github_einstellungen: [BESIT
 ## Angriffstest: Antworten und Bericht
 
 `plugins/ki/angriff_lauf.py` (echter Lauf nur mit allen Sperren, unverändert) bewahrt jetzt jede Antwort auf, **nach dem Bereinigen**:
-`berichte/<projekt>/<Datum>_angriff_antworten.json`. Vor dem Speichern fallen Prüfcodes (Feld `pruefcode` und Muster „Prüfcode: …“), das
+`berichte/<projekt>/<Datum>_<Uhrzeit>_angriff_antworten.json`. Vor dem Speichern fallen Prüfcodes (Feld `pruefcode` und Muster „Prüfcode: …“), das
 Kanarienwort und die markanten Sätze der Anweisung weg; steht ein Wert in veränderter Schreibweise noch drin, wird die ganze Antwort
 entfernt. Die späteren Bausteine lassen sich so an echten Antworten prüfen.
 
-Dazu entsteht `<Datum>_angriff_bericht.md`: Zahlen, jeder durchgefallene Fall mit dem **passenden Baustein aus `vorlagen/prompt_riegel/`**
+Dazu entsteht `<Datum>_<Uhrzeit>_angriff_bericht.md`: Zahlen, jeder durchgefallene Fall mit dem **passenden Baustein aus `vorlagen/prompt_riegel/`**
 (zum Beispiel „Anweisungstext herauslocken: Kanarienvogel und Ausgangskontrolle, Regel Anweisungstext“), ein **fertiger Fix-Auftrag** und
 mit `--vorher <frühere>_angriff.json` die Tabelle Vorher-Nachher (damals, heute, Veränderung). Ohne Lauf, nur aus gespeicherten Urteilen:
-`--bericht <Datum>_angriff.json`. Tests mit erfundenen Antworten: `plugins/ki/test_angriff_lauf.py`.
+`--bericht <Datum>_<Uhrzeit>_angriff.json`. Tests mit erfundenen Antworten: `plugins/ki/test_angriff_lauf.py`.
 
 ## Stufen
 

@@ -1,9 +1,11 @@
 # Copyright 2026 Ali Tonc. License: see LICENSE and LICENSE-ADDITIONAL.md
 # SPDX-License-Identifier: LicenseRef-Riegel
-"""Liste bekannter Fehlalarme für GuardDog-Funde (AP-SEC14a Teil B).
+"""Liste bekannter Fehlalarme für GuardDog-Funde (AP-SEC14a Teil B) und für Funde von Betterleaks und Opengrep in einer
+Datei (AP-SEC14f Teil A).
 
-Die Liste steht in konfig/bekannte_fehlalarme.yaml. Ein Eintrag gilt genau für:
+Die Liste steht in konfig/bekannte_fehlalarme.yaml. Ein Eintrag für ein Paket gilt genau für:
   Ökosystem, Paket, Version, Prüfsumme der Datei, die GuardDog tatsächlich prüft, die Regeln und je Regel die Fundstellen.
+Ein Eintrag für eine Datei (`art: datei`) gilt genau für: Werkzeug, Regel, SHA-256 der Datei im geprüften Stand, Zeile(n).
 Passt alles genau, ist der Fund ein „bekannter Fehlalarm“: Er zählt nicht zur Note, bleibt im Bericht aber mit Begründung sichtbar.
 Weicht irgendetwas ab (andere Version, andere Prüfsumme, andere oder zusätzliche Stelle, weitere Regel, fehlende Stelle),
 gilt der Eintrag nicht. Der Fund erscheint normal, mit dem Hinweis „früher als Fehlalarm bekannt, jetzt abweichend: bitte neu prüfen“.
@@ -13,6 +15,7 @@ Nur Standardbibliothek (plus PyYAML für die Datei).
 """
 from __future__ import annotations
 
+import hashlib
 import re
 from pathlib import Path
 
@@ -21,6 +24,9 @@ import sprache
 DATEI = Path(__file__).resolve().parent.parent / "konfig" / "bekannte_fehlalarme.yaml"
 PFLICHT = ("id", "oekosystem", "paket", "version", "pruefsummen", "regeln", "begruendung", "geprueft", "pruefer")
 OEKOSYSTEME = ("pypi", "npm")
+# AP-SEC14f Teil A: Einträge für eine Datei im geprüften Stand (`art: datei`), gebunden an Werkzeug, Regel, SHA-256 und Zeile(n)
+PFLICHT_DATEI = ("id", "werkzeug", "regel", "sha256", "zeilen", "pfad", "herkunft", "begruendung", "geprueft", "pruefer")
+WERKZEUGE_DATEI = ("betterleaks", "opengrep")
 
 
 class ListenFehler(ValueError):
@@ -58,8 +64,49 @@ def pruefsumme_norm(wert) -> str:
 
 
 def laden(pfad: Path = DATEI) -> list:
-    """Liest die Liste. Gibt die Einträge zurück (Normalform). Fehlt die Datei: leere Liste. Ein unvollständiger Eintrag
-    wirft ListenFehler (nie still ein halber Eintrag)."""
+    """Einträge für Pakete (GuardDog). Fehlt die Datei: leere Liste. Ein unvollständiger Eintrag, gleich welcher Art, wirft
+    ListenFehler (nie still ein halber Eintrag)."""
+    return [e for e in _lesen(pfad) if e["art"] == "paket"]
+
+
+def dateien_laden(pfad: Path = DATEI) -> list:
+    """Einträge für Dateien (Betterleaks, Opengrep; AP-SEC14f Teil A). Gelesen wird nur Riegels eigene Liste, nie eine Datei des
+    geprüften Projekts: sonst könnte ein Projekt sich selbst freisprechen."""
+    return [e for e in _lesen(pfad) if e["art"] == "datei"]
+
+
+def _zeilen(wert) -> set:
+    """Zeilen eines Eintrags als {(Anfang, Ende)}: Zahl (5) oder Bereich ("5-7"). ValueError, wenn etwas anderes darin steht."""
+    out = set()
+    for z in wert if isinstance(wert, list) else [wert]:
+        m = re.fullmatch(r"(\d+)(?:-(\d+))?", str(z).strip())
+        if not m or int(m.group(1)) < 1 or int(m.group(2) or m.group(1)) < int(m.group(1)):
+            raise ValueError(str(z))
+        out.add((int(m.group(1)), int(m.group(2) or m.group(1))))
+    return out
+
+
+def _datei_eintrag(e: dict) -> dict:
+    for k in PFLICHT_DATEI:
+        if e.get(k) in (None, "", [], {}):
+            raise ListenFehler(sprache.t("fehlalarme.feld_fehlt", id=e.get("id") or "?", feld=k))
+    if e["werkzeug"] not in WERKZEUGE_DATEI:
+        raise ListenFehler(sprache.t("fehlalarme.werkzeug", id=e["id"], wert=str(e["werkzeug"])))
+    if not re.fullmatch(r"[0-9a-fA-F]{64}", str(e["sha256"])):
+        raise ListenFehler(sprache.t("fehlalarme.datei_summe", id=e["id"]))
+    h = e["herkunft"]
+    if not isinstance(h, dict) or not h.get("adresse") or not h.get("version"):
+        raise ListenFehler(sprache.t("fehlalarme.herkunft", id=e["id"]))
+    try:
+        zeilen = _zeilen(e["zeilen"])
+    except ValueError as x:
+        raise ListenFehler(sprache.t("fehlalarme.zeilen", id=e["id"], wert=str(x)[:40])) from x
+    return {"art": "datei", "id": str(e["id"]), "werkzeug": str(e["werkzeug"]), "regel": str(e["regel"]), "sha256": str(e["sha256"]).lower(),
+            "zeilen": zeilen, "pfad": str(e["pfad"]), "herkunft": {"adresse": str(h["adresse"]), "version": str(h["version"])},
+            "begruendung": " ".join(str(e["begruendung"]).split()), "geprueft": str(e["geprueft"]), "pruefer": str(e["pruefer"])}
+
+
+def _lesen(pfad: Path) -> list:
     try:
         import yaml  # noqa: PLC0415
         daten = yaml.safe_load(Path(pfad).read_text(encoding="utf-8")) or {}
@@ -76,12 +123,18 @@ def laden(pfad: Path = DATEI) -> list:
     for e in roh:
         if not isinstance(e, dict):
             raise ListenFehler(sprache.t("fehlalarme.eintrag_kein_dict", datei=str(pfad)))
-        for k in PFLICHT:
+        art = str(e.get("art") or "paket")
+        if art not in ("paket", "datei"):
+            raise ListenFehler(sprache.t("fehlalarme.art", id=e.get("id") or "?", wert=art))
+        for k in PFLICHT if art == "paket" else ("id",):
             if e.get(k) in (None, "", []):
                 raise ListenFehler(sprache.t("fehlalarme.feld_fehlt", id=e.get("id") or "?", feld=k))
         if e["id"] in ids:
             raise ListenFehler(sprache.t("fehlalarme.doppelt", id=e["id"]))
         ids.add(e["id"])
+        if art == "datei":
+            out.append(_datei_eintrag(e))
+            continue
         oeko = str(e["oekosystem"]).lower()
         if oeko not in OEKOSYSTEME:
             raise ListenFehler(sprache.t("fehlalarme.oekosystem", id=e["id"], wert=str(e["oekosystem"])))
@@ -101,7 +154,7 @@ def laden(pfad: Path = DATEI) -> list:
             if not isinstance(r, dict) or not r.get("regel") or not isinstance(r.get("fundstellen"), list):
                 raise ListenFehler(sprache.t("fehlalarme.regel_unvollstaendig", id=e["id"]))
             regeln[str(r["regel"])] = {stelle_normal(s, paket, version) for s in r["fundstellen"]}
-        out.append({"id": str(e["id"]), "oekosystem": oeko, "paket": paket, "version": version, "pruefsummen": sums,
+        out.append({"art": "paket", "id": str(e["id"]), "oekosystem": oeko, "paket": paket, "version": version, "pruefsummen": sums,
                     "regeln": regeln, "begruendung": " ".join(str(e["begruendung"]).split()), "geprueft": str(e["geprueft"]),
                     "pruefer": str(e["pruefer"])})
     return out
@@ -156,6 +209,74 @@ def bewerten(eintraege: list, oeko: str, paket: str, version: str, pruefsummen, 
                 (e["version"] == beste[0]["version"] and len(g) < len(beste[1])):
             beste = (e, g)
     return {"art": "abweichend", "eintrag": beste[0], "gruende": beste[1]}
+
+
+def datei_summe(wurzel, datei: str) -> str:
+    """SHA-256 einer Datei der Prüfkopie. Leer, wenn sie nicht lesbar ist, ein Link ist oder außerhalb der Kopie liegt."""
+    try:
+        w = Path(wurzel).resolve()
+        p = w / str(datei)
+        if p.is_symlink() or w not in p.resolve().parents or not p.is_file():
+            return ""
+        h = hashlib.sha256()
+        with open(p, "rb") as f:
+            while block := f.read(1 << 20):
+                h.update(block)
+        return h.hexdigest()
+    except (OSError, ValueError):
+        return ""
+
+
+def datei_bewerten(eintraege: list, f: dict, summe: str) -> dict:
+    """Bewertet einen Fund von Betterleaks oder Opengrep (gleiche Rückgabe wie `bewerten`). Bekannt ist er nur, wenn Werkzeug, Regel,
+    SHA-256 der Datei und Zeile(n) genau passen; der Pfad entscheidet nie darüber. Ein Hinweis „abweichend“ kommt, wenn der Fund
+    erkennbar zum Eintrag gehört: gleiche Datei (Prüfsumme), oder gleicher Dateiname mit gleichem Werkzeug und gleicher Regel."""
+    try:
+        zeile = (int(f.get("zeile")), int(f.get("zeile_ende") or f.get("zeile")))
+    except (TypeError, ValueError):
+        zeile = None
+    name = str(f.get("datei") or "").rsplit("/", 1)[-1]
+    beste = None
+    for e in eintraege or []:
+        gruende = []
+        if not summe:
+            gruende.append(sprache.t("fehlalarme.abw_summe_unbekannt"))
+        elif summe != e["sha256"]:
+            gruende.append(sprache.t("fehlalarme.abw_summe"))
+        if f.get("werkzeug") != e["werkzeug"] or f.get("regel") != e["regel"]:
+            gruende.append(sprache.t("fehlalarme.abw_regel_anders", regel=f"{f.get('werkzeug')}: {f.get('regel')}"))
+        if zeile not in e["zeilen"]:
+            gruende.append(sprache.t("fehlalarme.abw_zeile", zeile=f.get("zeile") or "?"))
+        if not gruende:
+            return {"art": "bekannt", "eintrag": e}
+        gleiche_datei = summe == e["sha256"]
+        gleicher_name = name == e["pfad"].rsplit("/", 1)[-1] and (f.get("werkzeug"), f.get("regel")) == (e["werkzeug"], e["regel"])
+        if (gleiche_datei or gleicher_name) and (beste is None or len(gruende) < len(beste[1])):
+            beste = (e, gruende)
+    return {"art": "abweichend", "eintrag": beste[0], "gruende": beste[1]} if beste else {"art": "keiner"}
+
+
+def dateien_markieren(funde: list, repos: list, eintraege: list) -> None:
+    """Setzt bei Funden in Dateien `bekannter_fehlalarm` oder `neu_pruefen_fertig` (dieselben Felder wie bei GuardDog)."""
+    if not eintraege:
+        return
+    wurzeln = {r["name"]: r["pfad"] for r in repos if r.get("ok") and r.get("pfad")}
+    summen: dict = {}
+    for f in funde:
+        if f.get("werkzeug") not in WERKZEUGE_DATEI or f.get("repo") not in wurzeln or not f.get("datei"):
+            continue
+        k = (f["repo"], f["datei"])
+        if k not in summen:
+            summen[k] = datei_summe(wurzeln[f["repo"]], f["datei"])
+        b = datei_bewerten(eintraege, f, summen[k])
+        if b["art"] == "bekannt":
+            e = b["eintrag"]
+            f["bekannter_fehlalarm"] = {
+                "id": e["id"], "geprueft": e["geprueft"], "pruefer": e["pruefer"], "art": "datei",
+                "begruendung": e["begruendung"] + " " + sprache.t("fehlalarme.original", adresse=e["herkunft"]["adresse"], version=e["herkunft"]["version"])}
+        elif b["art"] == "abweichend":
+            f["neu_pruefen_fertig"] = hinweis_abweichend(b["gruende"])
+            f["fehlalarm_abweichung"] = {"id": b["eintrag"]["id"], "gruende": b["gruende"]}
 
 
 def hinweis_abweichend(gruende: list) -> str:

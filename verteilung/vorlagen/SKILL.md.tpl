@@ -99,7 +99,7 @@ touch any domain. The check is passive: normal page request, TLS handshake, DNS,
 ## Step 5: Tell the user the result
 
 The last lines look like `Done. Grade B (basic level) …` (German: `Fertig. Note B (Grundstufe) …`) followed by the paths of the report files.
-Read `@@VAR@@_DIR/berichte/my-app/<date>_pruefen.md` (the summary) and tell the user, in their language:
+Read `@@VAR@@_DIR/berichte/my-app/<date>_<time>_pruefen.md` (the summary; if there are several, the newest) and tell the user, in their language:
 
 1. **The grade (A best to E worst) and the level**: "basic level" / "Grundstufe" (no Docker, light app check) or "full level" / "volle Stufe".
    If the basic level ran, say in one sentence what was not checked and how to get the full check (install Docker).

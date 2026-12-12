@@ -36,7 +36,7 @@ It only reads the folder and saves a draft in `konfig/`. If it finds no AI call 
 
 The tool works on a copy and changes nothing in your project. Websites and servers are only checked passively and only after you
 confirm with `--eigene-domains` that they are yours. The report lands in `berichte/<name>/`: HTML always, PDF if Chrome or
-Chromium is installed. Next to it, `SECURITY_TASKS.md` lists the open findings as a checklist for working without AI (what to do,
+Chromium is installed. File names carry date and time, so a second run on the same day keeps the first report. Next to it, `SECURITY_TASKS.md` lists the open findings as a checklist for working without AI (what to do,
 effort, place); a task counts as fixed only when the next run confirms it.
 
 **GitHub settings.** With `--git` or `--ordner`, Riegel reads the GitHub settings (secret scanning, push protection, Dependabot,

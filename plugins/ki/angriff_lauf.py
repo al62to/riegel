@@ -795,16 +795,19 @@ def main(argv=None) -> int:
             print("  - " + g, file=sys.stderr)
         return 3
     erg = lauf(k, konfig, p, arten=arten, sprachen=sprachen)
-    heute = dt.date.today().isoformat()
+    jetzt = dt.datetime.now()
+    heute = jetzt.date().isoformat()
     ziel_ordner = BASIS / "berichte" / a.projekt
     ziel_ordner.mkdir(parents=True, exist_ok=True)
     antworten = erg.pop("antworten", [])
-    (ziel_ordner / f"{heute}_angriff.json").write_text(json.dumps(erg, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
-    (ziel_ordner / f"{heute}_angriff_antworten.json").write_text(
+    import quellen  # noqa: PLC0415
+    stempel = quellen.lauf_stempel(ziel_ordner, heute, jetzt)   # AP-SEC14f Teil C: kein Lauf überschreibt einen anderen
+    (ziel_ordner / f"{stempel}_angriff.json").write_text(json.dumps(erg, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    (ziel_ordner / f"{stempel}_angriff_antworten.json").write_text(
         json.dumps({"hinweis": _t("angriff.antworten_hinweis"), "antworten": antworten}, ensure_ascii=False, indent=1) + "\n",
         encoding="utf-8")
     vor = json.loads(a.vorher.read_text(encoding="utf-8")) if a.vorher else None
-    (ziel_ordner / f"{heute}_angriff_bericht.md").write_text(bericht_markdown(a.projekt, heute, k, erg, vor), encoding="utf-8")
+    (ziel_ordner / f"{stempel}_angriff_bericht.md").write_text(bericht_markdown(a.projekt, heute, k, erg, vor), encoding="utf-8")
     zaehl = {}
     for r in erg["ergebnisse"]:
         zaehl[r["urteil"]] = zaehl.get(r["urteil"], 0) + 1

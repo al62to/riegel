@@ -235,7 +235,7 @@ class TeilLauf(Deutsch):
         out = self.lauf("--plakette")
         self.assertIn("Note für die Website: C, Code nicht geprüft", out)   # AP-SEC12b F4: nur Website, keine Gesamtnote
         voll = {p.name: p.read_bytes() for p in b.iterdir() if p.is_file() and p.name != "befunde.json"}
-        self.assertIn("2000-01-02_pruefen.md", voll)
+        self.assertEqual(len([n for n in voll if re.fullmatch(r"2000-01-02_\d{4}_pruefen\.md", n)]), 1, sorted(voll))   # AP-SEC14f Teil C
         self.assertTrue((b / "plakette" / "plakette.svg").exists())
         shutil.rmtree(b / "plakette")
         out = self.lauf("--teile", "github", "--plakette")
@@ -245,15 +245,58 @@ class TeilLauf(Deutsch):
         self.assertFalse((b / "plakette").exists())
         for name, inhalt in voll.items():                       # voller Bericht unverändert
             self.assertEqual((b / name).read_bytes(), inhalt, name)
-        md = (b / "2000-01-02_teil-github_pruefen.md").read_text()
+        md = next(b.glob("2000-01-02_*_teil-github_pruefen.md")).read_text()
         self.assertIn("Teil-Lauf: nur GitHub geprüft, keine Note.", md.splitlines()[2])
         self.assertNotRegex(md.splitlines()[2], r"Note [A-E]")
-        html = (b / "Sicherheitsbericht_Probeteillauf_teil-github_2000-01-02.html").read_text()
+        html = next(b.glob("Sicherheitsbericht_*_teil-github_2000-01-02_*.html")).read_text()
         self.assertIn('class="buchst">–<', html)
         self.assertIn("unvoll teillauf", html)
-        daten = json.loads((b / "bericht_daten_2000-01-02_teil-github_pruefen.json").read_text())
+        daten = json.loads(next(b.glob("bericht_daten_2000-01-02_*_teil-github_pruefen.json")).read_text())
         self.assertEqual(daten["teil_lauf"]["teile"], ["github"])
         self.assertTrue(json.loads((b / "befunde.json").read_text())["letzter_lauf"]["teil_lauf"])
+
+    def test_zwei_laeufe_am_selben_tag_ueberschreiben_nichts(self):
+        """AP-SEC14f Teil C: zwei Läufe, zwei Dateisätze; alte Dateien ohne Uhrzeit bleiben unverändert."""
+        b = pruefen.BASIS / "berichte" / self.NAME
+        b.mkdir(parents=True, exist_ok=True)
+        alt = b / "2000-01-02_pruefen.md"
+        alt.write_text("alter Bericht ohne Uhrzeit (erfunden)", encoding="utf-8")
+        dauernd = {"befunde.json", "SICHERHEIT_AUFGABEN.md"}   # laufender Stand, bewusst ohne Zeit im Namen
+        saetze, vorher = [], {alt.name: alt.read_bytes()}
+        for _ in range(2):
+            self.lauf()
+            jetzt = {p.name: p.read_bytes() for p in b.iterdir() if p.is_file() and p.name not in dauernd}
+            for name, inhalt in vorher.items():
+                self.assertEqual(jetzt[name], inhalt, name)
+            saetze.append(sorted(set(jetzt) - set(vorher)))
+            vorher = jetzt
+        self.assertEqual(len(saetze[0]), 4, saetze)   # Markdown, Weitergabe, HTML, Berichtsdaten (ohne PDF und KI)
+        self.assertEqual(len(saetze[1]), 4, saetze)
+        for satz in saetze:
+            stempel = {re.search(r"2000-01-02_\d{4}(?:_\d+)?(?=[_.])", n).group(0) for n in satz}
+            self.assertEqual(len(stempel), 1, satz)
+        self.assertTrue((b / "befunde.json").exists())
+
+
+class LaufStempel(unittest.TestCase):
+    """AP-SEC14f Teil C: Datum und Uhrzeit im Namen, Laufnummer in derselben Minute."""
+
+    def test_stempel_und_laufnummer(self):
+        import datetime as dt
+        t = Path(tempfile.mkdtemp(prefix="riegel_test_stempel_"))
+        try:
+            zeit = dt.datetime(2000, 1, 2, 1, 54)
+            s = lambda: quellen.lauf_stempel(t, "2000-01-02", zeit)  # noqa: E731
+            (t / "2000-01-02_pruefen.md").write_text("alt")
+            self.assertEqual(s(), "2000-01-02_0154")
+            self.assertEqual(quellen.lauf_stempel(t / "gibt-es-nicht", "2000-01-02", zeit), "2000-01-02_0154")
+            (t / "Sicherheitsbericht_Probe_2000-01-02_0154.pdf").write_text("1")
+            self.assertEqual(s(), "2000-01-02_0154_2")
+            (t / "bericht_daten_2000-01-02_0154_2_teil-code_pruefen.json").write_text("2")
+            self.assertEqual(s(), "2000-01-02_0154_3")
+            self.assertEqual(quellen.lauf_stempel(t, "2000-01-02", zeit.replace(minute=55)), "2000-01-02_0155")
+        finally:
+            shutil.rmtree(t, ignore_errors=True)
 
 
 class Entfallen(Deutsch):

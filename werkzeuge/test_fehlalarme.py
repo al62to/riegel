@@ -1,15 +1,17 @@
 # Copyright 2026 Ali Tonc. License: see LICENSE and LICENSE-ADDITIONAL.md
 # SPDX-License-Identifier: LicenseRef-Riegel
-"""Tests für AP-SEC14a: Fundstellen bei GuardDog-Funden (Teil A) und Liste bekannter Fehlalarme (Teil B).
+"""Tests für AP-SEC14a und AP-SEC14f (Teil A und B): Fundstellen bei GuardDog-Funden (Teil A) und Liste bekannter Fehlalarme (Teil B).
 Nur erfundene Daten: erfundene Pakete, erfundene GuardDog-Ausgabe, erfundene Prüfsummen.
 
 Aufruf: werkzeuge/venv-ash/bin/python -I werkzeuge/test_fehlalarme.py
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -366,6 +368,208 @@ class ListeUndPruefsummen(Basis):
         self.assertEqual(pakete.pruefsummen_holen("p", "pypi", "1.0", lambda u, *a: urls.append(u) or d), [f"sha256:{SUMME_B}"])
         self.assertEqual(urls, ["https://pypi.org/pypi/p/json"])
         self.assertEqual(pakete.pruefsummen_holen("p", "pypi", "1.0", lambda u, *a: None), [])
+
+
+GEHEIMNIS = "generic-password"
+INHALT = '{\n "a": "erfundene Beschreibung",\n "art": "Ein erfundener Beschreibungstext."\n}\n'
+
+
+class DateiFehlalarme(unittest.TestCase):
+    """AP-SEC14f Teil A: Einträge für eine Datei (Betterleaks, Opengrep). Alles erfunden."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="riegel_test_fa_"))
+        self.kopie = self.tmp / "kopie"
+        (self.kopie / "daten").mkdir(parents=True)
+        self.datei = self.kopie / "daten" / "schema.json"
+        self.datei.write_text(INHALT, encoding="utf-8")
+        self.repos = [{"name": "app", "ok": True, "pfad": self.kopie}]
+        self.laeufe = {"app": {"status": {"betterleaks": "FAILED", "opengrep": "FAILED"}}}
+        self.text = f"""
+eintraege:
+  - id: FA8
+    art: datei
+    werkzeug: betterleaks
+    regel: {GEHEIMNIS}
+    sha256: "{hashlib.sha256(INHALT.encode()).hexdigest()}"
+    zeilen: [3]
+    pfad: original/schema.json
+    herkunft: {{adresse: "https://beispiel.example/schema", version: "1.0"}}
+    begruendung: Erfundener Beschreibungstext, kein Geheimnis.
+    geprueft: "2000-01-01"
+    pruefer: Test-Prüfer
+"""
+        self.liste = self.laden(self.text)
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def laden(self, text):
+        (self.tmp / "liste.yaml").write_text(text, encoding="utf-8")
+        return fehlalarme.dateien_laden(self.tmp / "liste.yaml")
+
+    def fund(self, zeile=3, regel=GEHEIMNIS, datei="daten/schema.json", werkzeug="betterleaks", ende=None):
+        return {"repo": "app", "werkzeug": werkzeug, "regel": regel, "datei": datei, "zeile": zeile, "zeile_ende": ende or zeile,
+                "schwere": "hoch", "text": "erfunden", "paket": None, "version": None, "festgelegt": None, "behoben_ab": None}
+
+    def lauf(self, *funde, l=None):
+        fehlalarme.dateien_markieren(list(funde), self.repos, self.liste)
+        l = l if l is not None else {"befunde": [], "kein_befund": []}
+        a = pruefen.abgleichen(l, list(funde), {"app": self.repos[0]}, self.laeufe, HEUTE, "L", projekt="beispiel")
+        return l, a
+
+    def nicht_uebernommen(self, fund, grund):
+        l, a = self.lauf(fund)
+        b = l["befunde"][0]
+        self.assertEqual(b["status"], "neu")
+        self.assertNotIn("fehlalarm_bekannt", b)
+        self.assertIn("Früher als Fehlalarm bekannt, jetzt abweichend: bitte neu prüfen", b["neu_pruefen"])
+        self.assertIn(grund, b["neu_pruefen"])
+        self.assertEqual((a["bekannte_fehlalarme"], a["neu_pruefen"]), ([], [b["id"]]))
+        self.assertNotEqual(pruefen.note_kurz(l["befunde"])[0], "A")
+
+    def test_genauer_treffer_wird_uebernommen(self):
+        l, a = self.lauf(self.fund())
+        b = l["befunde"][0]
+        self.assertEqual((b["status"], b["baustein"]), ("akzeptiert", "datei_fehlalarm_bekannt"))
+        self.assertIn("bekannter Fehlalarm", b["titel"])
+        self.assertEqual((a["bekannte_fehlalarme"], a["neu"]), ([b["id"]], []))
+        self.assertEqual(pruefen.note_kurz(l["befunde"])[0], "A")
+        d = pruefen.bericht_daten(l, {"projekt": "beispiel", "pl": "PL Test"}, [], self.laeufe, a, [], {}, HEUTE, "L",
+                                  {"teile": {"code"}, "werkzeugstatus": ws.zusammenfassung([])})
+        html = bauen.baue(d, "html")
+        self.assertIn("Erfundener Beschreibungstext", html)   # bleibt mit Begründung sichtbar
+        self.assertIn("https://beispiel.example/schema", html)
+        self.assertIn("Bekannte Fehlalarme", "\n".join(d["kurzfassung"]))
+
+    def test_der_pfad_entscheidet_nicht(self):
+        (self.kopie / "woanders.txt").write_text(INHALT, encoding="utf-8")
+        l, _ = self.lauf(self.fund(datei="woanders.txt"))
+        self.assertEqual(l["befunde"][0]["status"], "akzeptiert")
+
+    def test_eine_zeile_anders_in_der_datei(self):
+        self.datei.write_text(INHALT.replace("erfundene Beschreibung", "andere Beschreibung"), encoding="utf-8")
+        self.nicht_uebernommen(self.fund(), "andere Prüfsumme")
+
+    def test_andere_zeile(self):
+        self.nicht_uebernommen(self.fund(zeile=2), "andere Zeile (2)")
+
+    def test_laengerer_bereich(self):
+        self.nicht_uebernommen(self.fund(ende=4), "andere Zeile (3)")
+
+    def test_andere_regel(self):
+        self.nicht_uebernommen(self.fund(regel="generic-api-key"), "andere Regel")
+
+    def test_anderes_werkzeug(self):
+        self.nicht_uebernommen(self.fund(werkzeug="opengrep"), "andere Regel")
+
+    def test_fremde_datei_ohne_hinweis(self):
+        (self.kopie / "x.py").write_text("a = 1\n" * 5, encoding="utf-8")
+        l, a = self.lauf(self.fund(datei="x.py"))
+        self.assertEqual(l["befunde"][0]["status"], "neu")
+        self.assertFalse(l["befunde"][0].get("neu_pruefen"))
+
+    def test_link_und_ausbruch_haben_keine_pruefsumme(self):
+        (self.kopie / "link.json").symlink_to(self.datei)
+        (self.tmp / "aussen.json").write_text(INHALT, encoding="utf-8")
+        self.assertEqual(fehlalarme.datei_summe(self.kopie, "link.json"), "")
+        self.assertEqual(fehlalarme.datei_summe(self.kopie, "../aussen.json"), "")
+        self.assertEqual(fehlalarme.datei_summe(self.kopie, "fehlt.json"), "")
+
+    def test_echter_fund_bekommt_eine_eigene_karte(self):
+        (self.kopie / "config.py").write_text("x\n" * 5, encoding="utf-8")
+        l, _ = self.lauf(self.fund(), self.fund(datei="config.py"))
+        self.assertEqual(sorted(b["status"] for b in l["befunde"]), ["akzeptiert", "neu"])
+
+    def test_offene_karte_wird_uebernommen_und_bei_abweichung_wieder_offen(self):
+        voll, self.liste = self.liste, []
+        l, _ = self.lauf(self.fund())
+        b = l["befunde"][0]
+        art = b["baustein"]
+        self.assertEqual(b["status"], "neu")
+        self.liste = voll
+        _, a = self.lauf(self.fund(), l=l)
+        self.assertEqual((len(l["befunde"]), b["status"], b["baustein"]), (1, "akzeptiert", "datei_fehlalarm_bekannt"))
+        _, a = self.lauf(self.fund(), l=l)   # zweiter Lauf: bleibt
+        self.assertEqual((b["status"], a["bekannte_fehlalarme"]), ("akzeptiert", [b["id"]]))
+        self.datei.write_text(INHALT + "\n", encoding="utf-8")
+        _, a = self.lauf(self.fund(), l=l)
+        self.assertEqual((b["status"], b["baustein"], a["neu_pruefen"]), ("offen", art, [b["id"]]))
+        self.assertIn("andere Prüfsumme", b["neu_pruefen"])
+        self.assertNotIn("bekannter Fehlalarm", b["titel"])
+
+    def test_datei_im_projekt_legt_nichts_fest(self):
+        (self.kopie / "konfig").mkdir()
+        for name in ("QUELLEN.yaml", "konfig/bekannte_fehlalarme.yaml", "bekannte_fehlalarme.yaml"):
+            (self.kopie / name).write_text(self.text, encoding="utf-8")
+        self.liste = fehlalarme.dateien_laden()   # Riegels eigene Liste kennt die erfundene Datei nicht
+        l, _ = self.lauf(self.fund())
+        self.assertEqual(l["befunde"][0]["status"], "neu")
+
+    def test_unvollstaendige_eintraege(self):
+        for alt, neu in (("zeilen: [3]", "zeilen: []"), ("zeilen: [3]", "zeilen: [alle]"), ("zeilen: [3]", "zeilen: [5-3]"),
+                         ("werkzeug: betterleaks", "werkzeug: osv-scanner"), ("art: datei", "art: ordner"), ('version: "1.0"', 'stand: "1"'),
+                         ('sha256: "', 'sha256: "zz'), ("    pruefer: Test-Prüfer\n", "")):
+            with self.assertRaises(fehlalarme.ListenFehler, msg=neu):
+                self.laden(self.text.replace(alt, neu))
+            with self.assertRaises(fehlalarme.ListenFehler, msg=neu):   # ein kaputter Eintrag macht die ganze Liste ungültig
+                fehlalarme.laden(self.tmp / "liste.yaml")
+        self.assertEqual(fehlalarme.laden(self.tmp / "gibt-es-nicht.yaml"), [])
+
+    def test_mitgelieferte_eintraege(self):
+        fa2 = next(e for e in fehlalarme.dateien_laden() if e["id"] == "FA2")
+        self.assertEqual((fa2["werkzeug"], fa2["regel"], fa2["zeilen"]), ("betterleaks", "generic-password", {(5434, 5434)}))
+        fa3 = next(e for e in fehlalarme.laden() if e["id"] == "FA3")
+        self.assertIn("safe_load", fa3["begruendung"])
+        stellen = {"threat-runtime-dynamic-loader": [f"yaml/constructor.py:{n}" for n in (531, 551, 563)]}
+        self.assertEqual(fehlalarme.bewerten(fehlalarme.laden(), "pypi", "PyYAML", "6.0.3", fa3["pruefsummen"], stellen)["art"], "bekannt")
+        self.assertEqual(fehlalarme.bewerten(fehlalarme.laden(), "pypi", "PyYAML", "6.0.2", fa3["pruefsummen"], stellen)["art"], "abweichend")
+
+    def test_mitgelieferte_eintraege_pdf_bibliotheken(self):
+        """AP-SEC14g: FA4 (reportlab) und FA5 (pillow) gelten nur bei genau gleicher Version, Prüfsumme, Regel und Stelle."""
+        liste, regel = fehlalarme.laden(), "threat-runtime-obfuscation-steganography"
+        for kennung, paket, version, stelle in (("FA4", "reportlab", "5.1.3", "reportlab/lib/testutils.py:188"),
+                                                ("FA5", "pillow", "13.0.0", "PIL/Image.py:3791")):
+            e = next(x for x in liste if x["id"] == kennung)
+            gut = (version, e["pruefsummen"], {regel: [stelle]})
+            b = fehlalarme.bewerten(liste, "pypi", paket, *gut)
+            self.assertEqual((b["art"], b["eintrag"]["id"]), ("bekannt", kennung))
+            for v, s, r in ((version + ".1", gut[1], gut[2]), (version, ["sha256:" + "0" * 64], gut[2]), (version, [], gut[2]),
+                            (version, gut[1], {regel: [stelle + "0"]}), (version, gut[1], {regel: [stelle, "x.py:1"]}),
+                            (version, gut[1], {regel: [stelle], "threat-network-exfiltration": ["x.py:1"]})):
+                self.assertEqual(fehlalarme.bewerten(liste, "pypi", paket, v, s, r)["art"], "abweichend", (kennung, v, r))
+        self.assertIn("gilt nur, solange das Projekt `reportlab.lib.testutils` nicht lädt",
+                      next(x for x in liste if x["id"] == "FA4")["begruendung"])
+
+
+class YamlLoadWirdGemeldet(unittest.TestCase):
+    """AP-SEC14f Teil B4: FA3 (PyYAML) stützt sich darauf, dass Opengrep unsichere yaml.load-Aufrufe getrennt meldet."""
+
+    def test_opengrep_mit_den_regeln_auto(self):
+        programm = pruefen.BIN / "opengrep"
+        if not programm.exists():
+            self.skipTest("Opengrep nicht installiert")
+        tmp = Path(tempfile.mkdtemp(prefix="riegel_test_fa_"))
+        try:
+            saetze, fehler = pruefen.regelsaetze_laden(pruefen.regelsaetze_waehlen(["auto"])[0], tmp / "regeln")
+            if not saetze:
+                self.skipTest("Regelsätze nicht installiert: " + fehler)
+            (tmp / "code").mkdir()
+            zeilen = ["import yaml",
+                      'a = yaml.load(open("x"), Loader=yaml.Loader)', 'b = yaml.load(open("x"), Loader=yaml.FullLoader)',
+                      'c = yaml.load(open("x"), Loader=yaml.UnsafeLoader)',
+                      'd = yaml.safe_load(open("x"))', 'e = yaml.load(open("x"), Loader=yaml.SafeLoader)',
+                      'f = yaml.full_load(open("x"))', 'g = yaml.unsafe_load(open("x"))']
+            (tmp / "code" / "erfunden.py").write_text("\n".join(zeilen) + "\n", encoding="utf-8")
+            r = subprocess.run([str(programm), "scan", "--config", str(tmp / "regeln"), "--json", "--no-git-ignore", str(tmp / "code")],
+                               capture_output=True, text=True, timeout=300, cwd=tmp)
+            gemeldet = {x["start"]["line"] for x in json.loads(r.stdout)["results"] if "yaml-load" in x["check_id"]}
+            # Zeilen 7 und 8 (full_load, unsafe_load) meldet die freie Regel nicht: diese Grenze steht im Text von FA3.
+            self.assertEqual(gemeldet, {2, 3, 4})
+            fa3 = next(e for e in fehlalarme.laden() if e["id"] == "FA3")
+            self.assertIn("yaml.full_load und yaml.unsafe_load meldet die Opengrep-Regel nicht", fa3["begruendung"])
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
 
 
 def tearDownModule():

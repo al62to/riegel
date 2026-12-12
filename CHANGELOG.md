@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.2.6 (December 2026)
+
+Known false alarms now also work for single files, and a second run on the same day no longer overwrites the first report. Grades of the example app do not change.
+
+- Known false alarms in files: `konfig/bekannte_fehlalarme.yaml` can now also list a Betterleaks or Opengrep finding in a file
+  (`art: datei`). An entry counts only if the tool, the rule, the SHA-256 of the file and the line match exactly. The path is
+  only shown, it never decides. Then the finding is called a known false alarm, does not count toward the grade and stays in
+  the report with the reason. If anything differs, it shows up as usual with the note "please check again".
+- A file in the checked project can never decide what Riegel accepts. Only Riegel's own list counts.
+- Two new entries: one line of the official CycloneDX schema 1.6.1 (the word "password" in a description), and PyYAML 6.0.3
+  (it loads Python modules only for special tags). The PyYAML entry is meant for projects that use only `yaml.safe_load`.
+  Opengrep reports `yaml.load` with an unsafe loader separately. It does not report `yaml.full_load` and `yaml.unsafe_load`,
+  so please search for those yourself.
+- Two more entries for PDF and image packages: reportlab 5.1.3 (an `eval` in a test helper; the entry is meant only for projects
+  that do not load `reportlab.lib.testutils`, please check that yourself) and pillow 13.0.0 (the function `Image.eval`, which
+  changes pixels and does not run text).
+- File names with the time: all files of a run now carry date and time, for example `2026-12-05_0930_pruefen.md`. Two runs in
+  the same minute get a number (`_2`). `befunde.json`, the task list and the badge stay the current state, without a time in
+  the name. Old files without a time stay as they are. The reports of the attack test (`angriff_lauf.py`) work the same way.
+
 ## 0.2.5 (December 2026)
 
 Riegel says why a tool failed, no longer fails on packages it cannot look up, and folders can be left out of the dependency check on purpose. Grades of the example app do not change.

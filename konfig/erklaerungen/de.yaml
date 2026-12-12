@@ -475,6 +475,20 @@ arten:
       Im Projekt `{repo}`, Datei {orte}: GuardDog meldet für `{paket}` {version} die Regel {regeln}, Fundstellen {fundstellen}.
       Das ist ein bekannter Fehlalarm; es ist nichts zu ändern.
 
+  datei_fehlalarm_bekannt:
+    treffer: []   # wird von werkzeuge/pruefen.py gesetzt (Fund passt genau zu einem Datei-Eintrag der Liste bekannter Fehlalarme; AP-SEC14f)
+    titel: "Fund in einer bekannten Datei: bekannter Fehlalarm (geprüft)"
+    risiko: >-
+      {werkzeug} meldet in {orte} die Regel {regeln}. Ein Mensch hat die Stelle geprüft, sie ist harmlos.
+      Prüfsumme der Datei, Regel und Zeile passen genau zum Eintrag der Liste.
+    vorschlag: >-
+      Nichts zu tun. Ändert sich die Datei oder liegt der Fund an einer anderen Zeile, gilt der Eintrag nicht mehr und der Fund
+      erscheint wieder als Befund mit dem Hinweis „bitte neu prüfen“.
+    aufwand: klein
+    fix: >-
+      Im Projekt `{repo}`, Datei {orte}: {werkzeug} meldet die Regel {regeln}.
+      Das ist ein bekannter Fehlalarm; es ist nichts zu ändern.
+
   verdaechtiges_paket:
     treffer:
       - {werkzeug: guarddog}
@@ -1474,7 +1488,7 @@ texte:
       art_hinweis: Hinweis
       art_befund: Befund
       auto: '**Automatisch eingeordnet:** {meldungen} nach festen Regeln als Lärm (Bau-Werkzeuge, Informationsregeln, Testdaten, belegte Fehlalarme). Diese Meldungen zählen nicht zur Note und stehen mit Regel und Begründung unter „Kein Befund (automatisch eingeordnet)“.'
-      fehlalarm_bekannt: '**Bekannte Fehlalarme:** {ids} (GuardDog-Funde, die genau zu einem geprüften Eintrag der Liste passen; sie zählen nicht zur Note und stehen mit Begründung unter „Akzeptiert“).'
+      fehlalarm_bekannt: '**Bekannte Fehlalarme:** {ids} (Funde, die genau zu einem geprüften Eintrag der Liste passen; sie zählen nicht zur Note und stehen mit Begründung unter „Akzeptiert“).'
       meldungen:
         eins: '{n} Meldung'
         mehr: '{n} Meldungen'
@@ -2143,6 +2157,11 @@ texte:
     doppelt: 'Eintrag {id} der Liste bekannter Fehlalarme steht doppelt.'
     oekosystem: 'Eintrag {id}: Ökosystem `{wert}` unbekannt (erlaubt: pypi, npm).'
     pruefsumme_leer: 'Eintrag {id}: eine Prüfsumme ist leer oder hat kein bekanntes Verfahren (sha256, sha512, sha1).'
+    art: 'Eintrag {id}: Art `{wert}` unbekannt (erlaubt: paket, datei).'
+    werkzeug: 'Eintrag {id}: Werkzeug `{wert}` nicht erlaubt (erlaubt: betterleaks, opengrep).'
+    datei_summe: 'Eintrag {id}: `sha256` muss aus 64 Hexzeichen bestehen.'
+    herkunft: 'Eintrag {id}: `herkunft` braucht `adresse` und `version`.'
+    zeilen: 'Eintrag {id}: Zeile `{wert}` nicht lesbar (Zahl oder Bereich wie 5-7).'
     regel_unvollstaendig: 'Eintrag {id}: jede Regel braucht `regel` und die Liste `fundstellen`.'
     abw_version: 'andere Version (Eintrag: {eintrag}, jetzt: {jetzt})'
     abw_summe: 'andere Prüfsumme der geprüften Datei'
@@ -2151,6 +2170,9 @@ texte:
     abw_regel_fehlt: 'Regel `{regel}` nicht mehr gemeldet'
     abw_stelle_neu: 'zusätzliche Stelle bei `{regel}`: `{stelle}`'
     abw_stelle_fehlt: 'Stelle bei `{regel}` nicht mehr gemeldet: `{stelle}`'
+    abw_regel_anders: 'andere Regel (`{regel}`)'
+    abw_zeile: 'andere Zeile ({zeile})'
+    original: 'Original: {adresse}, Version {version}.'
     abw_unbekannt: 'der Fund passt nicht mehr genau'
     neu_pruefen: 'Früher als Fehlalarm bekannt, jetzt abweichend: bitte neu prüfen ({gruende}).'
     karte: 'Bekannter Fehlalarm ({id}): {begruendung} (Prüfer: {pruefer}, geprüft am {datum}.)'

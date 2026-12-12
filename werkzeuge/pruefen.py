@@ -96,6 +96,7 @@ import werkzeugstatus  # noqa: E402  (kein stiller Ausfall: gelaufen, uebersprun
 import erklaerungen  # noqa: E402  (Erklaerungs-Bausteine fuer Befund-Karten, AP-SEC9b)
 import sprache  # noqa: E402  (Deutsch und Englisch, AP-SEC9e)
 import pakete  # noqa: E402  (verdaechtige Pakete mit GuardDog, AP-SEC9b)
+import fehlalarme  # noqa: E402  (Liste bekannter Fehlalarme, AP-SEC14a und AP-SEC14f)
 import dockerdateien  # noqa: E402  (Dockerfiles mit hadolint, AP-SEC9h)
 import echtheit  # noqa: E402  (Echtheitspruefung der App, nur Muster, AP-SEC9b)
 import kosten  # noqa: E402  (Kosten "Schlimmster Tag", AP-SEC9b)
@@ -140,7 +141,7 @@ AUSLASS_WERKZEUGE = ("osv-scanner", "guarddog")   # Werkzeuge, für die ein ausg
 
 
 class RepoMap(dict):
-    """Repos nach Namen, ohne Groß- und Kleinschreibung (AP-SEC14b Teil D3): ``lizenz-projekt`` und ``Lizenz-Projekt`` sind dasselbe Repo."""
+    """Repos nach Namen, ohne Groß- und Kleinschreibung (AP-SEC14b Teil D3): ``beispiel-app`` und ``Beispiel-App`` sind dasselbe Repo."""
 
     def _k(self, name):
         if dict.__contains__(self, name) or not isinstance(name, str):
@@ -1165,6 +1166,7 @@ def behoben_ids(aend: dict, code: bool = False) -> list:
 
 GUARDDOG_BAUSTEINE = {"verdaechtiges_paket", "paket_schwaches_signal", "paket_bekannt", "paket_bekannt_eindeutig", "paket_fehlalarm_bekannt"}
 FEHLALARM_BAUSTEIN = "paket_fehlalarm_bekannt"   # AP-SEC14a Teil B
+DATEI_FEHLALARM_BAUSTEIN = "datei_fehlalarm_bekannt"   # AP-SEC14f Teil A (Betterleaks, Opengrep)
 STELLEN_MAX = 3   # AP-SEC14a Teil A: je Regel höchstens so viele Fundstellen, dann „und N weitere“
 SIGNAL_NAME = ("schwach", "eindeutig", "doppeldeutig", "stark", "beleg")   # Anzeige: bericht.signal.<klasse>
 
@@ -1337,6 +1339,10 @@ def abgleichen(liste: dict, funde: list, repos: dict, laeufe: dict, heute: str, 
                 b.setdefault("akzeptiert_am", heute)
                 b["begruendung_akzeptiert"] = fehlalarm_karte_text(fa)
                 b["fehlalarm_bekannt"] = fa
+                if fa.get("art") == "datei" and b.get("baustein") != DATEI_FEHLALARM_BAUSTEIN:   # AP-SEC14f Teil A: Karte heißt „bekannter Fehlalarm“
+                    b["baustein_vorher"] = b.get("baustein")
+                    b["baustein"] = DATEI_FEHLALARM_BAUSTEIN
+                    b["titel"] = titel_mit_app(b, erklaerungen.texte(b, projekt)["titel"])
                 b.pop("neu_pruefen", None)
                 aenderungen["bekannte_fehlalarme"].append(b["id"])
             elif vorher in ("neu", "offen"):
@@ -1351,6 +1357,9 @@ def abgleichen(liste: dict, funde: list, repos: dict, laeufe: dict, heute: str, 
                 b["status"] = "offen"
                 b["neu_pruefen"] = abw or T("fehlalarme.neu_pruefen", gruende=T("fehlalarme.abw_unbekannt"))
                 b.pop("fehlalarm_bekannt", None)
+                if b.get("baustein") == DATEI_FEHLALARM_BAUSTEIN:   # AP-SEC14f Teil A: wieder die eigentliche Befund-Art
+                    b["baustein"] = b.pop("baustein_vorher", None) or "allgemein"
+                    b["titel"] = titel_mit_app(b, erklaerungen.texte(b, projekt)["titel"])
                 b.pop("begruendung_akzeptiert", None)
                 b.pop("akzeptiert_am", None)
                 b.setdefault("verlauf", []).append({"datum": heute, "ereignis": T("bericht.verlauf.fehlalarm_aufgehoben", lauf=lauf_name)})
@@ -1437,6 +1446,8 @@ def abgleichen(liste: dict, funde: list, repos: dict, laeufe: dict, heute: str, 
             k = (str(f["repo"]).lower(), "paket", (f.get("paket") or "").lower(), bool(f.get("festgelegt")))
         elif f["werkzeug"] == "guarddog":
             k = (str(f["repo"]).lower(), "guarddog", (f.get("paket") or "").lower(), hinweis)
+        elif f.get("bekannter_fehlalarm"):   # AP-SEC14f Teil A: eigene Karte, nie mit echten Funden vermischt
+            k = (str(f["repo"]).lower(), "fehlalarm", f["bekannter_fehlalarm"]["id"], f["datei"])
         elif art_k != "allgemein":
             k = (str(f["repo"]).lower(), art_k, hinweis)
         else:
@@ -1527,8 +1538,11 @@ def abgleichen(liste: dict, funde: list, repos: dict, laeufe: dict, heute: str, 
             eintrag["fundstellen_kurz"] = gd["fundstellen_kurz"]
             if gd["ausschnitte"]:
                 aenderungen.setdefault("ausschnitte", {})[eintrag["id"]] = gd["ausschnitte"]
-        if gd and gd.get("fehlalarm"):   # AP-SEC14a Teil B: bekannter Fehlalarm, sichtbar mit Begründung, zählt nicht zur Note
-            fa = gd["fehlalarm"]
+        # AP-SEC14a Teil B, AP-SEC14f Teil A: bekannter Fehlalarm, sichtbar mit Begründung, zählt nicht zur Note
+        fa = gd.get("fehlalarm") if gd else (erst.get("bekannter_fehlalarm") if all(f.get("bekannter_fehlalarm") for f in g) else None)
+        if fa:
+            if not gd:
+                eintrag.update({"baustein_vorher": baustein, "baustein": DATEI_FEHLALARM_BAUSTEIN})
             eintrag.update({"status": "akzeptiert", "akzeptiert_am": heute, "fehlalarm_bekannt": fa,
                             "begruendung_akzeptiert": fehlalarm_karte_text(fa)})
             eintrag["verlauf"] = [{"datum": heute, "ereignis": T("bericht.verlauf.fehlalarm", id=fa["id"], lauf=lauf_name)}]
@@ -2317,6 +2331,11 @@ def code_teil(konfig: dict, projekt: str, roh: Path, tmp_konfig: Path, env: dict
             laeufe[r["name"]]["status"]["schluesseldatei"] = "FAILED" if sf else "PASSED"
             funde += sf
     funde = doppelungen_entfernen(funde)
+    # AP-SEC14f Teil A: bekannte Fehlalarme in Dateien (nur Riegels eigene Liste, nie eine Datei aus dem geprüften Projekt)
+    try:
+        fehlalarme.dateien_markieren(funde, repos, fehlalarme.dateien_laden())
+    except fehlalarme.ListenFehler as e:   # nie still: ohne Liste gilt jeder Fund normal
+        meldung(T("konsole.warnung", text=str(e)))
     fehler = [f"{n}: {werkzeug_name(w)} {werkzeugstatus.status_deutsch(s)}" for n, l in laeufe.items() for w, s in l["status"].items()
               if s not in GELAUFEN and s != "SKIPPED"]
     if fehler:
@@ -2824,7 +2843,8 @@ def main(argv=None) -> int:
             print(T("konsole.app_endung", pfad=a.app), file=sys.stderr)
             return 5
     konfig_pfad = BASIS / "konfig" / f"{a.projekt}.yaml"
-    heute = a.datum or dt.date.today().isoformat()
+    jetzt = dt.datetime.now()
+    heute = a.datum or jetzt.date().isoformat()
     if not konfig_pfad.exists():
         if not (cli_repo or cli_websites or cli_lokal or a.app):
             print(T("konsole.konfig_fehlt", projekt=a.projekt), file=sys.stderr)
@@ -2907,11 +2927,12 @@ def main(argv=None) -> int:
             for z in ki["zeilen"]:
                 meldung("  " + " | ".join(str(x) for x in z))
             if teile_lauf == {"ki"}:
-                md = berichte / f"{heute}_ki_karte.md"
+                stempel = quellen.lauf_stempel(berichte, heute, jetzt)
+                md = berichte / f"{stempel}_ki_karte.md"
                 md.write_text(ki_stellen.karte_markdown(ki["karte"], T("bericht.ki_karte_titel", projekt=konfig.get("projekt"), datum=datum_anzeige(heute))),
                               encoding="utf-8")
-                (berichte / f"{heute}_ki_karte.json").write_text(json.dumps(ki["karte"], ensure_ascii=False, indent=1) + "\n",
-                                                                  encoding="utf-8")
+                (berichte / f"{stempel}_ki_karte.json").write_text(json.dumps(ki["karte"], ensure_ascii=False, indent=1) + "\n",
+                                                                    encoding="utf-8")
                 meldung(T("konsole.ki_fertig", stellen=ANZ("konsole.ki_stellen", len(ki["karte"]["stellen"]))))
                 meldung(f"  {md.relative_to(BASIS)}")
                 return 0
@@ -3072,9 +3093,11 @@ def main(argv=None) -> int:
                  "note_bereiche": note_bereiche(teile_lauf, konfig, ziele, code_nicht_geprueft)}
         if e_erg.get("zeilen"):
             extra.setdefault("anhang_extra", []).append({"titel": T("bericht.anhang.echtheit"), "punkte": [f"{x}: {y}" for x, y in e_erg["zeilen"]]})
+        # AP-SEC14f Teil C: alle Dateien eines Laufs tragen Datum und Uhrzeit, ein zweiter Lauf am selben Tag überschreibt nichts
+        stempel = quellen.lauf_stempel(berichte, heute, jetzt)
         if ki is not None:
-            (berichte / f"{heute}_ki_karte.json").write_text(json.dumps(ki["karte"], ensure_ascii=False, indent=1) + "\n",
-                                                              encoding="utf-8")
+            (berichte / f"{stempel}_ki_karte.json").write_text(json.dumps(ki["karte"], ensure_ascii=False, indent=1) + "\n",
+                                                                encoding="utf-8")
         # Zusammengelegte Karten (AP-SEC14b Teil D3) bleiben in befunde.json, erscheinen aber nicht im Bericht
         liste_b = dict(liste, befunde=[b for b in liste["befunde"] if b.get("status") != ZUSAMMENGELEGT])
         daten = bericht_daten(liste_b, konfig, repos, laeufe, aend, regeln, versionen, heute, lauf_name, extra)
@@ -3085,14 +3108,14 @@ def main(argv=None) -> int:
             teil_text = teil_lauf_daten(daten, teil_lauf, wstatus["unvollstaendig"])
             art = "Teil-Lauf"
             zusatz_name = "_teil-" + "-".join(teil_lauf)
-        daten_pfad = berichte / f"bericht_daten_{heute}{zusatz_name}_pruefen.json"
+        daten_pfad = berichte / f"bericht_daten_{stempel}{zusatz_name}_pruefen.json"
         daten_pfad.write_text(json.dumps(daten, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
-        md = berichte / f"{heute}{zusatz_name}_pruefen.md"
+        md = berichte / f"{stempel}{zusatz_name}_pruefen.md"
         md.write_text(markdown(daten, aend, liste_b, repos), encoding="utf-8")
-        wg = berichte / f"Befunde_{kurz}_{art}_{heute}{zusatz_name}.md"
+        wg = berichte / f"Befunde_{kurz}_{art}_{stempel}{zusatz_name}.md"
         wg.write_text(weitergabe(daten, aend, liste_b, konfig, heute, art), encoding="utf-8")
-        html_aus = berichte / f"Sicherheitsbericht_{kurz}{zusatz_name}_{heute}.html"
-        pdf_aus = berichte / f"Sicherheitsbericht_{kurz}{zusatz_name}_{heute}.pdf"
+        html_aus = berichte / f"Sicherheitsbericht_{kurz}{zusatz_name}_{stempel}.html"
+        pdf_aus = berichte / f"Sicherheitsbericht_{kurz}{zusatz_name}_{stempel}.pdf"
         # Die Vorlage braucht nur die Standardbibliothek.
         py = "/usr/bin/python3" if Path("/usr/bin/python3").exists() else sys.executable
         cmd = [py, "-I", str(VORLAGE), str(daten_pfad), "--html", str(html_aus)]

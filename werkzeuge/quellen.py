@@ -62,6 +62,18 @@ def name_aus_ordner(ordner: Path) -> str:
     return n or "ordner"
 
 
+def lauf_stempel(ordner: Path, datum: str, jetzt: dt.datetime) -> str:
+    """Datum und Uhrzeit für die Dateinamen eines Laufs, zum Beispiel 2000-01-02_0930 (AP-SEC14f Teil C). Liegt in ``ordner``
+    schon eine Datei mit diesem Stempel, kommt eine Laufnummer dazu (_2, _3 ...): kein Lauf überschreibt einen anderen."""
+    basis = f"{datum}_{jetzt:%H%M}"
+    namen = [p.name for p in Path(ordner).iterdir()] if Path(ordner).is_dir() else []
+    nr, stempel = 1, basis
+    while any(re.search(re.escape(stempel) + r"(?!\d|_\d)", n) for n in namen):
+        nr += 1
+        stempel = f"{basis}_{nr}"
+    return stempel
+
+
 def projekt_name_pruefen(name: str) -> None:
     if not PROJEKT.fullmatch(name or ""):
         raise ValueError(sprache.t("quellen.projektname"))

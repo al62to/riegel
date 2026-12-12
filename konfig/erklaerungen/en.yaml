@@ -473,6 +473,20 @@ arten:
       In project `{repo}`, file {orte}: GuardDog reports rule {regeln} for `{paket}` {version}, locations {fundstellen}.
       This is a known false alarm; there is nothing to change.
 
+  datei_fehlalarm_bekannt:
+    treffer: []   # set by werkzeuge/pruefen.py (result matches a file entry of the list of known false alarms exactly; AP-SEC14f)
+    titel: "Result in a known file: known false alarm (checked)"
+    risiko: >-
+      {werkzeug} reports rule {regeln} in {orte}. A person has checked the place and found it harmless.
+      Checksum of the file, rule and line match the entry of the list exactly.
+    vorschlag: >-
+      Nothing to do. If the file changes or the result is on a different line, the entry no longer applies and the result
+      appears again as a finding with the note "please check again".
+    aufwand: small
+    fix: >-
+      In project `{repo}`, file {orte}: {werkzeug} reports rule {regeln}.
+      This is a known false alarm; there is nothing to change.
+
   verdaechtiges_paket:
     treffer:
       - {werkzeug: guarddog}
@@ -1468,7 +1482,7 @@ texte:
       art_hinweis: note
       art_befund: finding
       auto: '**Triaged automatically:** {meldungen} filed as noise by fixed rules (build tools, informational rules, test data, documented false alarms). These results do not count toward the grade and are listed with rule and reason under "Not a finding (triaged automatically)".'
-      fehlalarm_bekannt: '**Known false alarms:** {ids} (GuardDog results that match a checked entry of the list exactly; they do not count toward the grade and are listed with their reason under "Accepted").'
+      fehlalarm_bekannt: '**Known false alarms:** {ids} (results that match a checked entry of the list exactly; they do not count toward the grade and are listed with their reason under "Accepted").'
       meldungen:
         eins: '{n} result'
         mehr: '{n} results'
@@ -2127,6 +2141,11 @@ texte:
     doppelt: 'Entry {id} of the list of known false alarms appears twice.'
     oekosystem: 'Entry {id}: ecosystem `{wert}` unknown (allowed: pypi, npm).'
     pruefsumme_leer: 'Entry {id}: a checksum is empty or has no known method (sha256, sha512, sha1).'
+    art: 'Entry {id}: kind `{wert}` unknown (allowed: paket, datei).'
+    werkzeug: 'Entry {id}: tool `{wert}` not allowed (allowed: betterleaks, opengrep).'
+    datei_summe: 'Entry {id}: `sha256` must be 64 hex characters.'
+    herkunft: 'Entry {id}: `herkunft` needs `adresse` and `version`.'
+    zeilen: 'Entry {id}: line `{wert}` not readable (a number or a range like 5-7).'
     regel_unvollstaendig: 'Entry {id}: every rule needs `regel` and a list `fundstellen`.'
     abw_version: 'different version (entry: {eintrag}, now: {jetzt})'
     abw_summe: 'different checksum of the checked file'
@@ -2135,6 +2154,9 @@ texte:
     abw_regel_fehlt: 'rule `{regel}` no longer reported'
     abw_stelle_neu: 'additional location for `{regel}`: `{stelle}`'
     abw_stelle_fehlt: 'location for `{regel}` no longer reported: `{stelle}`'
+    abw_regel_anders: 'different rule (`{regel}`)'
+    abw_zeile: 'different line ({zeile})'
+    original: 'Original: {adresse}, version {version}.'
     abw_unbekannt: 'the result no longer matches exactly'
     neu_pruefen: 'Known as a false alarm before, now different: please check again ({gruende}).'
     karte: 'Known false alarm ({id}): {begruendung} (checked by {pruefer} on {datum}.)'
