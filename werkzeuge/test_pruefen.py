@@ -527,6 +527,57 @@ class AuslassenUndZusammenlegen(unittest.TestCase):
         with self.assertRaises(SystemExit):   # keine Liste
             pruefen.auslassen_lesen({"repos": [{"name": "demo", "abhaengigkeiten_auslassen": "a/b"}]})
 
+    # ---- AP-SEC14c: Kommandozeile verliert die Regeln der Einstellungsdatei nicht
+    def test_cli_repo_uebernimmt_auslassen_und_ausschluss(self):
+        konf = [{"name": "demo-repo", "ordner": str(self.tmp), "ausschluss": ["probe/x"],
+                 "abhaengigkeiten_auslassen": [{"pfad": "a/b", "grund": "g"}]}]
+        # gleicher Ordner, anderer Name (Ordnername wie im echten Lauf)
+        neu, felder = pruefen.cli_repo_ergaenzen({"name": "Anders", "ordner": str(self.tmp)}, konf)
+        self.assertEqual(felder, ["abhaengigkeiten_auslassen", "ausschluss"])
+        self.assertEqual(neu["name"], "Anders")
+        self.assertEqual(neu["abhaengigkeiten_auslassen"], konf[0]["abhaengigkeiten_auslassen"])
+        self.assertEqual(neu["ausschluss"], ["probe/x"])
+        # gleicher Name ohne Groß- und Kleinschreibung, anderer Ordner; --ausschluss der Kommandozeile gewinnt
+        neu, felder = pruefen.cli_repo_ergaenzen({"name": "Demo-Repo", "ordner": "/gibt/es/nicht", "ausschluss": ["eigen"]}, konf)
+        self.assertEqual(felder, ["abhaengigkeiten_auslassen"])
+        self.assertEqual(neu["ausschluss"], ["eigen"])
+
+    def test_cli_repo_git_gleiche_adresse(self):
+        konf = [{"name": "x", "git": "https://git.example.org/a/b.git", "abhaengigkeiten_auslassen": [{"pfad": "t", "grund": "g"}]}]
+        neu, felder = pruefen.cli_repo_ergaenzen({"name": "b", "git": "https://git.example.org/a/b"}, konf)
+        self.assertEqual(felder, ["abhaengigkeiten_auslassen"])
+        self.assertIn("abhaengigkeiten_auslassen", neu)
+        self.assertNotIn("ausschluss", neu)   # --git kennt keinen Ausschluss
+
+    def test_cli_repo_anderes_repo_bleibt_unveraendert(self):
+        konf = [{"name": "demo", "ordner": str(self.tmp), "abhaengigkeiten_auslassen": [{"pfad": "t", "grund": "g"}]}]
+        cli = {"name": "ganz-anders", "ordner": "/gibt/es/nicht"}
+        neu, felder = pruefen.cli_repo_ergaenzen(cli, konf)
+        self.assertEqual((neu, felder), (cli, []))
+        self.assertEqual(pruefen.cli_repo_ergaenzen(cli, None), (cli, []))
+
+    # ---- AP-SEC14c: Selbstkontrolle „Ausschluss nicht wirksam“
+    def test_unwirksam_wenn_osv_trotzdem_liest(self):
+        laeufe = {"Demo": {"abhaengigkeiten": [{"pfad": "proben/beispiele/package-lock.json"}, {"pfad": "requirements.txt"}]}}
+        self.assertEqual(pruefen.ausschluss_unwirksam(laeufe, [], self.AUSLASSEN), [("Demo", "proben/beispiele/package-lock.json")])
+
+    def test_unwirksam_auch_bei_fund_von_guarddog(self):
+        f = {"repo": "demo", "werkzeug": "guarddog", "datei": "proben/beispiele/requirements.txt"}
+        self.assertEqual(pruefen.ausschluss_unwirksam({}, [f], self.AUSLASSEN), [("demo", "proben/beispiele/requirements.txt")])
+        for anders in ({"werkzeug": "opengrep"}, {"datei": "src/app.py"}, {"repo": "anderes"}):   # Opengrep, andere Stelle, anderes Repo: kein Fall
+            self.assertEqual(pruefen.ausschluss_unwirksam({}, [dict(f, **anders)], self.AUSLASSEN), [])
+
+    def test_wirksam_ergibt_keinen_hinweis(self):
+        laeufe = {"demo": {"abhaengigkeiten": [{"pfad": "requirements.txt"}, {"pfad": "proben/beispiele2/x.txt"}]}}
+        self.assertEqual(pruefen.ausschluss_unwirksam(laeufe, [], self.AUSLASSEN), [])
+        self.assertEqual(pruefen.ausschluss_hinweise([]), [])
+
+    def test_hinweis_nennt_ausschluss_nicht_wirksam_und_bricht_nicht_ab(self):
+        h = pruefen.ausschluss_hinweise([("demo", "proben/beispiele/package-lock.json")])
+        self.assertEqual(len(h), 1)
+        self.assertEqual(h[0]["id"], "L2")
+        self.assertIn("Ausschluss nicht wirksam: `demo`: `proben/beispiele/package-lock.json`", h[0]["text"][0])
+
     def test_ordner_grund_nur_ganze_ordnernamen(self):
         e = self.AUSLASSEN["demo"]
         self.assertEqual(pruefen.ordner_grund("proben/beispiele/requirements.txt", e), "Beispiele, werden nie installiert")

@@ -178,5 +178,133 @@ class Wege(unittest.TestCase):
         self.assertEqual(zettel_abdruck(), self.zettel_vorher, "Belegt-Zettel oder Warteliste des Rechners wurde veraendert")
 
 
+AUSLASS_PROJEKTE = ("probe-auslassen", "probe-auslassen-git")
+GRUND_AUSLASSEN = "Testbeispiele, erfunden, werden nie installiert"
+
+
+class AuslassenEchterWeg(unittest.TestCase):
+    """AP-SEC14c Teil A: Das Auslassen der Abhaengigkeitspruefung greift auf dem echten Weg (Kopie, Einstellungsdatei UND Kommandozeile).
+
+    Erfundenes Repo mit `package-lock.json` (alte, oeffentlich bekannte Version eines Pakets) in `proben/beispiele`. Ohne Ausschluss findet
+    OSV die Datei; mit Eintrag in `abhaengigkeiten_auslassen` darf sie nicht gelesen werden, der Anhang nennt Ordner und Grund, und der
+    frueher gefundene Befund heisst `akzeptiert` (mit Grund), nie `behoben`. Der Fehler von AP-SEC14b: `--ordner` auf der Kommandozeile
+    ersetzte die Repo-Liste der Einstellungsdatei und verlor den Eintrag. Braucht Netz (OSV) und die ASH-Umgebung."""
+
+    LOCK = ('{"name":"beispiel","version":"1.0.0","lockfileVersion":1,"requires":true,"dependencies":'
+            '{"lodash":{"version":"4.17.15","resolved":"https://registry.npmjs.org/lodash/-/lodash-4.17.15.tgz"}}}\n')
+    PFAD = "proben/beispiele/package-lock.json"
+    # Betterleaks und Opengrep sind vom Auslassen nicht betroffen: Token und shell=True im ausgelassenen Ordner bleiben Funde.
+    # (Der Ordner liegt bewusst nicht unter test/tests: Opengrep laesst diese Namen von selbst aus.)
+
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = Path(tempfile.mkdtemp(prefix="auslassen_", dir=os.environ.get("TMPDIR")))
+        cls.belegt = cls.tmp / "belegt"
+        cls.belegt.mkdir()
+        (cls.belegt / "mac_belegt.txt").write_text("")
+        (cls.belegt / "mac_warteliste.txt").write_text("")
+        cls.app = cls.tmp / "arbeit" / "Auslass-App"   # Groß-/Kleinschreibung weicht vom Namen in der Einstellungsdatei ab (wie im echten Lauf)
+        for rel, inhalt in {"src/app.py": "print('hallo')\n", cls.PFAD: cls.LOCK, "probe/ausgaben/x.txt": "nichts\n",
+                            "proben/beispiele/config.py": f'TOKEN = "{falsches_token()}"\n',
+                            "proben/beispiele/lauf.py": "import subprocess\n\n\ndef lauf(e):\n    subprocess.run('echo ' + e, shell=True)\n"}.items():
+            p = cls.app / rel
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.write_text(inhalt)
+        git("init", "-q", "-b", "main", cwd=cls.app)
+        git("add", "-A", cwd=cls.app)
+        git("commit", "-q", "-m", "stand", cwd=cls.app)
+        cls.bare = cls.tmp / "gh" / "auslass-app.git"
+        cls.bare.parent.mkdir(parents=True)
+        subprocess.run(["git", "clone", "-q", "--bare", str(cls.app), str(cls.bare)], check=True, capture_output=True)
+        for p in AUSLASS_PROJEKTE:   # Reste frueherer Laeufe entfernen
+            (BASIS / "konfig" / f"{p}.yaml").unlink(missing_ok=True)
+            shutil.rmtree(BASIS / "berichte" / p, ignore_errors=True)
+
+    @classmethod
+    def tearDownClass(cls):
+        for p in AUSLASS_PROJEKTE:
+            (BASIS / "konfig" / f"{p}.yaml").unlink(missing_ok=True)
+            shutil.rmtree(BASIS / "berichte" / p, ignore_errors=True)
+            shutil.rmtree(BASIS / "roh" / p, ignore_errors=True)
+        shutil.rmtree(cls.tmp, ignore_errors=True)
+
+    def konfig(self, projekt, quelle, mit_auslassen):
+        text = (f"projekt: {projekt}\nkurzname: Probe\npl: Test\nstrenge: normal\nsprache: de\nrepos:\n  - name: auslass-app\n    {quelle}\n"
+                + ("    ausschluss: [probe/ausgaben]\n" if "ordner:" in quelle else ""))
+        if mit_auslassen:
+            text += f"    abhaengigkeiten_auslassen:\n      - pfad: proben/beispiele\n        grund: \"{GRUND_AUSLASSEN}\"\n"
+        text += "opengrep_regeln: [auto]\n"
+        (BASIS / "konfig" / f"{projekt}.yaml").write_text(text, encoding="utf-8")
+
+    def lauf(self, projekt, *args):
+        funde_datei = self.tmp / f"{projekt}.funde.json"
+        r = subprocess.run([str(PRUEFEN), projekt, "--teile", "code", "--kein-pdf", "--sprache", "de", "--belegt-ordner", str(self.belegt),
+                            "--funde-json", str(funde_datei), *args],
+                           capture_output=True, text=True, cwd=BASIS, timeout=1800)
+        self.assertEqual(r.returncode, 0, r.stdout[-1500:] + r.stderr[-1500:])
+        ordner = BASIS / "berichte" / projekt
+        neueste = lambda muster: max(ordner.glob(muster), key=lambda p: p.stat().st_mtime)  # noqa: E731
+        daten = json.loads(neueste("bericht_daten_*.json").read_text())
+        befunde = json.loads((ordner / "befunde.json").read_text())["befunde"]
+        self.funde = json.loads(funde_datei.read_text())["funde"]
+        return r.stdout, neueste("*_pruefen.md").read_text(), daten, befunde
+
+    def gelesen(self, daten):
+        return [z[1].strip("`") for z in daten["abhaengigkeiten"]]
+
+    def pruefe_ausgelassen(self, out, md, daten, befunde):
+        self.assertFalse([d for d in self.gelesen(daten) if d.startswith("proben/beispiele")], daten["abhaengigkeiten"])
+        self.assertIn("proben/beispiele", md)
+        self.assertIn(GRUND_AUSLASSEN, md)   # der Anhang nennt Ordner und Grund
+        self.assertNotIn("Ausschluss nicht wirksam", md)
+        # Betterleaks und Opengrep lesen den Ordner weiter
+        stellen = {(f["werkzeug"], f["datei"]) for f in self.funde}
+        self.assertIn(("betterleaks", "proben/beispiele/config.py"), stellen, stellen)
+        self.assertTrue(any(w == "opengrep" and d == "proben/beispiele/lauf.py" for w, d in stellen), stellen)
+        self.assertFalse(any(w in ("osv-scanner", "guarddog") and d.startswith("proben/beispiele") for w, d in stellen), stellen)
+        self.assertEqual([h["id"] for h in daten["hinweise"] if h["id"] == "L2"], [])
+        osv = [b for b in befunde if any(m.get("datei") == self.PFAD for m in b.get("muster") or [])]
+        self.assertTrue(osv, "kein frueherer Befund der Beispieldatei")
+        for b in osv:
+            self.assertEqual(b["status"], "akzeptiert", b)
+            self.assertIn(GRUND_AUSLASSEN, b["begruendung_akzeptiert"])
+
+    def test_1_ordner_ohne_ausschluss_findet_die_datei(self):
+        self.konfig("probe-auslassen", f"ordner: {self.app}", mit_auslassen=False)
+        out, md, daten, befunde = self.lauf("probe-auslassen", "--ordner", str(self.app))
+        self.assertIn(self.PFAD, self.gelesen(daten))
+        self.assertTrue([b for b in befunde if any(m.get("datei") == self.PFAD for m in b.get("muster") or [])], "OSV fand nichts")
+
+    def test_2_ordner_mit_kommandozeile_wie_im_echten_lauf(self):
+        # gleiche Einstellungsdatei, jetzt mit Eintrag; Aufruf mit --ordner und --ausschluss wie im echten Lauf (Name aus dem Ordner)
+        self.konfig("probe-auslassen", f"ordner: {self.app}", mit_auslassen=True)
+        out, md, daten, befunde = self.lauf("probe-auslassen", "--ordner", str(self.app), "--ausschluss", "probe/ausgaben")
+        self.assertIn("aus konfig/probe-auslassen.yaml", out)
+        self.assertIn("Auslass-App", out)
+        self.pruefe_ausgelassen(out, md, daten, befunde)
+        self.assertNotIn("behoben", {b["status"] for b in befunde if any(m.get("datei") == self.PFAD for m in b.get("muster") or [])})
+
+    def test_3_ordner_nur_aus_der_einstellungsdatei(self):
+        self.konfig("probe-auslassen", f"ordner: {self.app}", mit_auslassen=True)
+        out, md, daten, befunde = self.lauf("probe-auslassen")
+        self.pruefe_ausgelassen(out, md, daten, befunde)
+
+    def test_4_git_quelle_aus_der_einstellungsdatei(self):
+        adresse = "file://" + str(self.bare)
+        self.konfig("probe-auslassen-git", f"git: {adresse}", mit_auslassen=False)
+        _, _, daten, _ = self.lauf("probe-auslassen-git")
+        self.assertIn(self.PFAD, self.gelesen(daten))
+        self.konfig("probe-auslassen-git", f"git: {adresse}", mit_auslassen=True)
+        self.pruefe_ausgelassen(*self.lauf("probe-auslassen-git"))
+
+    def test_5_git_quelle_mit_kommandozeile(self):
+        adresse = "file://" + str(self.bare)
+        self.konfig("probe-auslassen-git", f"git: {adresse}", mit_auslassen=True)
+        out, md, daten, befunde = self.lauf("probe-auslassen-git", "--git", adresse)
+        self.assertIn("aus konfig/probe-auslassen-git.yaml", out)
+        self.assertFalse([d for d in self.gelesen(daten) if d.startswith("proben/beispiele")], daten["abhaengigkeiten"])
+        self.assertIn(GRUND_AUSLASSEN, md)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

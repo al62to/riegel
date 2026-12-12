@@ -1291,6 +1291,8 @@ texte:
       eins: "{n} Schlüssel- oder Zertifikatsdatei liegt nur auf deinem Rechner"
       mehr: "{n} Schlüssel- oder Zertifikatsdateien liegen nur auf deinem Rechner"
     schluessel_lokal_text: "Liegt nur auf deinem Rechner, nicht im Repo; am besten außerhalb des Projektordners aufbewahren. Nicht kopiert und nicht gelesen, kein Einfluss auf die Note: {liste}."
+    auslassen_unwirksam_titel: "Ausschluss nicht wirksam"
+    auslassen_unwirksam_text: "Ausschluss nicht wirksam: {liste}. Der Ordner steht in `abhaengigkeiten_auslassen`, wurde aber trotzdem gelesen. Die Funde daraus zählen wie alle anderen; die Ausnahme greift nicht. Kein Einfluss auf die Note durch diesen Hinweis."
     beleg_osv:
       eins: 'OSV-Scanner, {n} bekannte Lücke: {kennungen}; behoben ab {ab}.'
       mehr: 'OSV-Scanner, {n} bekannte Lücken: {kennungen}; behoben ab {ab}.'
@@ -1740,6 +1742,8 @@ texte:
     auslassen_pfad: 'Abbruch: `abhaengigkeiten_auslassen` im Repo `{repo}`: der Pfad `{pfad}` ist leer, absolut oder verlässt den Projektordner.'
     auslassen_ohne_grund: 'Abbruch: `abhaengigkeiten_auslassen` im Repo `{repo}`: für `{pfad}` fehlt der Grund (`grund:`). Ohne Grund lässt Riegel keinen Ordner aus.'
     auslassen_hinweis: '  {repo}: `{pfad}` wird für die Abhängigkeitsprüfung ausgelassen ({grund})'
+    auslassen_unwirksam: '  Ausschluss nicht wirksam: {liste}. Der Ordner steht in `abhaengigkeiten_auslassen`, wurde aber gelesen (Hinweis L2 im Bericht).'
+    konfig_uebernommen: '  {repo}: {felder} aus konfig/{projekt}.yaml übernommen (dasselbe Repo steht dort schon).'
     zusammengelegt: '  Doppelte Kennung {neu} mit {alt} zusammengelegt (nichts gelöscht).'
     belegt_fehlt: 'Belegt-Zettel {pfad} nicht gefunden: kein Eintrag, weiter.'
     lokal_fehler: 'Lokale Einstellung konfig/{datei} nicht lesbar ({fehler}). Bitte die Datei prüfen oder löschen.'

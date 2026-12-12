@@ -1285,6 +1285,8 @@ texte:
       eins: "{n} key or certificate file is only on your computer"
       mehr: "{n} key or certificate files are only on your computer"
     schluessel_lokal_text: "Only on your computer, not in the repo; best kept outside the project folder. Not copied and not read, no effect on the grade: {liste}."
+    auslassen_unwirksam_titel: "Exclusion not effective"
+    auslassen_unwirksam_text: "Exclusion not effective: {liste}. The folder is listed in `abhaengigkeiten_auslassen` but was read anyway. Findings from it count like all others; the exception does not apply. This notice has no effect on the grade."
     beleg_osv:
       eins: 'OSV-Scanner, {n} known vulnerability: {kennungen}; fixed in {ab}.'
       mehr: 'OSV-Scanner, {n} known vulnerabilities: {kennungen}; fixed in {ab}.'
@@ -1734,6 +1736,8 @@ texte:
     auslassen_pfad: 'Abort: `abhaengigkeiten_auslassen` in the repo `{repo}`: the path `{pfad}` is empty, absolute or leaves the project folder.'
     auslassen_ohne_grund: 'Abort: `abhaengigkeiten_auslassen` in the repo `{repo}`: `{pfad}` has no reason (`grund:`). Riegel does not leave out a folder without a reason.'
     auslassen_hinweis: '  {repo}: `{pfad}` is left out of the dependency check ({grund})'
+    auslassen_unwirksam: '  Exclusion not effective: {liste}. The folder is listed in `abhaengigkeiten_auslassen` but was read (notice L2 in the report).'
+    konfig_uebernommen: '  {repo}: took {felder} from konfig/{projekt}.yaml (the same repo is already listed there).'
     zusammengelegt: '  Duplicate ID {neu} merged with {alt} (nothing deleted).'
     belegt_fehlt: 'Busy note {pfad} not found: no entry, continuing.'
     lokal_fehler: 'Local setting konfig/{datei} is not readable ({fehler}). Please check or delete the file.'

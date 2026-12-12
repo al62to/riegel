@@ -14,6 +14,12 @@ Riegel says why a tool failed, no longer fails on packages it cannot look up, an
   `pfad` and a mandatory `grund`. OSV-Scanner and GuardDog skip that folder. Betterleaks and Opengrep still read it. Without
   a reason, Riegel stops before it starts. Findings in such a folder count as accepted, with the note that the folder was left
   out on purpose and the reason. They are never shown as fixed. The appendix lists the left-out folders per tool.
+- Leaving out a folder now also works when you start Riegel with `--ordner` or `--git`. Before, the folder on the command
+  line replaced the repo of the settings file, and `abhaengigkeiten_auslassen` (and `ausschluss`) got lost on the way. Now
+  Riegel keeps both for the same repo (same name, ignoring capital letters, or same folder or Git address) and says so at
+  the start. A `--ausschluss` on the command line still wins over the settings file.
+- Self-check: if OSV-Scanner or GuardDog still read a file inside a left-out folder, Riegel does not stop. It shows the
+  notice "Exclusion not effective: ..." in the report and on the console, so such a mistake shows up at once.
 - The summary line "open findings" is right now: with only medium or low findings it no longer says "no open findings". It
   names the medium and low ones, and it also names open notes (singular and plural, German and English).
 - The same repo written with capital letters or not (`Demo` and `demo`) is now one repo. Two findings that only differ in

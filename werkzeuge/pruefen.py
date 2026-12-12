@@ -190,6 +190,75 @@ def ordner_grund(datei: str, eintraege: list) -> str | None:
     return None
 
 
+def _quelle_schluessel(r: dict) -> tuple | None:
+    """Kennung der Quelle eines Repo-Eintrags (lokaler Ordner oder Git-Adresse), zum Vergleichen; None, wenn keine."""
+    try:
+        if r.get("ordner"):
+            return ("ordner", str(Path(str(r["ordner"])).expanduser().resolve()))
+        for k in ("git", "github"):
+            if r.get(k):
+                a = str(r[k]).strip().rstrip("/")
+                a = a[:-4] if a.endswith(".git") else a
+                if k == "github":
+                    a = f"{GITHUB_BASIS}{a}"
+                return ("git", a.lower())
+    except (OSError, RuntimeError):
+        return None
+    return None
+
+
+def cli_repo_ergaenzen(cli_repo: dict, konfig_repos: list | None) -> tuple:
+    """Repo von der Kommandozeile (``--ordner``, ``--git``) mit den Angaben der Einstellungsdatei (AP-SEC14c Teil A).
+
+    Die Kommandozeile ersetzt die Code-Quelle der Einstellungsdatei, darf aber ihre Regeln für dasselbe Repo nicht verlieren:
+    ``abhaengigkeiten_auslassen`` (immer) und ``ausschluss`` (wenn die Kommandozeile keinen nennt). Dasselbe Repo heißt: gleicher
+    Name ohne Groß- und Kleinschreibung, gleicher lokaler Ordner oder gleiche Git-Adresse. Gibt (Repo, übernommene Felder) zurück."""
+    schluessel = _quelle_schluessel(cli_repo)
+    name = str(cli_repo.get("name") or "").lower()
+    for r in konfig_repos or []:
+        if not isinstance(r, dict):
+            continue
+        gleich = (name and str(r.get("name") or "").lower() == name) or (schluessel is not None and _quelle_schluessel(r) == schluessel)
+        if not gleich:
+            continue
+        neu, felder = dict(cli_repo), []
+        if r.get("abhaengigkeiten_auslassen") is not None:
+            neu["abhaengigkeiten_auslassen"] = r["abhaengigkeiten_auslassen"]
+            felder.append("abhaengigkeiten_auslassen")
+        if r.get("ausschluss") and not cli_repo.get("ausschluss") and "ordner" in cli_repo:
+            neu["ausschluss"] = r["ausschluss"]
+            felder.append("ausschluss")
+        return neu, felder
+    return cli_repo, []
+
+
+def ausschluss_unwirksam(laeufe: dict, funde: list, auslassen: dict) -> list:
+    """Selbstkontrolle (AP-SEC14c Teil A): Dateien unter einem Pfad aus ``abhaengigkeiten_auslassen``, die OSV-Scanner oder GuardDog
+    trotzdem gelesen haben (Liste der gelesenen Abhängigkeitsdateien, Funde). Gibt sortierte Paare (Repo, Datei) zurück; leer = alles gut."""
+    gefunden = set()
+    for name, lauf in (laeufe or {}).items():
+        eintraege = (auslassen or {}).get(str(name).lower()) or []
+        if not eintraege:
+            continue
+        for e in (lauf or {}).get("abhaengigkeiten") or []:
+            if ordner_grund(e.get("pfad"), eintraege) is not None:
+                gefunden.add((str(name), str(e["pfad"])))
+    for f in funde or []:
+        eintraege = (auslassen or {}).get(str(f.get("repo") or "").lower()) or []
+        if eintraege and f.get("werkzeug") in AUSLASS_WERKZEUGE and f.get("datei") and ordner_grund(f["datei"], eintraege) is not None:
+            gefunden.add((str(f["repo"]), str(f["datei"])))
+    return sorted(gefunden)
+
+
+def ausschluss_hinweise(unwirksam: list) -> list:
+    """Eigener Hinweis „Ausschluss nicht wirksam: …“ (ohne Einfluss auf die Note); leer, wenn nichts unwirksam war."""
+    if not unwirksam:
+        return []
+    liste = ", ".join(f"`{n}`: `{d}`" for n, d in unwirksam[:10]) + (" …" if len(unwirksam) > 10 else "")
+    return [{"id": "L2", "titel": T("bericht.auslassen_unwirksam_titel"),
+             "text": [T("bericht.auslassen_unwirksam_text", liste=liste)]}]
+
+
 def muster_ausgelassen(muster: list, auslassen: dict) -> str | None:
     """Grund, wenn alle Muster einer Karte Dateien in ausgelassenen Ordnern der Abhängigkeitsprüfung betreffen (nur OSV-Scanner
     und GuardDog); sonst None. Funde anderer Werkzeuge (Betterleaks, Opengrep) bleiben normale Funde."""
@@ -2742,6 +2811,10 @@ def main(argv=None) -> int:
     konfig = yaml.safe_load(konfig_pfad.read_text(encoding="utf-8")) or {}
     # Angaben auf der Kommandozeile gelten nur fuer diesen Lauf und ersetzen die Code-Quelle der Einstellungsdatei.
     if cli_repo:
+        # AP-SEC14c Teil A: Regeln der Einstellungsdatei für dasselbe Repo (Ausschluss, ausgelassene Ordner) bleiben erhalten
+        cli_repo, uebernommen = cli_repo_ergaenzen(cli_repo, konfig.get("repos"))
+        if uebernommen:
+            meldung(T("konsole.konfig_uebernommen", repo=cli_repo["name"], projekt=a.projekt, felder=", ".join(f"`{x}`" for x in uebernommen)))
         konfig["repos"] = [cli_repo]
     auslassen = auslassen_lesen(konfig)   # AP-SEC14b Teil C: ohne Grund bricht der Lauf hier ab, bevor etwas geholt wird
     if cli_lokal:   # Website auf dem eigenen Rechner (127.0.0.1:PORT): nur Header und fremde Skripte
@@ -2790,8 +2863,12 @@ def main(argv=None) -> int:
         roh.mkdir(parents=True)
         os.chmod(roh, 0o700)
         repos, regeln, versionen, laeufe, funde = [], [], {}, {}, []
+        unwirksam: list = []
         if "code" in teile_lauf:
             repos, regeln, versionen, laeufe, funde = code_teil(konfig, a.projekt, roh, tmp_konfig, env, auslassen)
+            unwirksam = ausschluss_unwirksam(laeufe, funde, auslassen)   # AP-SEC14c Teil A: nie abbrechen, aber sofort melden
+            if unwirksam:
+                meldung(T("konsole.auslassen_unwirksam", liste="; ".join(f"{n}: {d}" for n, d in unwirksam[:10])))
 
         ki = None
         if "ki" in teile_lauf:
@@ -2930,7 +3007,7 @@ def main(argv=None) -> int:
         werkzeugstatus.gruende_angleichen(wstatus, uebers)   # eine Quelle für den Grund (AP-SEC9c Teil C1)
         stufe_t = werkzeugstatus.stufe_text(lage, uebers)
         zusatz = (ki_hinweise(ki["karte"], a.projekt, preise) if ki is not None else []) + echtheit_hinweis(e_erg, repos, a.projekt) \
-            + (schluessel_hinweise(repos) if "code" in teile_lauf else [])
+            + (schluessel_hinweise(repos) if "code" in teile_lauf else []) + ausschluss_hinweise(unwirksam)
         if a.hand_umstellen:
             for ort, n in aend["hand_umgestellt"]:
                 meldung(T("konsole.umgestellt", stellen=ANZ("konsole.stellen", n), ort=ort))
